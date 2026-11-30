@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { isDashboardAdminAccount, reminderEmailKey } from "@/lib/admin-emails";
 import { canUseMemberTools } from "@/lib/access";
 import { canUseFeature, getEffectivePlanId } from "@/lib/entitlements";
+import { planOffersSubscribe, planStatusMessage } from "@/lib/plan-status";
 import { isFormCheckReviewer } from "@/lib/form-check-access";
 import { setMailSenderForTests } from "@/lib/mail";
 import { runMemberProReminderCron } from "@/lib/member-pro-reminders";
@@ -100,6 +101,32 @@ describe("admin VIP access and reminder silence", () => {
     expect(await getEffectivePlanId(admin.id)).toBe("coaching");
     expect(await getEffectivePlanId(ownerAlias.id)).toBe("performance");
     expect((await canUseMemberTools(ownerAlias.id)).allowed).toBe(true);
+  });
+
+  it("does not describe a VIP admin as trial-ended or offer them pricing", async () => {
+    const owner = await makeUser("Owner@SVG.example");
+    const member = await makeUser("ended-member@example.com");
+    await endTrial(owner.id);
+    await endTrial(member.id);
+    const ownerPlan = await getEffectivePlanId(owner.id);
+    const memberPlan = await getEffectivePlanId(member.id);
+    const ended = {
+      subscriptionLive: false,
+      subscriptionPresent: false,
+      subscriptionStatus: null,
+      subscriptionNote: "",
+      verified: false,
+      trialActive: false,
+      trialLengthDays: 7,
+    };
+    expect(ownerPlan).toBe("coaching");
+    expect(planStatusMessage({ ...ended, planId: ownerPlan })).toBe(
+      "VIP Coaching is on for this account. It includes Pro.",
+    );
+    expect(planOffersSubscribe({ planId: ownerPlan, subscriptionLive: false, blocksCheckout: false })).toBe(false);
+    expect(memberPlan).toBe("member_access");
+    expect(planStatusMessage({ ...ended, planId: memberPlan })).toContain("Your trial ended");
+    expect(planOffersSubscribe({ planId: memberPlan, subscriptionLive: false, blocksCheckout: false })).toBe(true);
   });
 
   it("skips trial emails for admins and their plus-aliases, and still mails a normal nonmember", async () => {
