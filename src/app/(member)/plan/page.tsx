@@ -10,6 +10,7 @@ import { ManageBillingButton } from "@/components/billing/ManageBillingButton";
 import { BillingPendingNote } from "@/components/billing/BillingPendingNote";
 import { currentPlanLine, getTrialState, trialEndedSummary } from "@/lib/trial";
 import { subscriptionBlocksCheckout, subscriptionGrantsAccess } from "@/lib/subscription-access";
+import { planOffersSubscribe, planStatusMessage } from "@/lib/plan-status";
 import { LegalLinks } from "@/components/LegalLinks";
 import { WebOnly } from "@/components/native/WebOnly";
 import { NativeOnly } from "@/components/native/NativeOnly";
@@ -80,23 +81,29 @@ export default async function PlanPage({
 
       <section className="rounded-2xl border border-line bg-card p-5">
         <h2>Status</h2>
-        <p className="mt-2 text-sm text-muted">
-          {subscription && (subscriptionLive || subscription.status !== "incomplete")
-            ? `${subscriptionScheduleLine(subscription)}${
-                subscription.source === "admin" ? " · set by an SVG admin" : ""
-              }. No refunds except billing errors.`
-            : trial.verified && trial.trialActive && !subscription
-            ? `Verified SVG Academy member. Your ${trial.trialLengthDays} days of free Pro are active. After they end you go back to the core app included with your dues. You are never auto-billed.`
-            : trial.verified && entitlements.planId === "academy"
-              ? "Verified SVG Academy member. The core app is included with your dues. AI coach chat is free for your first week, then it is on Pro."
-            : trial.trialActive
-              ? `Your ${trial.trialLengthDays}-day Pro trial is active. No card. When it ends unpaid, history stays read-only and training locks until you subscribe.`
-            : "Your trial ended. Subscribe to keep training. History and progress stay visible. Downloads stay off."}
+        <p className="mt-2 text-sm text-muted" data-plan-status>
+          {planStatusMessage({
+            planId: entitlements.planId,
+            subscriptionLive,
+            subscriptionPresent: Boolean(subscription),
+            subscriptionStatus: subscription?.status ?? null,
+            subscriptionNote: subscription
+              ? `${subscriptionScheduleLine(subscription)}${
+                  subscription.source === "admin" ? " · set by an SVG admin" : ""
+                }`
+              : "",
+            verified: trial.verified,
+            trialActive: trial.trialActive,
+            trialLengthDays: trial.trialLengthDays,
+          })}
         </p>
-        {subscription &&
-        (subscriptionLive || subscriptionBlocksCheckout(subscription.status)) ? null : (
+        {planOffersSubscribe({
+          planId: entitlements.planId,
+          subscriptionLive,
+          blocksCheckout: Boolean(subscription && subscriptionBlocksCheckout(subscription.status)),
+        }) ? (
           <PlanSubscribeOffer />
-        )}
+        ) : null}
       </section>
 
       {subscription && (subscription.store === "app_store" || subscription.store === "play_store") ? (

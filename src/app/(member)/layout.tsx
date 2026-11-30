@@ -86,13 +86,15 @@ export default async function MemberLayout({
         subscriptionGrantsAccess(stripeSubscription.status, stripeSubscription.currentPeriodEnd) ? (
           <StripeTrialBanner trialEnd={stripeSubscription.trialEnd} timeZone={trial.timeZone} />
         ) : null}
-        {!trial.verified &&
+        {!dashboardAdmin &&
+        !trial.verified &&
         trial.trialActive &&
         !profile?.memberProStartedAt &&
         !(subscription && subscriptionGrantsAccess(subscription.status, subscription.currentPeriodEnd)) ? (
           <NonmemberTrialReminderBanner daysLeft={trial.trialDaysLeft} />
         ) : null}
-        {profile?.gymMembershipVerified &&
+        {!dashboardAdmin &&
+        profile?.gymMembershipVerified &&
         profile.memberProStartedAt &&
         (pathname === "/home" || pathname === "/plan") ? (
           <MemberProReminderBanner
