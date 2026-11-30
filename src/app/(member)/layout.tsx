@@ -16,9 +16,11 @@ import { StripeTrialBanner } from "@/components/upgrade/StripeTrialBanner";
 import { BillingProblemBanner } from "@/components/billing/BillingProblemBanner";
 import { getAppTier } from "@/lib/entitlements";
 import { ensureMemberProMonth, getTrialState } from "@/lib/trial";
-import { getLatestSubscription } from "@/lib/access";
+import { getEffectiveSubscription, getLatestStripeSubscription } from "@/lib/access";
 import { subscriptionGrantsAccess, subscriptionNeedsBillingBanner } from "@/lib/subscription-access";
 import { isOpenWhenLocked, PATH_HEADER } from "@/lib/locked-paths";
+import { nativePlatformFromUserAgent, storeBillingBlocksWebCheckout } from "@/lib/native-app";
+import { NativeBillingProvider } from "@/components/native/useStoreBillingBlocked";
 import { SubscribeToTrainBanner } from "@/components/upgrade/SubscribeToTrainBanner";
 import { isDashboardAdmin } from "@/lib/admin-access";
 import { getCoachChatAccess } from "@/lib/coach-access";
@@ -33,12 +35,15 @@ export default async function MemberLayout({
   await ensureMemberProMonth(user.id);
   const profile = await getProfileForUser(user.id);
   const now = new Date();
-  const [tier, trial, subscription] = await Promise.all([
+  const [tier, trial, subscription, stripeSubscription] = await Promise.all([
     getAppTier(user.id, now),
     getTrialState(user.id, now),
-    getLatestSubscription(user.id),
+    getEffectiveSubscription(user.id, now),
+    getLatestStripeSubscription(user.id),
   ]);
-  const pathname = (await headers()).get(PATH_HEADER);
+  const incoming = await headers();
+  const pathname = incoming.get(PATH_HEADER);
+  const nativeApp = storeBillingBlocksWebCheckout(nativePlatformFromUserAgent(incoming.get("user-agent")));
   const dashboardAdmin = isDashboardAdmin(user);
   const staff = user.role === "admin" || user.role === "coach" || dashboardAdmin;
   const accountLocked = tier === "locked" && !staff;
@@ -56,7 +61,7 @@ export default async function MemberLayout({
   const coachChat = await getCoachChatAccess(user);
 
   return (
-    <>
+    <NativeBillingProvider native={nativeApp}>
       <MemberFrame
         email={user.email}
         role={user.role}
@@ -68,23 +73,28 @@ export default async function MemberLayout({
         coachChatLocked={!coachChat.allowed}
       >
         {accountLocked ? <SubscribeToTrainBanner /> : null}
-        {subscription && subscriptionNeedsBillingBanner(subscription.status) && subscription.stripeCustomerId ? (
-          <BillingProblemBanner status={subscription.status} />
+        {stripeSubscription &&
+        subscriptionNeedsBillingBanner(stripeSubscription.status) &&
+        stripeSubscription.stripeCustomerId &&
+        !(subscription && subscription.store !== "stripe" && subscriptionGrantsAccess(subscription.status, subscription.currentPeriodEnd)) ? (
+          <BillingProblemBanner status={stripeSubscription.status} />
         ) : null}
         {pathname === "/home" &&
         !accountLocked &&
-        subscription?.status === "trialing" &&
-        subscription.trialEnd &&
-        subscriptionGrantsAccess(subscription.status, subscription.currentPeriodEnd) ? (
-          <StripeTrialBanner trialEnd={subscription.trialEnd} timeZone={trial.timeZone} />
+        stripeSubscription?.status === "trialing" &&
+        stripeSubscription.trialEnd &&
+        subscriptionGrantsAccess(stripeSubscription.status, stripeSubscription.currentPeriodEnd) ? (
+          <StripeTrialBanner trialEnd={stripeSubscription.trialEnd} timeZone={trial.timeZone} />
         ) : null}
-        {!trial.verified &&
+        {!dashboardAdmin &&
+        !trial.verified &&
         trial.trialActive &&
         !profile?.memberProStartedAt &&
         !(subscription && subscriptionGrantsAccess(subscription.status, subscription.currentPeriodEnd)) ? (
           <NonmemberTrialReminderBanner daysLeft={trial.trialDaysLeft} />
         ) : null}
-        {profile?.gymMembershipVerified &&
+        {!dashboardAdmin &&
+        profile?.gymMembershipVerified &&
         profile.memberProStartedAt &&
         (pathname === "/home" || pathname === "/plan") ? (
           <MemberProReminderBanner
@@ -104,6 +114,6 @@ export default async function MemberLayout({
         <BadgeUnlockOverlay />
       </Suspense>
       <PrimeCoachAudio />
-    </>
+    </NativeBillingProvider>
   );
 }

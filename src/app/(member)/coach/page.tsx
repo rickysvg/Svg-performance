@@ -110,6 +110,7 @@ export default async function CoachPage() {
         </div>
       ) : null}
       <CoachLiveThread
+        needsConsent={!profile?.aiCoachConsentAt}
         threadId={thread.id}
         chats={chats}
         viewerRole={user.role}

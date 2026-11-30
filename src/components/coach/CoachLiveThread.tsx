@@ -12,6 +12,8 @@ import { COACH_SUGGESTIONS, COACH_WELCOME } from "@/lib/coach/welcome";
 import type { CoachThreadMessage, CoachThreadSummary } from "@/lib/coach/chat";
 import { CoachSpeakButton } from "@/components/coach/CoachSpeakButton";
 import { CoachMarkdown } from "@/components/coach/CoachMarkdown";
+import { AiCoachConsent } from "@/components/coach/AiCoachConsent";
+import { ReportCoachReply } from "@/components/coach/ReportCoachReply";
 
 type ChatBubble = {
   id: string;
@@ -72,6 +74,7 @@ export function CoachBubble({
   coachName = COACH_PUBLIC_NAME,
   coachId,
   audioRef,
+  messageId,
 }: {
   speaker: "user" | "assistant";
   content: string;
@@ -85,6 +88,7 @@ export function CoachBubble({
   coachThumb?: string;
   coachId?: string;
   audioRef?: RefObject<HTMLAudioElement | null>;
+  messageId?: string;
 }) {
   const mine = speaker === "user";
   const quick = speaker === "assistant" && Boolean(offline);
@@ -140,6 +144,7 @@ export function CoachBubble({
             {speaker === "assistant" && coachId && audioRef ? (
               <CoachSpeakButton text={content} coachId={coachId} audioRef={audioRef} />
             ) : null}
+            {speaker === "assistant" && messageId ? <ReportCoachReply messageId={messageId} /> : null}
           </div>
         </div>
       </div>
@@ -170,6 +175,7 @@ export function CoachLiveThread({
   timeZone = "",
   initialMessages,
   remainingLabel = null,
+  needsConsent = false,
 }: {
   threadId: string;
   chats?: CoachThreadSummary[];
@@ -181,6 +187,7 @@ export function CoachLiveThread({
   timeZone?: string;
   initialMessages: CoachThreadMessage[];
   remainingLabel?: string | null;
+  needsConsent?: boolean;
 }) {
   const [activeThreadId, setActiveThreadId] = useState(threadId);
   const [chatList, setChatList] = useState(chats);
@@ -189,6 +196,7 @@ export function CoachLiveThread({
   const [freshChat, setFreshChat] = useState(false);
   const [messages, setMessages] = useState<ChatBubble[]>(toBubbles(initialMessages));
   const [draft, setDraft] = useState("");
+  const [consentOpen, setConsentOpen] = useState(needsConsent);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const { streaming, partial, error, offline, fallbackReason, paywall, setPaywall, start, stop, setPartial } =
@@ -203,6 +211,10 @@ export function CoachLiveThread({
   async function sendText(raw: string) {
     const message = raw.trim();
     if (!message || streaming) return;
+    if (needsConsent) {
+      setConsentOpen(true);
+      return;
+    }
     setFreshChat(false);
     setDraft("");
     // Optimistic ids are minted when the member sends, not while the thread renders.
@@ -227,13 +239,18 @@ export function CoachLiveThread({
       coachId,
       coachingStyle,
     });
-    if (epoch !== chatEpoch.current || result.paywall) return;
+    if (epoch !== chatEpoch.current) return;
+    if (result.consentRequired) {
+      setConsentOpen(true);
+      return;
+    }
+    if (result.paywall) return;
     const reply = result.content;
     if (reply) {
       setMessages((current) => [
         ...current,
         {
-          id: `local-assistant-${Date.now()}`,
+          id: result.messageId || `local-assistant-${Date.now()}`,
           role: "assistant",
           content: reply,
           createdAt: new Date().toISOString(),
@@ -424,6 +441,7 @@ export function CoachLiveThread({
                   coachName={coachName}
                   coachId={message.authorCoachId || undefined}
                   audioRef={audioRef}
+                  messageId={message.role === "assistant" ? message.id : undefined}
                 />
               </div>
             );
@@ -478,6 +496,7 @@ export function CoachLiveThread({
             {remainingLabel}
           </p>
         ) : null}
+        <AiCoachConsent open={consentOpen} onClose={() => setConsentOpen(false)} />
         <StatusBanner error={error || chatError} />
         {paywall ? <AiPaywallPrompt reason={paywall} onDismiss={() => setPaywall(null)} /> : null}
         <div className="flex items-end gap-2">

@@ -4,6 +4,9 @@ import { useActionState } from "react";
 import { startCheckoutAction, type BillingActionState } from "@/app/actions/billing";
 import { StatusBanner } from "@/components/StatusBanner";
 import type { CheckoutSkuId } from "@/lib/plans";
+import { NativeProPaywallSlot } from "@/components/native/NativeProPaywall";
+import { useStoreBillingBlocked } from "@/components/native/useStoreBillingBlocked";
+import { storeAppPurchaseSurface } from "@/lib/native-app";
 
 export function CheckoutButton({
   plan,
@@ -20,6 +23,11 @@ export function CheckoutButton({
     startCheckoutAction,
     {} as BillingActionState,
   );
+  const storeBillingBlocked = useStoreBillingBlocked();
+  if (storeBillingBlocked) {
+    if (storeAppPurchaseSurface(plan) === "pro") return <NativeProPaywallSlot />;
+    return null;
+  }
   if (disabledReason) {
     return (
       <div className="space-y-1">

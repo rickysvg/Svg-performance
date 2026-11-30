@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WebOnly } from "@/components/native/WebOnly";
 import { dismissVipUpsellAction } from "@/app/actions/vip";
 import type { VipUpsellCard as Card } from "@/lib/vip-coaching";
 
@@ -21,12 +22,14 @@ export function VipUpsellCard({ card }: { card: Card }) {
             {card.cta}
           </Link>
         ) : card.mode === "waitlist" ? (
-          <Link
-            href="/pricing"
-            className="touch-target inline-flex items-center rounded-full bg-[#CBF805] px-4 font-semibold text-black"
-          >
-            {card.cta}
-          </Link>
+          <WebOnly>
+            <Link
+              href="/pricing"
+              className="touch-target inline-flex items-center rounded-full bg-[#CBF805] px-4 font-semibold text-black"
+            >
+              {card.cta}
+            </Link>
+          </WebOnly>
         ) : (
           <p className="text-sm font-medium text-[#CBF805]">{card.cta}</p>
         )}

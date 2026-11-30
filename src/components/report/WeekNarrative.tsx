@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WebOnly } from "@/components/native/WebOnly";
 import type { getWeeklyProgressReport } from "@/lib/weekly-report";
 
 type Narrative = Awaited<ReturnType<typeof getWeeklyProgressReport>>;
@@ -54,9 +55,11 @@ export function WeekNarrative({ report, showNextFocus }: { report: Narrative; sh
         ) : (
           <p className="mt-2 text-sm text-muted">
             Personal comments start on VIP Coaching.{" "}
-            <Link href="/pricing" className="text-[#CBF805] underline">
-              See pricing
-            </Link>
+            <WebOnly>
+              <Link href="/pricing" className="text-[#CBF805] underline">
+                See pricing
+              </Link>
+            </WebOnly>
           </p>
         )}
       </section>

@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireUserOrThrow } from "@/lib/session";
 import { assertCanCheckoutPlan, isPlanId } from "@/lib/billing";
 import { CHECKOUT_SKUS } from "@/lib/plans";
-import { getLatestSubscription } from "@/lib/access";
+import { getLatestStripeSubscription } from "@/lib/access";
 import { accountTrialAlreadyUsed, checkoutTrialSpec } from "@/lib/checkout-trial";
 import { prisma } from "@/lib/prisma";
 import {
@@ -15,6 +15,8 @@ import {
   getStripe,
 } from "@/lib/stripe";
 import { AppError } from "@/lib/errors";
+import { storeAppBlocksWebBilling } from "@/lib/native-app-server";
+import { STORE_APP_BILLING_NOTE } from "@/lib/native-app";
 import { publicErrorMessage } from "@/lib/errors";
 import { joinWaitlist } from "@/lib/waitlist";
 
@@ -26,6 +28,9 @@ export async function startCheckoutAction(
 ): Promise<BillingActionState> {
   try {
     const user = await requireUserOrThrow();
+    if (await storeAppBlocksWebBilling()) {
+      return { error: STORE_APP_BILLING_NOTE };
+    }
     const planRaw = String(formData.get("plan") ?? "");
     if (!isPlanId(planRaw)) {
       throw new AppError("BILLING", "Pick a valid plan.");
@@ -47,7 +52,7 @@ export async function startCheckoutAction(
           proTrialUsedAt: true,
         },
       }),
-      getLatestSubscription(user.id),
+      getLatestStripeSubscription(user.id),
       prisma.subscription.findMany({
         where: { userId: user.id },
         select: { trialStart: true, trialWillEnd: true, status: true },
