@@ -10,6 +10,11 @@ export const PERFORMANCE_ANNUAL = 72.99;
 export const PERFORMANCE_ANNUAL_SAVE = "save 39%";
 export const COACHING_MONTHLY = 249;
 export const COACHING_CAP = 20;
+export const CONTENDER_LABEL = "Contender";
+export const CONTENDER_MONTHLY = 49;
+/** Verified academy members, first month only. Renewal is the regular monthly price. */
+export const CONTENDER_ACADEMY_FIRST = 39;
+export const CONTENDER_CAP = 25;
 
 /** Nonmembers: 7-day no-card Pro trial, then Pro is required to keep training in the app. */
 export const NONMEMBER_TRIAL_DAYS = 7;
@@ -93,6 +98,15 @@ export const PRO_ADDS = [
 export const PRO_INCLUDES = PRO_ADDS;
 
 export const PRO_FAIR_USE_LINE = `Fair use: ${PRO_AI_MESSAGES_PER_DAY} AI messages a day.`;
+
+export const CONTENDER_EXPECT = "Everything in Pro, plus…";
+
+export const CONTENDER_ADDS = [
+  "1 form-check video review a month",
+  "Coach reply within 5 days",
+  "A coach-picked training block",
+  "1 written follow-up per review",
+] as const;
 
 export const COACHING_EXPECT = "Everything in Pro, plus…";
 

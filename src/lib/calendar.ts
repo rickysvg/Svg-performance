@@ -23,6 +23,7 @@ import { shapeDayPlan } from "@/lib/fight-camp";
 import { getChallengeProgressForUser } from "@/lib/challenges";
 import { formatDayParam, sameLocalDay } from "@/lib/home";
 import { startOfLocalDay } from "@/lib/nutrition";
+import { parseAssignedMesoBlock } from "@/lib/contender";
 import { dayCanBeMissed, planForDate, resolvePlanSessions } from "@/lib/week-plan";
 import { sessionOpenHref } from "@/lib/timer-session";
 import { isBikeIntervalName } from "@/lib/bike-sessions";
@@ -619,6 +620,7 @@ async function loadCalendarSchedule(
     email: account?.email,
     outsideTraining: profile?.outsideTraining,
     planAnchor: profile?.onboardingCompletedAt ?? null,
+    assignedMesoBlock: parseAssignedMesoBlock(profile?.assignedMesoBlock),
   };
   // No onboarding date means the account has not started a plan, so older
   // missed-day behavior stays. Once they join, days before that date are not missed.

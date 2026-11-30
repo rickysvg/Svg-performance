@@ -1,7 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireAdminOrThrow } from "@/lib/roles";
+import { requireAdminOrThrow, requireStaffOrThrow } from "@/lib/roles";
+import {
+  assignContenderBlock,
+  setContenderSignupsPaused,
+  setVipCandidateFlag,
+} from "@/lib/contender-intake";
 import { setGymMembershipVerified } from "@/lib/admin";
 import { assignPlanForPilot } from "@/lib/billing";
 import { markCreditUsed, restoreCredit } from "@/lib/credits";
@@ -19,6 +24,10 @@ function refreshAdminPaths() {
   revalidatePath("/pricing");
   revalidatePath("/plan");
   revalidatePath("/book");
+  revalidatePath("/training");
+  revalidatePath("/home");
+  revalidatePath("/form-check");
+  revalidatePath("/staff/coaching");
 }
 
 export async function verifyGymMemberAction(
@@ -125,6 +134,62 @@ export async function createInviteAction(
     });
     refreshAdminPaths();
     return { success: "Invite saved. Status stays invited until they create an account." };
+  } catch (error) {
+    return { error: publicErrorMessage(error) };
+  }
+}
+
+export async function setContenderPauseAction(
+  _prev: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  try {
+    const admin = await requireAdminOrThrow();
+    const paused = String(formData.get("paused") ?? "") === "1";
+    await setContenderSignupsPaused(paused, admin.id);
+    refreshAdminPaths();
+    return { success: paused ? "Contender signups are paused." : "Contender signups are open." };
+  } catch (error) {
+    return { error: publicErrorMessage(error) };
+  }
+}
+
+export async function assignContenderBlockAction(
+  _prev: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  try {
+    const actor = await requireStaffOrThrow();
+    await assignContenderBlock({
+      actorRole: actor.role,
+      targetUserId: String(formData.get("targetUserId") ?? ""),
+      block: String(formData.get("block") ?? ""),
+    });
+    refreshAdminPaths();
+    return { success: "Training block saved." };
+  } catch (error) {
+    return { error: publicErrorMessage(error) };
+  }
+}
+
+export async function setVipCandidateAction(
+  _prev: AdminActionState,
+  formData: FormData,
+): Promise<AdminActionState> {
+  try {
+    const admin = await requireAdminOrThrow();
+    const flagged = String(formData.get("flagged") ?? "") === "1";
+    await setVipCandidateFlag({
+      actorRole: admin.role,
+      targetUserId: String(formData.get("targetUserId") ?? ""),
+      flagged,
+    });
+    refreshAdminPaths();
+    return {
+      success: flagged
+        ? "Flagged as a VIP candidate. They get waitlist priority and up to $49 off the first VIP month."
+        : "VIP candidate flag cleared.",
+    };
   } catch (error) {
     return { error: publicErrorMessage(error) };
   }

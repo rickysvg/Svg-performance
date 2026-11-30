@@ -4,6 +4,7 @@ import { findDemoTrainingCatalog } from "@/lib/programs";
 import { rirFromLoadText } from "@/lib/rir";
 import { DELOAD_LABEL, TESTING_LABEL, isDeloadWeekIndex, isTestingWeekIndex } from "@/lib/training-cycle";
 import { convertLoad } from "@/lib/units";
+import { parseAssignedMesoBlock } from "@/lib/contender";
 import { planForDate, planWeekIndex, resolvePlanSessions } from "@/lib/week-plan";
 import { getPreviousLoadsForUser, listRecentSessionsForUser } from "@/lib/workouts";
 
@@ -99,6 +100,7 @@ export async function buildPlanContext(userId: string, message = ""): Promise<st
         primaryFocus: profile?.primaryFocus,
         weeklyAvailability: profile?.weeklyAvailability ?? [],
         planAnchor: profile?.onboardingCompletedAt ?? null,
+        assignedMesoBlock: parseAssignedMesoBlock(profile?.assignedMesoBlock),
         sessionsPerWeek: profile?.sessionsPerWeek ?? null,
         trainingFocus: profile?.trainingFocus,
         liftDaysPerWeek: profile?.liftDaysPerWeek,

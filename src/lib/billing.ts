@@ -17,6 +17,7 @@ import {
   planAtLeast,
 } from "@/lib/plans";
 import { readPriceEnv } from "@/lib/stripe-prices";
+import { contenderSignupsPaused, releaseContenderBlock } from "@/lib/contender-intake";
 import { getLatestSubscription } from "@/lib/access";
 import { subscriptionBlocksCheckout } from "@/lib/subscription-access";
 import { getVipCheckoutView } from "@/lib/vip-store";
@@ -66,6 +67,12 @@ export async function assertCanCheckoutPlan(userId: string, plan: CheckoutSkuId)
         "You already have a subscription. Use Manage billing to update your card. Paid features stay locked until the payment succeeds.",
       );
     }
+  }
+  if (sku.catalogId === "contender" && (await contenderSignupsPaused())) {
+    throw new AppError(
+      "WAITLIST",
+      "Contender signups are paused. Join the waitlist instead of checkout.",
+    );
   }
   if (await isPlanAtCap(sku.catalogId)) {
     throw new AppError(
@@ -120,5 +127,6 @@ export async function assignPlanForPilot(input: {
     ...(clearRetiredPrice ? { stripePriceId: "" } : {}),
   });
   await ensureCreditsForPlan(input.targetUserId, catalogPlan);
+  await releaseContenderBlock(input.targetUserId, recordedPlan, row.status);
   return { ...row, label: PLAN_CATALOG[catalogPlan].label };
 }

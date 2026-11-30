@@ -6,6 +6,7 @@ import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { sparringNeedsEase, type SparringLog } from "@/lib/outside-log";
 import { addZonedDays, dayKey, zonedCivilToUtc } from "@/lib/timezone";
 import { getWeekPlanSwapsForUser } from "@/lib/week-plan-swap-store";
+import { parseAssignedMesoBlock } from "@/lib/contender";
 import {
   easyCardioSlot,
   planForDate,
@@ -197,6 +198,7 @@ async function plannerForUser(userId: string) {
     experienceLevel: profile?.experienceLevel,
     email: account?.email,
     outsideTraining: profile?.outsideTraining,
+    assignedMesoBlock: parseAssignedMesoBlock(profile?.assignedMesoBlock),
   };
   const tz = await timeZoneForUser(userId, profile?.timeZone ?? null);
   return { profile, prefs, swaps, tz };

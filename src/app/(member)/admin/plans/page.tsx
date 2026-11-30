@@ -7,6 +7,12 @@ import { isCreditKind, startOfUtcMonth } from "@/lib/credits";
 import { PLAN_CATALOG, CREDIT_LABELS, normalizePlanId } from "@/lib/plans";
 import { catalogPlanFromStored } from "@/lib/pro-annual-record";
 import { AdminAssignPlanForm } from "@/components/admin/AdminAssignPlanForm";
+import {
+  ContenderBlockForm,
+  ContenderPauseForm,
+  VipCandidateForm,
+} from "@/components/admin/ContenderAdminForms";
+import { contenderSignupsPaused } from "@/lib/contender-intake";
 import { AdminCreditForm } from "@/components/admin/AdminCreditForm";
 import { AdminRestoreCreditForm } from "@/components/admin/AdminRestoreCreditForm";
 import { AdminBookingStatusForm } from "@/components/admin/AdminBookingStatusForm";
@@ -14,11 +20,12 @@ import { BookingNextStepsForm } from "@/components/staff/BookingNextStepsForm";
 
 export default async function AdminPlansPage() {
   await requireAdmin();
-  const [users, waitlist, bookings, seats] = await Promise.all([
+  const [users, waitlist, bookings, seats, contenderPaused] = await Promise.all([
     listUsersForAdmin(),
     listWaitlist(),
     listBookingRequestsForAdmin(),
     listSeatStatus(),
+    contenderSignupsPaused(),
   ]);
   const periodStart = startOfUtcMonth();
 
@@ -43,6 +50,10 @@ export default async function AdminPlansPage() {
             </li>
           ))}
         </ul>
+        <p className="mt-3 text-sm text-muted">
+          Contender signups are {contenderPaused ? "paused" : "open"}. A full cap also sends new members to the waitlist.
+        </p>
+        <ContenderPauseForm paused={contenderPaused} />
       </section>
 
       <ul className="space-y-4">
@@ -72,6 +83,12 @@ export default async function AdminPlansPage() {
                 <p className="mt-2 text-sm text-muted">No credits allotted this month.</p>
               )}
               <AdminAssignPlanForm userId={user.id} currentPlan={planId} />
+              {planId === "contender" ? (
+                <>
+                  <ContenderBlockForm userId={user.id} current={user.profile?.assignedMesoBlock ?? ""} />
+                  <VipCandidateForm userId={user.id} flagged={Boolean(user.profile?.vipCandidate)} />
+                </>
+              ) : null}
               <AdminCreditForm userId={user.id} />
               <AdminRestoreCreditForm userId={user.id} />
             </li>

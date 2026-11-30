@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FormCheckLockedTrigger } from "@/components/form-check/FormCheckLockedSheet";
 import { ProPill } from "@/components/pro/ProPill";
 import type { CampSnapshot } from "@/lib/fight-camp";
+import { formCheckCreditLine } from "@/lib/contender";
 
 export function ProTools({
   camp,
@@ -31,7 +32,7 @@ export function ProTools({
           <span>
             <span className="font-display text-xl uppercase tracking-wide">Form check</span>
             <span className="mt-1 block text-sm text-muted">
-              Coach form checks with a 48-hour response. VIP Coaching members only.
+              Contender includes one review a month. VIP Coaching replies within 48 hours.
             </span>
           </span>
         </FormCheckLockedTrigger>
@@ -56,7 +57,7 @@ export function ProTools({
             <span className="mt-1 block text-sm text-muted">
               {unseenFormChecks > 0
                 ? "New feedback is in. Open it to read the note."
-                : `${formChecksLeft} of ${formCheckLimit} checks left this month.`}
+                : `${formCheckCreditLine(formChecksLeft, formCheckLimit)}.`}
             </span>
           </span>
           <span aria-hidden className="mt-1 text-lg text-black">

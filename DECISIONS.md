@@ -29,6 +29,15 @@ Written for later agents and for Ricky. Short reasons, not a novel.
 
 - SVG Performance is **not** SVG-members-only. It is for anybody who wants to improve performance — especially combat sports athletes, and also people getting in shape. SVG MMA Academy members are a welcome segment (admin gym-verify + member rates), not the only audience. El Paso / SVG is origin, not a gate.
 
+## Contender (approved 2026-11-29)
+
+- Contender is the plan between Pro and VIP Coaching: Pro plus one form-check review a calendar month (5-day turnaround), a coach-picked block from the existing A/B/C library, and one written follow-up per review.
+- Direct messages, a program Ricky writes, and the fight-camp plan stay on VIP Coaching. The self-serve fight camp tool stays available because it is already part of Pro.
+- $49/mo on the website only. No yearly price. Verified academy members (`gymMembershipVerified`) pay $39 the first month via `STRIPE_COUPON_CONTENDER_ACADEMY_INTRO`, then $49. The store apps show "Contender is active" or nothing. They never show a buy button or link.
+- Cap is 25 active members. Admins can pause new signups. Full or paused checkout becomes the waitlist.
+- An admin can flag a Contender member as a VIP candidate. That flag sorts them ahead on the VIP waitlist and raises the unused-time credit cap from $30 to $49. The academy $149 first VIP month replaces that credit. The two do not stack.
+- Stripe price and coupon ids stay in env. This change does not create live-mode objects.
+
 ## Gym membership vs payment
 
 - `claimsGymMembership` is a self-report checkbox.

@@ -6,6 +6,7 @@
 export const STRIPE_PRICE_PRO_MONTHLY = "STRIPE_PRICE_PRO_MONTHLY";
 export const STRIPE_PRICE_PRO_YEARLY = "STRIPE_PRICE_PRO_YEARLY";
 export const STRIPE_PRICE_VIP_MONTHLY = "STRIPE_PRICE_VIP_MONTHLY";
+export const STRIPE_PRICE_CONTENDER_MONTHLY = "STRIPE_PRICE_CONTENDER_MONTHLY";
 
 const PRICE_ENV_FALLBACKS: Record<string, readonly string[]> = {
   STRIPE_PRICE_PRO_MONTHLY: ["STRIPE_PRICE_PERFORMANCE_MONTHLY"],
@@ -46,6 +47,7 @@ export function stripeBillingEnvPresent() {
       (process.env.STRIPE_PRICE_STANDALONE ||
         readPriceEnv(STRIPE_PRICE_PRO_MONTHLY) ||
         readPriceEnv(STRIPE_PRICE_PRO_YEARLY) ||
-        readPriceEnv(STRIPE_PRICE_VIP_MONTHLY)),
+        readPriceEnv(STRIPE_PRICE_VIP_MONTHLY) ||
+        readPriceEnv(STRIPE_PRICE_CONTENDER_MONTHLY)),
   );
 }

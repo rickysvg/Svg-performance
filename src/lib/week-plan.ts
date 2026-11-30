@@ -14,7 +14,7 @@ import {
   isGppStrengthDay,
   mesoBlockForWeekIndex,
   mesoBlockLabel,
-  strengthDaysForWeek,
+  STRENGTH_DAY_BY_BLOCK,
   type MesoBlock,
 } from "@/lib/mesocycle";
 import { WEEKDAYS } from "@/lib/constants";
@@ -108,6 +108,8 @@ export type PlannerPrefs = {
   obligationAnchor?: Date | null;
   /** Fight camp week. When set, this picks the 3-week block instead of the join date. */
   forcedWeekIndex?: number | null;
+  /** Coach-picked Contender block. When set, strength days stay on this block. */
+  assignedMesoBlock?: MesoBlock | null;
 };
 
 /** The later of signup and onboarding. A plan day before that is not a missed obligation. */
@@ -282,8 +284,8 @@ function hardClassBikeSlot(weekIndex = 0): PlanSessionSlot {
   };
 }
 
-function liftSlot(kind: LiftKind, weekIndex: number): PlanSessionSlot {
-  const lifts = strengthDaysForWeek(weekIndex);
+function liftSlot(kind: LiftKind, block: MesoBlock): PlanSessionSlot {
+  const lifts = STRENGTH_DAY_BY_BLOCK[block];
   if (kind === "lower") return strengthSlot(lifts.monday, "Strength — full body");
   if (kind === "pull" || kind === "push") return strengthSlot(lifts.tuesday, "Strength — full body");
   return {
@@ -292,12 +294,17 @@ function liftSlot(kind: LiftKind, weekIndex: number): PlanSessionSlot {
   };
 }
 
-function sessionsForRole(weekday: PlanWeekday, role: DayRole, weekIndex: number): PlanSessionSlot[] {
+function sessionsForRole(
+  weekday: PlanWeekday,
+  role: DayRole,
+  weekIndex: number,
+  block: MesoBlock,
+): PlanSessionSlot[] {
   if (role.outside?.kind === "sparring") return [];
   const sessions: PlanSessionSlot[] = [];
-  if (role.lift) sessions.push({ ...liftSlot(role.lift, weekIndex), heavy: true });
+  if (role.lift) sessions.push({ ...liftSlot(role.lift, block), heavy: true });
   if (role.gpp) {
-    const circuit = strengthDaysForWeek(weekIndex).friday;
+    const circuit = STRENGTH_DAY_BY_BLOCK[block].friday;
     sessions.push({
       kind: "conditioning",
       label: FRIDAY_CONDITIONING_LABEL,
@@ -368,7 +375,12 @@ export function coreSkeletonSessions(
     email: prefs?.email,
     outsideTraining: prefs?.outsideTraining,
   });
-  return sessionsForRole(weekday, roles[weekday], weekIndex);
+  return sessionsForRole(
+    weekday,
+    roles[weekday],
+    weekIndex,
+    prefs?.assignedMesoBlock ?? mesoBlockForWeekIndex(weekIndex),
+  );
 }
 
 function sessionIsFridayConditioning(session: PlanSessionSlot) {
@@ -446,14 +458,14 @@ function outsideNote(role: DayRole) {
 
 export function buildCoreWeekPlan(prefs: PlannerPrefs, weekIndex = 0): Record<PlanWeekday, DayPlan> {
   const roles = weekRoles(prefs);
-  const mesoBlock = mesoBlockForWeekIndex(weekIndex);
+  const mesoBlock = prefs.assignedMesoBlock ?? mesoBlockForWeekIndex(weekIndex);
   const mesoLabel = mesoBlockLabel(mesoBlock);
   const plan = {} as Record<PlanWeekday, DayPlan>;
 
   for (const weekday of WEEKDAYS) {
     const role = roles[weekday];
     const active = dayIsActive(role);
-    const sessions = sessionsForRole(weekday, role, weekIndex);
+    const sessions = sessionsForRole(weekday, role, weekIndex, mesoBlock);
     const outside = role.outside
       ? {
           kind: role.outside.kind,

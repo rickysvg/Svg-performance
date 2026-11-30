@@ -2,12 +2,19 @@ import Link from "next/link";
 import { CheckoutButton } from "@/components/billing/CheckoutButton";
 import { VipCheckoutButton } from "@/components/vip/VipCheckoutButton";
 import { WaitlistButton } from "@/components/billing/WaitlistButton";
+import { ContenderPurchase } from "@/components/billing/ContenderPurchase";
+import { quoteContenderPrice } from "@/lib/contender";
 import {
   ACADEMY_EXPECT,
   ACADEMY_INCLUDES,
   COACHING_ADDS,
   COACHING_EXPECT,
   COACHING_MONTHLY,
+  CONTENDER_ACADEMY_FIRST,
+  CONTENDER_ADDS,
+  CONTENDER_EXPECT,
+  CONTENDER_LABEL,
+  CONTENDER_MONTHLY,
   MEMBER_PRO_DAYS,
   NONMEMBER_TRIAL_DAYS,
   PERFORMANCE_ANNUAL,
@@ -147,16 +154,21 @@ export function PricingCatalog({
   vipPhase = "apply",
   userLoggedIn,
   canStartTrial = false,
+  contenderActive = false,
+  contenderClosed = false,
 }: {
   verified: boolean;
   vipPhase?: VipPricingPhase;
   userLoggedIn: boolean;
   canStartTrial?: boolean;
+  contenderActive?: boolean;
+  contenderClosed?: boolean;
 }) {
   const coaching = PLAN_CATALOG.coaching;
+  const contenderQuote = quoteContenderPrice(verified);
 
   return (
-    <div className="space-y-4" data-pricing-plans="3">
+    <div className="space-y-4" data-pricing-plans="4">
       <PricingLadder vipPhase={vipPhase} userLoggedIn={userLoggedIn} />
       <article data-plan-card="academy" className="rounded-2xl border border-line bg-card p-5 text-foreground">
         <p className="font-display text-xs uppercase tracking-[0.06em] text-accent">SVG Academy</p>
@@ -209,6 +221,37 @@ export function PricingCatalog({
         </div>
       </article>
 
+      <article data-plan-card="contender" className="rounded-2xl border border-line bg-card p-5 text-foreground">
+        <p className="font-display text-xs uppercase tracking-[0.06em] text-accent">Between Pro and VIP</p>
+        <h2 className="mt-2 text-xl text-foreground">{CONTENDER_LABEL}</h2>
+        <p className="font-display stat-display mt-3 text-3xl text-accent">
+          {verified ? `${usd(contenderQuote.firstMonthCents / 100)} first month` : `${usd(CONTENDER_MONTHLY)}/mo`}
+        </p>
+        <p className="mt-1 text-sm text-foreground">
+          {verified
+            ? `Then ${usd(CONTENDER_MONTHLY)}/mo. The academy price is the first month only.`
+            : `Verified SVG Academy members: ${usd(CONTENDER_ACADEMY_FIRST)} the first month, then ${usd(CONTENDER_MONTHLY)}/mo.`}
+        </p>
+        <p className="mt-1 text-sm text-foreground">Monthly only. No yearly price.</p>
+        <p className="mt-3 text-sm font-medium text-foreground" data-plan-expect>
+          {CONTENDER_EXPECT}
+        </p>
+        <TierList items={CONTENDER_ADDS} tone="add" />
+        <p className="mt-3 text-sm text-foreground">
+          No direct messages, no custom program, and no fight-camp plan. Those stay on VIP Coaching.
+        </p>
+        <div className="mt-5">
+          <ContenderPurchase
+            active={contenderActive}
+            closed={contenderClosed}
+            verified={verified}
+            loggedIn={userLoggedIn}
+            firstMonthCents={contenderQuote.firstMonthCents}
+            recurringCents={contenderQuote.recurringCents}
+          />
+        </div>
+      </article>
+
       <article
         data-plan-card="coaching"
         data-vip-card="1"
@@ -225,8 +268,9 @@ export function PricingCatalog({
             : `Verified SVG Academy members: $149 the first month, then ${usd(COACHING_MONTHLY)}/mo.`}
         </p>
         <p className="mt-1 text-sm text-white/80">
-          Pro subscribers who upgrade can get a one-time credit of up to $30 for unused Pro time. The
-          academy first month stands on its own.
+          Pro subscribers who upgrade can get a one-time credit of up to $30 for unused Pro time. A
+          Contender member flagged as a VIP candidate can get up to $49 off the first VIP month instead.
+          The academy first month stands on its own and replaces either credit.
         </p>
         <p className="mt-1 text-sm text-white" data-coaching-spots>
           Limited spots

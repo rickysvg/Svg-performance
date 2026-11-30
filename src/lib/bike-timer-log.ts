@@ -3,6 +3,7 @@ import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { findDemoTrainingCatalog } from "@/lib/programs";
 import { easePlanForUser } from "@/lib/recovery-ease";
 import { scaleDemoCatalog } from "@/lib/training-scale";
+import { parseAssignedMesoBlock } from "@/lib/contender";
 import { planForDate, planWeekIndex, resolvePlanSessions } from "@/lib/week-plan";
 import { getWeekPlanSwapsForUser } from "@/lib/week-plan-swap-store";
 import {
@@ -132,6 +133,7 @@ export async function loadScheduledPlanSessions(userId: string, now = new Date()
     email: account?.email,
     outsideTraining: profile?.outsideTraining,
     planAnchor: profile?.onboardingCompletedAt ?? null,
+    assignedMesoBlock: parseAssignedMesoBlock(profile?.assignedMesoBlock),
   };
   const built = planForDate(prefs, now, tz, swaps);
   const eased = await easePlanForUser(userId, now, tz, built);

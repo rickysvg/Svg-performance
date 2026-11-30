@@ -53,7 +53,7 @@ export async function listWaitlist(plan?: CatalogPlanId) {
 }
 
 export async function listSeatStatus() {
-  const ids = ["coaching", "elite", "vip", "platinum"] as const;
+  const ids = ["contender", "coaching", "elite", "vip", "platinum"] as const;
   const rows = await Promise.all(
     ids.map(async (id) => ({
       id,

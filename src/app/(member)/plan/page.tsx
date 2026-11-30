@@ -11,6 +11,8 @@ import { BillingPendingNote } from "@/components/billing/BillingPendingNote";
 import { currentPlanLine, getTrialState, trialEndedSummary } from "@/lib/trial";
 import { subscriptionBlocksCheckout, subscriptionGrantsAccess } from "@/lib/subscription-access";
 import { LegalLinks } from "@/components/LegalLinks";
+import { storeAppBlocksWebBilling } from "@/lib/native-app-server";
+import { CONTENDER_ACTIVE_LABEL } from "@/lib/contender";
 
 export default async function PlanPage({
   searchParams,
@@ -27,6 +29,7 @@ export default async function PlanPage({
     getTrialState(user.id, now),
   ]);
   const plan = entitlements.plan;
+  const nativeApp = await storeAppBlocksWebBilling();
   const subscriptionLive = Boolean(
     subscription && subscriptionGrantsAccess(subscription.status, subscription.currentPeriodEnd),
   );
@@ -56,6 +59,11 @@ export default async function PlanPage({
             : plan.summary}
         </p>
         <AiDisclaimer className="mt-2" />
+        {nativeApp && entitlements.planId === "contender" ? (
+          <p className="mt-3 text-sm font-semibold" data-contender-native="active">
+            {CONTENDER_ACTIVE_LABEL}
+          </p>
+        ) : null}
       </div>
 
       <section className="rounded-2xl border border-line bg-card p-5">
@@ -73,8 +81,8 @@ export default async function PlanPage({
               ? `Your ${trial.trialLengthDays}-day Pro trial is active. No card. When it ends unpaid, history stays read-only and training locks until you subscribe.`
             : "Your trial ended. Subscribe to keep training. History and progress stay visible. Downloads stay off."}
         </p>
-        {subscription &&
-        (subscriptionLive || subscriptionBlocksCheckout(subscription.status)) ? null : (
+        {nativeApp ||
+        (subscription && (subscriptionLive || subscriptionBlocksCheckout(subscription.status))) ? null : (
           <Link
             href="/pricing"
             className="touch-target mt-4 inline-flex items-center rounded-full bg-accent px-5 text-black"
@@ -138,10 +146,14 @@ export default async function PlanPage({
         <Link href="/book" className="text-accent underline-offset-4 hover:underline">
           Book with Ricky
         </Link>
-        {" · "}
-        <Link href="/pricing" className="text-accent underline-offset-4 hover:underline">
-          Pricing
-        </Link>
+        {nativeApp ? null : (
+          <>
+            {" · "}
+            <Link href="/pricing" className="text-accent underline-offset-4 hover:underline">
+              Pricing
+            </Link>
+          </>
+        )}
       </p>
     </main>
   );

@@ -110,6 +110,22 @@ See `.env.example`. Names only — put real values in your private `.env`:
 
 If Polar keys are missing: Heart rate still works with Apple Health import, manual entry, and labeled DEMO samples. Connect Polar (TEST) stays off. We never show Apple Watch as connected.
 
+## Contender
+
+Contender sits between Pro and VIP Coaching. It is $49/mo, monthly only, sold on the website through Stripe Checkout. Verified academy members pay $39 the first month, then $49. There is no yearly price and no ongoing academy discount. The store apps never show a Contender buy button or link. A member who already has it sees "Contender is active".
+
+Contender includes Pro, including AI coach chat, plus one form-check video review per calendar month (5-day coach turnaround), a coach-picked training block from the existing program library, and one written follow-up per review. Direct messages, a custom program, and the fight-camp plan stay on VIP Coaching.
+
+New signups stop at 25 active members, or sooner when an admin pauses them. Either case shows the waitlist instead of checkout. An admin can flag a Contender member as a VIP candidate. That person is offered an open VIP seat before the rest of the waitlist and can get up to $49 off the first VIP month instead of the $30 Pro credit. The academy $149 first VIP month replaces either credit. Nothing stacks.
+
+The app reads these ids. It does not create the Stripe objects. Create them in the test account only:
+
+| Name | What it is for |
+| --- | --- |
+| `STRIPE_PRICE_CONTENDER_MONTHLY` | Contender $49/mo. Empty means checkout does not call Stripe |
+| `STRIPE_COUPON_CONTENDER_ACADEMY_INTRO` | Once coupon, $10 off, so the first academy invoice is $39. Empty bills $49 |
+| `STRIPE_COUPON_VIP_CONTENDER_CREDIT` | Once coupon, $49 off the first VIP month for a flagged candidate when the credit is exactly $49 |
+
 ## VIP Coaching
 
 The $249/mo plan is VIP Coaching (`coaching` / `coaching_monthly`). Athletes apply with five questions. Ricky approves or declines in `/admin/vip`, and only an approval unlocks checkout for that person. Public pages say "Limited spots". Caps (20 active, 3 new in a week, 4 in fight camp) stay on the admin desk. A full cap pauses intake and offers the waitlist a 72-hour hold when a seat opens.

@@ -105,7 +105,7 @@ describe("form check is VIP Coaching only", () => {
 
   it("locks every plan except VIP Coaching, and leaves admins and coaches open", () => {
     for (const planId of CATALOG_PLAN_IDS) {
-      const locked = planId !== "coaching";
+      const locked = planId !== "coaching" && planId !== "contender";
       expect(planHasFeature(planId, "form_check"), planId).toBe(!locked);
       expect(formCheckLockedFor({ role: "member", planId }), planId).toBe(locked);
     }
@@ -310,7 +310,7 @@ describe("form check is VIP Coaching only", () => {
     );
     expect(tools).toContain("form-check-locked-trigger-tools");
     expect(tools).toContain("form-check-lock-icon");
-    expect(tools).toContain("VIP Coaching members only");
+    expect(tools).toContain("VIP Coaching replies within 48 hours");
     expect(tools).not.toContain('href="/form-check"');
     expect(tools).not.toContain("Two clips a month");
 

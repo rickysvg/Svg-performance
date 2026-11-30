@@ -90,11 +90,11 @@ export function PricingLadder({
       <div className="mt-3 rounded-2xl bg-black px-1.5 pb-2 pt-1">
         <table className="w-full table-fixed border-separate border-spacing-0 text-white">
           <caption className="sr-only">
-            Academy member, SVG Pro, and VIP Coaching. Limited spots on VIP Coaching.
+            Academy member, SVG Pro, Contender, and VIP Coaching. Limited spots on Contender and VIP Coaching.
           </caption>
           <thead className="sticky top-14 z-10 bg-black">
             <tr>
-              <th scope="col" className="w-[36%] bg-black p-1" />
+              <th scope="col" className="w-[28%] bg-black p-1" />
               {PRICING_LADDER_COLUMNS.map((column) => (
                 <th
                   key={column.id}

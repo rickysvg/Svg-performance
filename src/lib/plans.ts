@@ -19,6 +19,7 @@ export const CATALOG_PLAN_IDS = [
   "member_access",
   "academy",
   "performance",
+  "contender",
   "coaching",
   "fighter_conditioning",
   "fighter_development",
@@ -158,6 +159,46 @@ export const PLAN_CATALOG: Record<CatalogPlanId, CatalogPlan> = {
     credits: {},
     cap: null,
     responseTime: null,
+  },
+  contender: {
+    id: "contender",
+    section: "app",
+    label: "Contender",
+    gymPriceLabel: "$49/mo",
+    nonmemberPriceLabel: "$49/mo",
+    summary:
+      "Everything in Pro, plus one form-check review a month and a training block a coach picks. Monthly only.",
+    includes: [
+      "Everything in Pro, including AI coach chat",
+      "1 form-check video review per calendar month",
+      "Coach reply within 5 days",
+      "A coach-picked training block",
+      "1 written follow-up per review",
+    ],
+    rank: 1.5,
+    features: [
+      "training",
+      "progress",
+      "shop",
+      "learn_beginner",
+      "learn_full",
+      "nutrition",
+      "ai",
+      "conditioning",
+      "daily_quote",
+      "mobility_pro",
+      "fight_camp",
+      "form_check",
+      "progress_history",
+      "ai_voice",
+      "read_aloud",
+      "ai_feedback",
+      "sparring_trends",
+      "rir_auto",
+    ],
+    credits: {},
+    cap: 25,
+    responseTime: "Within 5 days",
   },
   coaching: {
     id: "coaching",
@@ -361,6 +402,7 @@ export const PLAN_CAPS = {
   vip: PLAN_CATALOG.vip.cap ?? 2,
   platinum: PLAN_CATALOG.platinum.cap ?? 1,
   coaching: PLAN_CATALOG.coaching.cap ?? 20,
+  contender: PLAN_CATALOG.contender.cap ?? 25,
 } as const;
 
 export type CheckoutSkuId =
@@ -392,6 +434,7 @@ export type CheckoutSkuId =
   | "platinum"
   | "performance_monthly"
   | "performance_year"
+  | "contender_monthly"
   | "coaching_monthly";
 
 export type CheckoutSku = {
@@ -715,6 +758,17 @@ export const CHECKOUT_SKUS: Record<CheckoutSkuId, CheckoutSku> = {
     checkoutEnabled: true,
     checkoutMode: "subscription",
   },
+  contender_monthly: {
+    id: "contender_monthly",
+    catalogId: "contender",
+    audience: "both",
+    envPrice: "STRIPE_PRICE_CONTENDER_MONTHLY",
+    amountLabel: "$49/mo",
+    amountCents: 4900,
+    requiresGymVerify: false,
+    checkoutEnabled: true,
+    checkoutMode: "subscription",
+  },
   coaching_monthly: {
     id: "coaching_monthly",
     catalogId: "coaching",
@@ -763,6 +817,7 @@ export function normalizePlanId(plan: string): CatalogPlanId {
   if (plan.startsWith("conditioning_")) return "fighter_conditioning";
   if (plan.startsWith("development_")) return "fighter_development";
   if (plan.startsWith("elite_")) return "elite";
+  if (plan === "contender" || plan.startsWith("contender_")) return "contender";
   if (plan === "coaching" || plan.startsWith("coaching_")) return "coaching";
   if (isCatalogPlanId(plan)) return plan;
   return "member_access";

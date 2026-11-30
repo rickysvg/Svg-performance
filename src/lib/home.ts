@@ -13,6 +13,7 @@ import {
 import { CUSTOM_HOME_RESUME, openCustomLog, openLogsByProgramDay } from "@/lib/today-start";
 import { listDayPlansForUser } from "@/lib/my-workouts";
 import { homePlanDayId, homeSessionsAfterPlans, type HomeDayPlan } from "@/lib/my-workout-plan";
+import { parseAssignedMesoBlock } from "@/lib/contender";
 import { calendarPlanDoses } from "@/lib/calendar";
 import { getNutritionSummaryForDay, startOfLocalDay } from "@/lib/nutrition";
 import {
@@ -420,6 +421,7 @@ export async function getHomeToday(
     email: account?.email,
     outsideTraining: profile?.outsideTraining,
     planAnchor: profile?.onboardingCompletedAt ?? null,
+    assignedMesoBlock: parseAssignedMesoBlock(profile?.assignedMesoBlock),
   };
   const builtToday = planForDate(prefs, selected, tz, swaps);
   const easedToday = await easePlanForUser(userId, selected, tz, builtToday);

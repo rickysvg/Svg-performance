@@ -87,6 +87,8 @@ export type ProfileRecord = {
   liftDaysPerWeek: number | null;
   outsideTraining: OutsideDay[];
   obstacles: string[];
+  assignedMesoBlock: string;
+  vipCandidate: boolean;
 };
 
 function parseJsonArray(value: string): string[] {
@@ -158,6 +160,8 @@ export function toProfileRecord(row: {
   liftDaysPerWeek?: number | null;
   outsideTrainingJson?: string;
   obstaclesJson: string;
+  assignedMesoBlock?: string;
+  vipCandidate?: boolean;
 }): ProfileRecord {
   return {
     userId: row.userId,
@@ -222,6 +226,8 @@ export function toProfileRecord(row: {
     carbsTargetG: row.carbsTargetG,
     fatTargetG: row.fatTargetG,
     onboardingCompletedAt: row.onboardingCompletedAt,
+    assignedMesoBlock: row.assignedMesoBlock ?? "",
+    vipCandidate: Boolean(row.vipCandidate),
   };
 }
 

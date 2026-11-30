@@ -9,8 +9,9 @@ export function formCheckStaffBypass(role: string) {
 }
 
 /**
- * Member upload is the VIP Coaching plan only. Trial, Pro, Academy, and free stay locked.
- * `planHasFeature` is the tier helper: `form_check` sits on the coaching plan alone.
+ * Member upload is Contender (one review a month) or VIP Coaching.
+ * Trial, Pro, Academy, and free stay locked.
+ * `planHasFeature` is the tier helper: `form_check` sits on those two plans.
  */
 export function formCheckLockedFor(input: { role: string; planId: CatalogPlanId }) {
   if (formCheckStaffBypass(input.role)) return false;

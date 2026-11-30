@@ -1,6 +1,6 @@
-export const FORM_CHECK_LOCKED_TITLE = "Form Check is locked — VIP Coaching members only";
+export const FORM_CHECK_LOCKED_TITLE = "Form Check is locked — Contender and VIP Coaching";
 export const FORM_CHECK_LOCKED_BODY =
-  "VIP Coaching includes coach form checks with a 48-hour response.";
+  "Contender includes one coach review a month. VIP Coaching includes coach form checks with a 48-hour response.";
 export const FORM_CHECK_APPLY_PATH = "/vip/apply";
 export const FORM_CHECK_HOME_PATH = "/home";
 

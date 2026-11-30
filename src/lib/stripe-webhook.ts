@@ -9,6 +9,7 @@ import {
 } from "@/lib/pro-annual-record";
 import { CHECKOUT_SKUS, isCheckoutSkuId, type CatalogPlanId } from "@/lib/plans";
 import { subscriptionGrantsAccess } from "@/lib/subscription-access";
+import { releaseContenderBlock } from "@/lib/contender-intake";
 
 type Db = Prisma.TransactionClient;
 
@@ -456,6 +457,7 @@ async function grantCreditsAfter(result: unknown) {
   if (row.status === "active" || row.status === "trialing") {
     await ensureCreditsForPlan(row.userId, catalogPlanFromStored({ plan: row.plan }));
   }
+  await releaseContenderBlock(row.userId, row.plan, row.status);
   return result;
 }
 

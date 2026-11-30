@@ -11,10 +11,12 @@ import {
   markFormCheckFeedbackSeen,
   markFormCheckInReview,
   saveFormCheckFeedback,
+  submitFormCheckFollowUp,
 } from "@/lib/form-check";
-import { ForbiddenError, publicErrorMessage } from "@/lib/errors";
+import { AppError, ForbiddenError, publicErrorMessage } from "@/lib/errors";
+import { CONTENDER_UPGRADE_CODE } from "@/lib/contender";
 
-export type FormCheckActionState = { error?: string };
+export type FormCheckActionState = { error?: string; upgrade?: boolean };
 
 function refreshFormCheck(checkId?: string) {
   revalidatePath("/form-check");
@@ -54,6 +56,28 @@ export async function uploadFormCheckAction(
       claimedType: file.type,
       now: new Date(),
       timeZone,
+    });
+    refreshFormCheck();
+  } catch (error) {
+    if (error instanceof AppError && error.code === CONTENDER_UPGRADE_CODE) {
+      return { upgrade: true };
+    }
+    if (error instanceof ForbiddenError) throw error;
+    return { error: publicErrorMessage(error) };
+  }
+  redirect("/form-check");
+}
+
+export async function submitFormCheckFollowUpAction(
+  _prev: FormCheckActionState,
+  formData: FormData,
+): Promise<FormCheckActionState> {
+  try {
+    const user = await assertFormCheckMember();
+    await submitFormCheckFollowUp({
+      userId: user.id,
+      checkId: String(formData.get("checkId") ?? ""),
+      followUp: String(formData.get("followUp") ?? ""),
     });
     refreshFormCheck();
   } catch (error) {

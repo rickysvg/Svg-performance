@@ -10,13 +10,20 @@ import {
   type FormCheckMime,
 } from "@/lib/form-check-storage";
 import {
+  CONTENDER_UPGRADE_CODE,
+  CONTENDER_UPGRADE_MESSAGE,
+  formCheckCreditLine,
+  formCheckPolicy,
+} from "@/lib/contender";
+import { getEffectivePlanId } from "@/lib/entitlements";
+import {
   FORM_CHECK_LOCKED_TITLE,
-  FORM_CHECK_MONTHLY_LIMIT,
   FORM_CHECK_MOVEMENTS,
   FORM_CHECK_SIGNATURE,
   FORM_CHECK_STATUS_LABEL,
   type FormCheckStatus,
 } from "@/lib/form-check-shared";
+import { formCheckStaffBypass } from "@/lib/form-check-access";
 
 export {
   FORM_CHECK_MAX_BYTES,
@@ -77,8 +84,20 @@ async function assertFormCheckAccess(userId: string, now: Date) {
   }
 }
 
+export { formCheckCreditLine };
+
+async function formCheckPolicyForUser(userId: string, now: Date) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { role: true },
+  });
+  if (user && formCheckStaffBypass(user.role)) return formCheckPolicy("coaching");
+  return formCheckPolicy(await getEffectivePlanId(userId, now));
+}
+
 export async function formCheckUsage(userId: string, now: Date, timeZone: string) {
   const window = formCheckMonthWindow(now, timeZone);
+  const policy = await formCheckPolicyForUser(userId, now);
   const used = await prisma.formCheck.count({
     where: {
       userId,
@@ -87,12 +106,24 @@ export async function formCheckUsage(userId: string, now: Date, timeZone: string
   });
   return {
     used,
-    limit: FORM_CHECK_MONTHLY_LIMIT,
-    remaining: Math.max(0, FORM_CHECK_MONTHLY_LIMIT - used),
+    limit: policy.limit,
+    remaining: Math.max(0, policy.limit - used),
     monthKey: window.key,
     start: window.start,
     end: window.end,
+    turnaround: policy.turnaround,
+    upgradeOnEmpty: policy.upgradeOnEmpty,
   };
+}
+
+function monthlyLimitError(upgradeOnEmpty: boolean) {
+  if (upgradeOnEmpty) {
+    return new AppError(CONTENDER_UPGRADE_CODE, CONTENDER_UPGRADE_MESSAGE);
+  }
+  return new AppError(
+    "FORM_CHECK",
+    "You have used both form checks for this month. A new one opens next month.",
+  );
 }
 
 export async function listFormChecksForUser(userId: string) {
@@ -181,10 +212,7 @@ export async function createFormCheckForUser(input: {
   const mime: FormCheckMime = validateFormCheckBytes(input.bytes, input.claimedType);
   const usage = await formCheckUsage(input.userId, input.now, input.timeZone);
   if (usage.remaining <= 0) {
-    throw new AppError(
-      "FORM_CHECK",
-      "You have used both form checks for this month. A new one opens next month.",
-    );
+    throw monthlyLimitError(usage.upgradeOnEmpty);
   }
 
   const window = formCheckMonthWindow(input.now, input.timeZone);
@@ -195,11 +223,8 @@ export async function createFormCheckForUser(input: {
         submittedAt: { gte: window.start, lt: window.end },
       },
     });
-    if (used >= FORM_CHECK_MONTHLY_LIMIT) {
-      throw new AppError(
-        "FORM_CHECK",
-        "You have used both form checks for this month. A new one opens next month.",
-      );
+    if (used >= usage.limit) {
+      throw monthlyLimitError(usage.upgradeOnEmpty);
     }
     return tx.formCheck.create({
       data: {
@@ -316,6 +341,38 @@ export async function saveFormCheckFeedback(input: {
       reviewerUserId: input.actor.id,
       reviewedAt: input.now ?? new Date(),
       feedbackSeenAt: null,
+    },
+  });
+}
+
+/** Contender gets one written follow-up after the coach's review. A second one is refused. */
+export async function submitFormCheckFollowUp(input: {
+  userId: string;
+  checkId: string;
+  followUp: string;
+  now?: Date;
+}) {
+  const planId = await getEffectivePlanId(input.userId, input.now);
+  if (planId !== "contender") {
+    throw new ForbiddenError("A written follow-up is included with Contender reviews.");
+  }
+  const row = await prisma.formCheck.findUnique({ where: { id: input.checkId } });
+  if (!row || row.userId !== input.userId) throw new NotFoundError("Form check not found.");
+  if (row.status !== "reviewed" || !row.feedback.trim()) {
+    throw new AppError("FORM_CHECK", "The follow-up opens after the coach reviews the clip.");
+  }
+  if (row.followUp.trim()) {
+    throw new AppError("FORM_CHECK", "That review already has its one written follow-up.");
+  }
+  const followUp = input.followUp.trim().replace(/\s+/g, " ");
+  if (followUp.length < 2) {
+    throw new AppError("FORM_CHECK", "Write the follow-up before you send it.");
+  }
+  return prisma.formCheck.update({
+    where: { id: row.id },
+    data: {
+      followUp: followUp.slice(0, 500),
+      followUpAt: input.now ?? new Date(),
     },
   });
 }

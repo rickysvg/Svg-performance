@@ -7,6 +7,7 @@ import { APP_TIMEZONE, mondayOfZoned } from "@/lib/timezone";
 import { buildTrainingStreak, plannerPrefsFromProfile, streakQuerySince } from "@/lib/streaks";
 import { loggedSetSome } from "@/lib/logged-work";
 import { billingPlanFromStored, catalogPlanFromStored } from "@/lib/pro-annual-record";
+import { CONTENDER_MONTHLY_CENTS } from "@/lib/contender";
 import {
   buildVipCheckoutDraft,
   holdIsOpen,
@@ -19,6 +20,8 @@ import {
   planWaitlistOffers,
   proRenewalWindow,
   quoteVipPrice,
+  VIP_CONTENDER_CREDIT_CAP_CENTS,
+  VIP_PRO_CREDIT_CAP_CENTS,
   sparringRatingDip,
   summarizeVipIntake,
   trialDayNumber,
@@ -84,9 +87,14 @@ export async function syncVipHolds(now = new Date()) {
     orderBy: { createdAt: "asc" },
     select: { userId: true, createdAt: true, holdUntil: true },
   });
+  const flagged = await prisma.profile.findMany({
+    where: { userId: { in: waiters.map((row) => row.userId) }, vipCandidate: true },
+    select: { userId: true },
+  });
+  const priority = new Set(flagged.map((row) => row.userId));
   const offers = planWaitlistOffers({
     openSeats: intake.openSeats,
-    waiters,
+    waiters: waiters.map((row) => ({ ...row, priority: priority.has(row.userId) })),
     now,
   });
   for (const offer of offers) {
@@ -128,7 +136,20 @@ export async function proUnusedCentsForUser(userId: string, now = new Date()) {
   });
   if (!sub?.currentPeriodEnd) return 0;
   if (sub.status !== "active") return 0;
-  if (catalogPlanFromStored(sub) !== "performance") return 0;
+  const catalogPlan = catalogPlanFromStored(sub);
+  if (catalogPlan === "contender") {
+    const period = inferProPeriod({
+      periodEnd: sub.currentPeriodEnd,
+      priceCents: CONTENDER_MONTHLY_CENTS,
+    });
+    return unusedSubscriptionCents({
+      priceCents: period.priceCents,
+      periodStart: period.periodStart,
+      periodEnd: sub.currentPeriodEnd,
+      now,
+    });
+  }
+  if (catalogPlan !== "performance") return 0;
   if (sub.currentPeriodEnd.getTime() <= now.getTime()) return 0;
   const remaining = sub.currentPeriodEnd.getTime() - now.getTime();
   const billedPlan = billingPlanFromStored(sub);
@@ -153,6 +174,7 @@ export async function quoteVipForUser(userId: string, now = new Date()): Promise
   return quoteVipPrice({
     academyMember: Boolean(profile?.gymMembershipVerified),
     proUnusedCents,
+    creditCapCents: profile?.vipCandidate ? VIP_CONTENDER_CREDIT_CAP_CENTS : VIP_PRO_CREDIT_CAP_CENTS,
   });
 }
 
@@ -273,6 +295,10 @@ export async function getVipCheckoutView(userId: string) {
     creditCents: grant.creditCents,
     uncappedUnusedCents: grant.uncappedCents,
     intro: grant.introApplied,
+    creditCapCents:
+      grant.creditCents > VIP_PRO_CREDIT_CAP_CENTS
+        ? VIP_CONTENDER_CREDIT_CAP_CENTS
+        : VIP_PRO_CREDIT_CAP_CENTS,
   };
   const draft: VipCheckoutDraft = buildVipCheckoutDraft({ userId, quote });
   return { grant, quote, draft };

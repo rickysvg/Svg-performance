@@ -2,16 +2,16 @@ import { requireUser } from "@/lib/session";
 import { canUseFormCheck } from "@/lib/form-check-access";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import {
-  FORM_CHECK_MONTHLY_LIMIT,
-  FORM_CHECK_TURNAROUND,
+  formCheckCreditLine,
   formCheckUsage,
   listFormChecksForUser,
   presentFormCheckForAthlete,
   unseenFormCheckCount,
 } from "@/lib/form-check";
+import { getEffectivePlanId } from "@/lib/entitlements";
 import { formCheckStorageNotice } from "@/lib/form-check-storage";
 import { PageBackLink } from "@/components/fight-camp/PageBackLink";
-import { FormCheckUploadForm } from "@/components/form-check/FormCheckUploadForm";
+import { FormCheckFollowUpForm, FormCheckUploadForm } from "@/components/form-check/FormCheckUploadForm";
 import { FormCheckSeenMarker } from "@/components/form-check/FormCheckSeenMarker";
 import { FormCheckLockedView } from "@/components/form-check/FormCheckLockedSheet";
 import { VipUpsellSlot } from "@/components/vip/VipUpsellSlot";
@@ -34,10 +34,11 @@ export default async function FormCheckPage() {
   const profile = await getProfileForUser(user.id);
   const timeZone = await timeZoneForUser(user.id, profile?.timeZone ?? null);
   const now = new Date();
-  const [usage, rows, unseen] = await Promise.all([
+  const [usage, rows, unseen, planId] = await Promise.all([
     formCheckUsage(user.id, now, timeZone),
     listFormChecksForUser(user.id),
     unseenFormCheckCount(user.id),
+    getEffectivePlanId(user.id, now),
   ]);
   const checks = rows.map(presentFormCheckForAthlete);
 
@@ -48,13 +49,14 @@ export default async function FormCheckPage() {
         <PageBackLink />
         <h1 className="text-2xl">Form check</h1>
       </div>
-      <p className="text-sm text-muted">
-        {usage.remaining} of {FORM_CHECK_MONTHLY_LIMIT} checks left this month. {FORM_CHECK_TURNAROUND}
+      <p className="text-sm text-muted" data-form-check-credit>
+        {formCheckCreditLine(usage.remaining, usage.limit)}. {usage.turnaround}
       </p>
       <VipUpsellSlot userId={user.id} />
       <FormCheckUploadForm
         remaining={usage.remaining}
-        limit={FORM_CHECK_MONTHLY_LIMIT}
+        limit={usage.limit}
+        upgradeOnEmpty={usage.upgradeOnEmpty}
         storageNotice={formCheckStorageNotice()}
       />
       <section className="space-y-3">
@@ -89,8 +91,17 @@ export default async function FormCheckPage() {
                     <p className="mt-2">“{check.feedback}”</p>
                   </blockquote>
                 ) : (
-                  <p className="mt-3 text-sm text-muted">{FORM_CHECK_TURNAROUND}</p>
+                  <p className="mt-3 text-sm text-muted">{usage.turnaround}</p>
                 )}
+                {check.feedback && planId === "contender" ? (
+                  rows.find((row) => row.id === check.id)?.followUp ? (
+                    <p className="mt-3 text-sm">
+                      Your follow-up: {rows.find((row) => row.id === check.id)?.followUp}
+                    </p>
+                  ) : (
+                    <FormCheckFollowUpForm checkId={check.id} />
+                  )
+                ) : null}
               </li>
             ))}
           </ul>

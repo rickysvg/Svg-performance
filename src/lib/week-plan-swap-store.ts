@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { findDemoTrainingCatalog } from "@/lib/programs";
 import { loggedSetSome } from "@/lib/logged-work";
+import { parseAssignedMesoBlock } from "@/lib/contender";
 import { planForDate, resolvePlanSessions, type PlannerPrefs } from "@/lib/week-plan";
 import { scaleDemoCatalog } from "@/lib/training-scale";
 import { civilDayInstant } from "@/lib/performed-at";
@@ -306,6 +307,7 @@ function prefsFromProfile(
     email,
     outsideTraining: profile?.outsideTraining,
     planAnchor: profile?.onboardingCompletedAt ?? null,
+    assignedMesoBlock: parseAssignedMesoBlock(profile?.assignedMesoBlock),
   };
 }
 

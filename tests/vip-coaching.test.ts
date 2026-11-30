@@ -408,18 +408,22 @@ describe("VIP Coaching rules", () => {
     expect(PRICING_LADDER_COLUMNS.map((column) => column.label)).toEqual([
       "Academy member",
       "SVG Pro",
+      "Contender",
       "VIP Coaching",
     ]);
     expect(PRICING_LADDER_COLUMNS[1]?.prices.join(" ")).toMatch(/\$9\.99\/mo/);
     expect(PRICING_LADDER_COLUMNS[1]?.prices.join(" ")).toMatch(/\$72\.99\/yr/);
-    expect(PRICING_LADDER_COLUMNS[2]?.prices.join(" ")).toMatch(/\$249\/mo/);
-    expect(PRICING_LADDER_COLUMNS[2]?.prices.join(" ")).toMatch(/\$149 first month/);
+    expect(PRICING_LADDER_COLUMNS[2]?.prices.join(" ")).toMatch(/\$49\/mo/);
+    expect(PRICING_LADDER_COLUMNS[3]?.prices.join(" ")).toMatch(/\$249\/mo/);
+    expect(PRICING_LADDER_COLUMNS[3]?.prices.join(" ")).toMatch(/\$149 first month/);
     expect(PRICING_LADDER_ROWS.map((row) => row.id)).toEqual([
       "workouts",
       "logger",
       "ai_chat",
       "checkins",
       "form_checks",
+      "block",
+      "follow_up",
       "program",
       "camp",
       "weekly",

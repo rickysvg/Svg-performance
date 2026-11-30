@@ -14,6 +14,7 @@ import {
   type IntensityBand,
 } from "@/lib/coaches";
 import { findDemoTrainingCatalog } from "@/lib/programs";
+import { parseAssignedMesoBlock } from "@/lib/contender";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { prisma } from "@/lib/prisma";
 import { rirFromLoadText } from "@/lib/rir";
@@ -620,6 +621,7 @@ export async function loadDaySummaryFacts(userId: string, now = new Date()): Pro
     email: account?.email,
     outsideTraining: profile?.outsideTraining,
     planAnchor: profile?.onboardingCompletedAt ?? null,
+    assignedMesoBlock: parseAssignedMesoBlock(profile?.assignedMesoBlock),
   };
   const builtPlan = planForDate(prefs, now, tz, swaps);
   const eased = await easePlanForUser(userId, now, tz, builtPlan);

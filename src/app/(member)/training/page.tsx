@@ -18,6 +18,7 @@ import { calendarPlanDoses } from "@/lib/calendar";
 import { canUseFeature } from "@/lib/entitlements";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { skillEquipmentNote } from "@/lib/skill-programs";
+import { parseAssignedMesoBlock } from "@/lib/contender";
 import { mesoBlockForWeekIndex, mesoBlockLabel } from "@/lib/mesocycle";
 import { blockWeekLabel } from "@/lib/plan-structure";
 import { isDeloadWeekIndex, isTestingWeekIndex, DELOAD_LABEL } from "@/lib/training-cycle";
@@ -124,6 +125,7 @@ export default async function TrainingPage({
     email: user.email,
     outsideTraining: profile?.outsideTraining,
     planAnchor: profile?.onboardingCompletedAt ?? null,
+    assignedMesoBlock: parseAssignedMesoBlock(profile?.assignedMesoBlock),
     forcedWeekIndex: null as number | null,
   };
   const tz = tzEarly;
@@ -423,7 +425,7 @@ export default async function TrainingPage({
               : "Today’s session."}
           </p>
           <p className="font-display mt-2 text-xs uppercase tracking-wide text-accent" data-block-week>
-            {mesoBlockLabel(mesoBlockForWeekIndex(weekIndex))} · {blockWeekLabel(weekIndex)}
+            {mesoBlockLabel(prefs.assignedMesoBlock ?? mesoBlockForWeekIndex(weekIndex))} · {blockWeekLabel(weekIndex)}
           </p>
         </div>
         <Link

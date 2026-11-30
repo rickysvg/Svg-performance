@@ -105,6 +105,11 @@ function ClipReview({
         {row.user.profile?.displayName || row.user.email} · {row.user.email}
       </p>
       {row.note ? <p className="text-sm">{row.note}</p> : null}
+      {row.followUp ? (
+        <p className="text-sm">
+          Written follow-up: {row.followUp}
+        </p>
+      ) : null}
       <video
         controls
         playsInline

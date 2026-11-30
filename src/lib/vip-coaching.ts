@@ -17,6 +17,8 @@ export const VIP_HOLD_MS = 72 * 60 * 60 * 1000;
 export const VIP_MONTHLY_CENTS = COACHING_MONTHLY * 100;
 export const VIP_INTRO_CENTS = 14900;
 export const VIP_PRO_CREDIT_CAP_CENTS = 3000;
+/** Replaces the $30 Pro credit for a flagged Contender member. Does not stack with the academy intro. */
+export const VIP_CONTENDER_CREDIT_CAP_CENTS = 4900;
 export const PRO_MONTHLY_CENTS = Math.round(PERFORMANCE_MONTHLY * 100);
 export const PRO_ANNUAL_CENTS = Math.round(PERFORMANCE_ANNUAL * 100);
 
@@ -142,6 +144,8 @@ export type VipWaiter = {
   userId: string;
   createdAt: Date;
   holdUntil: Date | null;
+  /** Flagged Contender members are offered an open seat before everyone else. */
+  priority?: boolean;
 };
 
 export function planWaitlistOffers(input: {
@@ -157,7 +161,9 @@ export function planWaitlistOffers(input: {
   const slots = Math.max(0, input.openSeats - holding.length);
   if (slots === 0) return [];
   const byAge = (a: VipWaiter, b: VipWaiter) =>
-    a.createdAt.getTime() - b.createdAt.getTime() || a.userId.localeCompare(b.userId);
+    Number(Boolean(b.priority)) - Number(Boolean(a.priority)) ||
+    a.createdAt.getTime() - b.createdAt.getTime() ||
+    a.userId.localeCompare(b.userId);
   const neverOffered = input.waiters.filter((row) => !row.holdUntil).sort(byAge);
   const expired = input.waiters
     .filter((row) => row.holdUntil && row.holdUntil.getTime() <= input.now.getTime())
@@ -206,14 +212,18 @@ export type VipQuote = {
   creditCents: number;
   uncappedUnusedCents: number;
   intro: boolean;
+  /** Cap that produced creditCents. Academy intro ignores it. */
+  creditCapCents: number;
 };
 
-/** Academy intro and the Pro credit never apply on the same checkout. */
+/** Academy intro replaces every credit. A VIP candidate uses the $49 cap instead of $30. */
 export function quoteVipPrice(input: {
   academyMember: boolean;
   proUnusedCents: number;
+  creditCapCents?: number;
 }): VipQuote {
   const uncapped = Math.max(0, Math.round(input.proUnusedCents));
+  const creditCapCents = input.creditCapCents ?? VIP_PRO_CREDIT_CAP_CENTS;
   if (input.academyMember) {
     return {
       firstMonthCents: VIP_INTRO_CENTS,
@@ -221,15 +231,17 @@ export function quoteVipPrice(input: {
       creditCents: 0,
       uncappedUnusedCents: uncapped,
       intro: true,
+      creditCapCents,
     };
   }
-  const creditCents = Math.min(VIP_PRO_CREDIT_CAP_CENTS, uncapped);
+  const creditCents = Math.min(creditCapCents, uncapped);
   return {
     firstMonthCents: VIP_MONTHLY_CENTS - creditCents,
     recurringCents: VIP_MONTHLY_CENTS,
     creditCents,
     uncappedUnusedCents: uncapped,
     intro: false,
+    creditCapCents,
   };
 }
 
@@ -241,9 +253,13 @@ export function vipPriceCopy(quote: VipQuote) {
     };
   }
   if (quote.creditCents > 0) {
+    const source =
+      quote.creditCapCents >= VIP_CONTENDER_CREDIT_CAP_CENTS
+        ? "unused Contender time"
+        : "unused Pro time";
     return {
       primary: `${usd(quote.recurringCents / 100)}/mo`,
-      detail: `One-time credit of ${usd(quote.creditCents / 100)} from unused Pro time. No free trial. The first charge is today. Then ${usd(quote.recurringCents / 100)}/mo.`,
+      detail: `One-time credit of ${usd(quote.creditCents / 100)} from ${source}. No free trial. The first charge is today. Then ${usd(quote.recurringCents / 100)}/mo.`,
     };
   }
   return {
@@ -284,12 +300,16 @@ export function resolveVipAdjustment(quote: VipQuote, env: VipEnv = process.env)
       const generic = envValue(env, "STRIPE_COUPON_VIP_PRO_CREDIT");
       if (generic) return { mode: "coupon", couponId: generic, prorationCents: 0 };
     }
+    if (quote.creditCents === VIP_CONTENDER_CREDIT_CAP_CENTS) {
+      const contender = envValue(env, "STRIPE_COUPON_VIP_CONTENDER_CREDIT");
+      if (contender) return { mode: "coupon", couponId: contender, prorationCents: 0 };
+    }
     const prorationOn = env.STRIPE_VIP_PRORATION === "1" || env.STRIPE_VIP_PRORATION === "true";
     if (
       prorationOn &&
       quote.uncappedUnusedCents === quote.creditCents &&
       quote.creditCents > 0 &&
-      quote.creditCents <= VIP_PRO_CREDIT_CAP_CENTS
+      quote.creditCents <= quote.creditCapCents
     ) {
       return { mode: "proration", couponId: null, prorationCents: quote.creditCents };
     }

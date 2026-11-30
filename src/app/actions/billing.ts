@@ -19,6 +19,7 @@ import { storeAppBlocksWebBilling } from "@/lib/native-app-server";
 import { STORE_APP_BILLING_NOTE } from "@/lib/native-app";
 import { publicErrorMessage } from "@/lib/errors";
 import { joinWaitlist } from "@/lib/waitlist";
+import { contenderCheckoutDiscount } from "@/lib/contender";
 
 export type BillingActionState = { error?: string; success?: string };
 
@@ -86,6 +87,16 @@ export async function startCheckoutAction(
             customerId: subscription?.stripeCustomerId,
             trialPeriodDays: trial.kind === "days" ? trial.days : 0,
             trialEnd: trial.kind === "end" ? trial.trialEnd : null,
+            couponId:
+              planRaw === "contender_monthly"
+                ? contenderCheckoutDiscount({
+                    academyMember: Boolean(profile?.gymMembershipVerified),
+                  })?.coupon
+                : null,
+            extraMetadata:
+              planRaw === "contender_monthly"
+                ? { contenderAcademyIntro: profile?.gymMembershipVerified ? "1" : "0" }
+                : undefined,
           })
         : await createBnplCheckoutSession(stripe, urls);
     if (!session.url) {

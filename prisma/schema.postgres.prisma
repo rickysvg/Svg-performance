@@ -200,6 +200,10 @@ model Profile {
   weekPlanIntentSeqJson      String    @default("{}")
   /** none | force_on. Admin override so a non-coaching account can test weekly check-ins. */
   weeklyCheckInOverride      String    @default("none")
+  /// Coach-picked mesocycle block for a Contender member: A, B, or C. Empty follows the calendar.
+  assignedMesoBlock          String    @default("")
+  /// Admin flag. Gives VIP waitlist priority and up to $49 off the first VIP month.
+  vipCandidate               Boolean   @default(false)
   calorieTarget          Int      @default(2200)
   proteinTargetG         Int      @default(140)
   carbsTargetG           Int      @default(220)
@@ -1234,11 +1238,22 @@ model FormCheck {
   submittedAt     DateTime  @default(now())
   reviewedAt      DateTime?
   feedbackSeenAt  DateTime?
+  /// One written follow-up from the member after a Contender review. Empty until they send it.
+  followUp        String    @default("")
+  followUpAt      DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   @@index([userId, submittedAt])
   @@index([status, submittedAt])
+}
+
+/// Admin switch for new Contender checkout. One row, id "default".
+model ContenderIntake {
+  id        String   @id @default("default")
+  paused    Boolean  @default(false)
+  updatedBy String   @default("")
+  updatedAt DateTime @updatedAt
 }
 
 /** In-app notes so the owner can adjust the app after launch. Screenshots stay private. */

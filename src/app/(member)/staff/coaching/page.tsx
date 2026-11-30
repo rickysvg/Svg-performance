@@ -8,6 +8,8 @@ import { WeeklyCommentForm } from "@/components/staff/WeeklyCommentForm";
 import { JournalFeedbackForm } from "@/components/staff/JournalFeedbackForm";
 import { BookingNextStepsForm } from "@/components/staff/BookingNextStepsForm";
 import { AdjustmentForm } from "@/components/staff/AdjustmentForm";
+import { ContenderBlockForm } from "@/components/admin/ContenderAdminForms";
+import { getProfileForUser } from "@/lib/profile";
 import { getEffectivePlanId } from "@/lib/entitlements";
 import { planHasCoachReview, planHasEliteReview } from "@/lib/plans";
 import { EmptyState } from "@/components/EmptyState";
@@ -37,7 +39,10 @@ export default async function StaffCoachingPage({
     );
   }
 
-  const planId = await getEffectivePlanId(member.userId);
+  const [planId, memberProfile] = await Promise.all([
+    getEffectivePlanId(member.userId),
+    getProfileForUser(member.userId),
+  ]);
   const [journal, bookings, clips] = await Promise.all([
     listJournalEntriesForStaff({
       staffUserId: staff.id,
@@ -83,6 +88,16 @@ export default async function StaffCoachingPage({
           Open
         </button>
       </form>
+
+      {planId === "contender" ? (
+        <section className="rounded-2xl border border-line bg-card p-5">
+          <h2>Contender block</h2>
+          <p className="mt-2 text-sm text-muted">
+            Pick a block from the program library. This does not open messages, a custom program, or a fight camp.
+          </p>
+          <ContenderBlockForm userId={member.userId} current={memberProfile?.assignedMesoBlock ?? ""} />
+        </section>
+      ) : null}
 
       {planHasCoachReview(planId) ? (
         <section className="rounded-2xl border border-line bg-card p-5">

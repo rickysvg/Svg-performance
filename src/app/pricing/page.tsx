@@ -17,6 +17,7 @@ import {
 } from "@/lib/pricing";
 import { currentPlanLine, getTrialState } from "@/lib/trial";
 import { getVipPricingPhase } from "@/lib/vip-store";
+import { contenderCheckoutClosed } from "@/lib/contender-intake";
 
 export default async function PricingPage() {
   const user = await getCurrentUser();
@@ -26,7 +27,10 @@ export default async function PricingPage() {
   const verified = Boolean(profile?.gymMembershipVerified);
   const trial = user ? await getTrialState(user.id) : null;
   const canStartTrial = Boolean(trial?.canStartTrial);
-  const vipPhase = await getVipPricingPhase(user?.id ?? null);
+  const [vipPhase, contenderIntake] = await Promise.all([
+    getVipPricingPhase(user?.id ?? null),
+    contenderCheckoutClosed(),
+  ]);
 
   return (
     <div className="min-h-full bg-background text-foreground">
@@ -76,6 +80,8 @@ export default async function PricingPage() {
             vipPhase={vipPhase}
             userLoggedIn={Boolean(user)}
             canStartTrial={canStartTrial}
+            contenderActive={currentPlan === "contender"}
+            contenderClosed={contenderIntake.closed}
           />
         </div>
 

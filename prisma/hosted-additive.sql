@@ -1212,3 +1212,47 @@ BEGIN
     ALTER TABLE "waitlist_signups" ADD COLUMN "first_touch_at" TIMESTAMP(3);
   END IF;
 END $$;
+
+-- Contender columns. Additive only. No drops.
+DO $$
+BEGIN
+  IF to_regclass('public."Profile"') IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'Profile' AND column_name = 'assignedMesoBlock'
+    ) THEN
+      ALTER TABLE "Profile" ADD COLUMN "assignedMesoBlock" TEXT NOT NULL DEFAULT '';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'Profile' AND column_name = 'vipCandidate'
+    ) THEN
+      ALTER TABLE "Profile" ADD COLUMN "vipCandidate" BOOLEAN NOT NULL DEFAULT false;
+    END IF;
+  END IF;
+
+  IF to_regclass('public."FormCheck"') IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'FormCheck' AND column_name = 'followUp'
+    ) THEN
+      ALTER TABLE "FormCheck" ADD COLUMN "followUp" TEXT NOT NULL DEFAULT '';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'FormCheck' AND column_name = 'followUpAt'
+    ) THEN
+      ALTER TABLE "FormCheck" ADD COLUMN "followUpAt" TIMESTAMP(3);
+    END IF;
+  END IF;
+
+  IF to_regclass('public."ContenderIntake"') IS NULL AND to_regclass('public."Profile"') IS NOT NULL THEN
+    CREATE TABLE "ContenderIntake" (
+      "id" TEXT NOT NULL DEFAULT 'default',
+      "paused" BOOLEAN NOT NULL DEFAULT false,
+      "updatedBy" TEXT NOT NULL DEFAULT '',
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "ContenderIntake_pkey" PRIMARY KEY ("id")
+    );
+  END IF;
+END $$;

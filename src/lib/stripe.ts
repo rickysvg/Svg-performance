@@ -166,6 +166,9 @@ export async function createSubscriptionCheckoutSession(
     trialPeriodDays?: number;
     /** Exact end of an in-app trial still running. Wins over trialPeriodDays. */
     trialEnd?: Date | null;
+    /** Once coupon, for example the academy first month. Omitted when unset. */
+    couponId?: string | null;
+    extraMetadata?: Record<string, string>;
   },
 ) {
   const sku = CHECKOUT_SKUS[input.plan];
@@ -191,7 +194,9 @@ export async function createSubscriptionCheckoutSession(
     userId: input.userId,
     plan: input.plan,
     priceId: price,
+    ...(input.extraMetadata ?? {}),
   };
+  const couponId = input.couponId?.trim();
   const params: Stripe.Checkout.SessionCreateParams = {
     mode: "subscription",
     ...checkoutCustomerFields({ email: input.email, customerId: input.customerId }),
@@ -207,6 +212,7 @@ export async function createSubscriptionCheckoutSession(
     },
     excluded_payment_method_types: [...SUBSCRIPTION_EXCLUDED_PAYMENT_METHODS],
     integration_identifier: checkoutIntegrationId(input.plan),
+    ...(couponId ? { discounts: [{ coupon: couponId }] } : {}),
   };
   return stripe.checkout.sessions.create(params);
 }

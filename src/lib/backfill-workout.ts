@@ -1,3 +1,4 @@
+import { parseAssignedMesoBlock } from "@/lib/contender";
 import { prisma } from "@/lib/prisma";
 import { AppError, ForbiddenError } from "@/lib/errors";
 import { bagRoundCountFor } from "@/lib/bag-sessions";
@@ -283,6 +284,7 @@ async function programOptionsForDay(userId: string, when: Date, timeZone: string
     email: account?.email,
     outsideTraining: profile?.outsideTraining,
     planAnchor: profile?.onboardingCompletedAt ?? null,
+    assignedMesoBlock: parseAssignedMesoBlock(profile?.assignedMesoBlock),
     forcedWeekIndex: campWeek,
   };
   const built = planForDate(prefs, when, timeZone, swaps);

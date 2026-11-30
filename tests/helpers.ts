@@ -42,6 +42,7 @@ export async function resetDatabase() {
   await prisma.vipCheckoutGrant.deleteMany();
   await prisma.vipApplication.deleteMany();
   await prisma.planWaitlist.deleteMany();
+  await prisma.contenderIntake.deleteMany();
   await prisma.coachingCredit.deleteMany();
   await prisma.bodyPhotoPlaceholder.deleteMany();
   await prisma.bodyMetric.deleteMany();

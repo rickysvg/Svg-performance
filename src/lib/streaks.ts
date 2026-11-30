@@ -8,6 +8,7 @@ import {
   zonedParts,
   type ZonedWeekday,
 } from "@/lib/timezone";
+import { parseAssignedMesoBlock } from "@/lib/contender";
 import {
   dayCanBeMissed,
   planForDate,
@@ -280,6 +281,7 @@ export function plannerPrefsFromProfile(profile: {
   email?: string | null;
   outsideTraining?: PlannerPrefs["outsideTraining"];
   onboardingCompletedAt?: Date | null;
+  assignedMesoBlock?: string | null;
 }): PlannerPrefs {
   return {
     primaryFocus: profile.primaryFocus,
@@ -291,5 +293,6 @@ export function plannerPrefsFromProfile(profile: {
     email: profile.email,
     outsideTraining: profile.outsideTraining ?? [],
     planAnchor: profile.onboardingCompletedAt ?? undefined,
+    assignedMesoBlock: parseAssignedMesoBlock(profile.assignedMesoBlock),
   };
 }
