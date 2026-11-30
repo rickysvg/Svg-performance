@@ -53,10 +53,11 @@ describe("coach speech profiles", () => {
       coachName: "Ricky",
       coachingStyle: "tough",
     });
-    expect(soft).toMatch(/What is working stays/);
-    expect(soft).toMatch(/No fluff/);
-    expect(blunt).toMatch(/No fluff\. Do it/);
-    expect(soft).not.toBe(blunt);
+    expect(soft).toMatch(/jab/i);
+    expect(blunt).toMatch(/jab/i);
+    expect(soft).not.toMatch(/What is working stays|Keep the pace honest/);
+    expect(blunt).not.toMatch(/No fluff\. Do it/);
+    expect(soft).toBe(blunt);
   });
 
   it("writes a short in-character intro and changes Ricky's words with intensity", () => {

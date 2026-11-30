@@ -4,6 +4,7 @@ import { offlineReply, type OfflineReplyOptions } from "@/lib/coach/offline";
 import type { CoachRoute } from "@/lib/coach/router";
 import { coachingStyleVoice } from "@/lib/coaches";
 import { styleInstructions, STYLE_LIMITS } from "@/lib/coach/styles";
+import { coachMethodology } from "@/lib/coach/methodology";
 import { safetyPreamble } from "@/lib/coach/safety";
 import type { FallbackReason } from "@/lib/coach/stream-types";
 import { coachLaneLabel, coachTopicContext } from "@/lib/coach/topics";
@@ -108,6 +109,7 @@ export function buildCoachSystemPrompt(input: {
     coachTopicContext(input.topic, input.art),
     styleInstructions(input.route, { topic: input.topic, art: input.art }),
     coachingStyleVoice(input.coachingStyle, input.coachName),
+    coachMethodology(),
     "Core coaching guide (always on):",
     loadCoreKnowledge(),
     notes ? `Retrieved notes (use these when they apply and cite the file name):\n${notes}` : "",

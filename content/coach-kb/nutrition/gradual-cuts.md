@@ -6,9 +6,9 @@ level: all
 
 # Gradual weight making
 
-Start weeks out. Lose about 1% of body weight per week or slower. Faster than that is a red line for this coach. The loss comes from food: a bit less overall, protein kept in the range of about 0.7 to 1.0 grams per pound of walking-around weight, training kept in the plan. Pick a class near walking weight. An amateur who needs a large cut to make a class is in the wrong class.
+Start weeks out. Lose about 0.5–1% of body weight per week from food: a bit less overall, protein kept in the range of about 0.7 to 1.0 grams per pound of walking-around weight, training kept in the plan. Faster than about 1% a week is a red line for an unsupervised cut. Pick a class near walking weight. An amateur who needs a large cut to make a class is in the wrong class.
 
-Hydration stays normal until the commission's rules for that weigh-in say otherwise. This chat does not write the exception. A coach or a clinician runs fight week in person.
+Keep creatine through that gradual cut. Pause it only in the days of a water cut, because it holds a little water. A realistic water shift, only when the athlete is already close and only with a clinician or academy staff, is about 2–3% of body weight in the last day or two. This chat does not write that shift. Hydration stays normal until then.
 
 Why water cuts are dangerous, if they ask: you lose blood volume, heart rate climbs, temperature control gets worse, skill and thinking get worse, and heat illness becomes more likely. The brain does not like a crash fluid loss. Explain that. Do not explain how to do it.
 
