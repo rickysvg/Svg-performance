@@ -6,13 +6,15 @@ import {
   coachCompletionMessages,
   coachThreadHistory,
   HISTORY_LIMIT,
+  openAiModel,
 } from "@/lib/coach/llm";
 import { parseCoachMarkdown } from "@/lib/coach/markdown";
 import { coachMethodology } from "@/lib/coach/methodology";
 import { formatMemberContext, stanceFromNotes } from "@/lib/coach/member-context";
 import { classifyQuestion } from "@/lib/coach/router";
 import { detectSafetyRefusal } from "@/lib/coach/safety";
-import { coachForTurn, coachingStyleVoice } from "@/lib/coaches";
+import { athleteReplySuffix } from "@/lib/coach/chat-facts";
+import { coachForTurn, coachingStyleVoice, skyeCloseFor } from "@/lib/coaches";
 
 const CATCHPHRASES = [
   "Keep the pace honest",
@@ -70,7 +72,8 @@ describe("coach answer methods", () => {
     expect(prompt).toMatch(/1:00 hard and 2:00 easy/);
     expect(prompt).toMatch(/outside their lead foot/);
     expect(prompt).toMatch(/shooting-arm side/);
-    expect(prompt).toMatch(/Earlier turns are sent/);
+    expect(prompt).toMatch(/Athlete facts for this turn/);
+    expect(prompt).toMatch(/exactly one short question/);
     expect(prompt).toMatch(/Speaking now as Skye/);
     expect(prompt).toMatch(/outside their lead foot/);
     expect(prompt).toMatch(/lead wrist/);
@@ -83,8 +86,7 @@ describe("coach answer methods", () => {
     expect(prompt).toMatch(/Aerobic base/);
     expect(prompt).toMatch(/Pacing/);
     expect(prompt).toMatch(/Grappling exchanges/);
-    expect(prompt).toMatch(/3x5 means 5:00/);
-    expect(prompt).toMatch(/one short follow-up/);
+    expect(prompt).toMatch(/Do not count reps/);
     expect(methods.length).toBeLessThan(4500);
   });
 
@@ -112,7 +114,7 @@ describe("coach answer methods", () => {
     const cole = promptFor("I gas out in round 2 of 3x5 min. What conditioning should I add and why?", "Cole");
     expect(skye).toMatch(/Speaking now as Skye/);
     expect(skye).toMatch(/two to four short sentences/);
-    expect(skye).toMatch(/next piece of work/);
+    expect(skye).toMatch(/one short question/);
     expect(cole).toMatch(/Speaking now as Cole/);
     expect(cole).toMatch(/one warmer sentence/);
     expect(cole).toMatch(/next action in the round/);
@@ -161,31 +163,69 @@ describe("coach answer methods", () => {
     expect(coachForTurn({ profileId: "ricky" }).id).toBe("ricky");
   });
 
-  it("puts earlier chat facts into the system prompt for a later week question", () => {
-    const route = classifyQuestion("What should I train this week?");
-    const prompt = buildCoachSystemPrompt({
-      route,
-      ownSummary: "Experience: intermediate.",
-      coachName: "Skye",
-      message: "What should I train this week?",
-      history: [
-        {
-          role: "user",
-          content:
-            "I'm a 155 lb amateur, fight in 6 weeks, walking around at 172. Sparring 3x/week.",
-        },
-        { role: "assistant", content: "Cut gradually." },
-        {
-          role: "user",
-          content: "I tweaked my lower back deadlifting. It's sore but no shooting pain.",
-        },
-        { role: "assistant", content: "Stop or modify." },
-      ],
+  it("puts athlete facts and one question on the latest user message", () => {
+    const early = {
+      role: "user",
+      content:
+        "I'm a 155 lb amateur, fight in 6 weeks, walking around at 172. Sparring 3x/week. I tweaked my lower back.",
+    };
+    const filler = Array.from({ length: 40 }, (_, index) => ({
+      role: index % 2 === 0 ? "assistant" : "user",
+      content: `unrelated turn ${index}`,
+    }));
+    const message = "What should I train this week?";
+    const suffix = athleteReplySuffix({ prior: [early, ...filler], message });
+    expect(suffix).toMatch(/Athlete context for this reply/);
+    expect(suffix).toMatch(/lower back/);
+    expect(suffix).toMatch(/6 weeks out/);
+    expect(suffix).toMatch(/3x\/week/);
+    expect(suffix).toMatch(/3 sparring sessions/);
+    expect(suffix).toMatch(/Logged week is reference only/);
+    expect(suffix).toMatch(/End with exactly one short question/);
+    const windowed = filler.slice(-16);
+    expect(windowed.some((row) => row.content.includes("lower back"))).toBe(false);
+    const request = coachCompletionMessages({
+      system: "system",
+      history: windowed.map((row) => ({
+        role: row.role as "user" | "assistant",
+        content: row.content,
+      })),
+      message,
+      athleteSuffix: suffix,
     });
-    expect(prompt).toMatch(/Chat facts already stated/);
-    expect(prompt).toMatch(/lower back/);
-    expect(prompt).toMatch(/Sparring 3x\/week/);
-    expect(prompt).toMatch(/fight in 6 weeks/);
+    const latest = request.at(-1)?.content ?? "";
+    expect(latest.startsWith(message)).toBe(true);
+    expect(latest).toContain("Athlete context for this reply");
+    expect(latest).toContain("lower back");
+    expect(request[0]?.content).not.toContain("lower back");
+  });
+
+  it("requires aggressive and a class around 170 when the cut is faster than 2 lb a week", () => {
+    const message =
+      "I'm a 155 lb amateur MMA fighter, fight in 6 weeks, walking around at 172. How should I cut weight safely?";
+    const suffix = athleteReplySuffix({ prior: [], message });
+    expect(suffix).toMatch(/aggressive/i);
+    expect(suffix).toMatch(/about 170/);
+    expect(suffix).toMatch(/End with exactly one short question/);
+  });
+
+  it("skips the follow-up question on a simple rule question", () => {
+    const suffix = athleteReplySuffix({
+      prior: [],
+      message: "Are 12-6 elbows legal under the Unified Rules?",
+    });
+    expect(suffix).not.toMatch(/End with exactly one short question/);
+  });
+
+  it("varies Skye's closer and reads COACH_MODEL", () => {
+    expect(skyeCloseFor("jab rounds")).not.toBe(skyeCloseFor("camp taper and sparring"));
+    const previous = process.env.COACH_MODEL;
+    process.env.COACH_MODEL = "gpt-4o-mini";
+    expect(openAiModel()).toBe("gpt-4o-mini");
+    process.env.COACH_MODEL = "gpt-4.1-mini";
+    expect(openAiModel()).toBe("gpt-4.1-mini");
+    if (previous === undefined) delete process.env.COACH_MODEL;
+    else process.env.COACH_MODEL = previous;
   });
 });
 

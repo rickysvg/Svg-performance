@@ -2,7 +2,7 @@ import { loadCoreKnowledge, retrieveCoachKnowledge } from "@/lib/coach/knowledge
 import type { OfflineMemberFacts } from "@/lib/coach/member-facts";
 import { offlineReply, type OfflineReplyOptions } from "@/lib/coach/offline";
 import type { CoachRoute } from "@/lib/coach/router";
-import { chatFactsFromHistory } from "@/lib/coach/chat-facts";
+import { athleteReplySuffix } from "@/lib/coach/chat-facts";
 import { coachSpeakingLine, coachingStyleVoice, isAiCoachId, resolveAiCoachByName } from "@/lib/coaches";
 import { styleInstructions, STYLE_LIMITS } from "@/lib/coach/styles";
 import { coachMethodology } from "@/lib/coach/methodology";
@@ -42,7 +42,7 @@ export function openAiApiKey() {
 }
 
 export function openAiModel() {
-  return process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
+  return process.env.COACH_MODEL?.trim() || process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
 }
 
 export function isOpenAiConfigured() {
@@ -123,8 +123,8 @@ export function buildCoachSystemPrompt(input: {
     input.ownSummary,
     input.memberProfile?.trim() || "",
     planBlock,
-    chatFactsFromHistory(input.history ?? []),
-    coachSpeakingLine(input.coachName),
+    "Athlete facts for this turn, when any exist, are on the latest user message under Athlete context. Obey that block. The logged week is reference only.",
+    coachSpeakingLine(input.coachName, input.message),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -150,6 +150,8 @@ export function coachCompletionMessages(input: {
   history: CoachHistoryMessage[];
   message: string;
   coachName?: string | null;
+  /** Full-chat facts and the follow-up rule. Appended to the latest user message. */
+  athleteSuffix?: string;
 }) {
   const current = resolveAiCoachByName(input.coachName).id;
   const history = input.history.map((row, index, all) => {
@@ -161,10 +163,12 @@ export function coachCompletionMessages(input: {
     if (otherCoach || repeat) return { role: "assistant" as const, content: OMITTED_REPLY };
     return { role: "assistant" as const, content: row.content };
   });
+  const suffix = input.athleteSuffix?.trim();
+  const user = suffix ? `${input.message.trim()}\n\n${suffix}` : input.message;
   return [
     { role: "system" as const, content: input.system },
     ...history,
-    { role: "user" as const, content: input.message },
+    { role: "user" as const, content: user },
   ];
 }
 
@@ -175,6 +179,7 @@ export function coachCompletionBody(input: {
   message: string;
   coachName?: string | null;
   maxTokens: number;
+  athleteSuffix?: string;
 }) {
   return {
     model: openAiModel(),
@@ -191,9 +196,11 @@ export function coachPayloadDebug(input: {
   history: CoachHistoryMessage[];
   message: string;
   maxTokens: number;
+  athleteSuffix?: string;
 }) {
   const body = coachCompletionBody(input);
   const system = body.messages[0]?.content ?? "";
+  const latest = body.messages.at(-1)?.content ?? "";
   const replaced = body.messages.filter(
     (row) => row.role === "assistant" && row.content === OMITTED_REPLY,
   ).length;
@@ -204,7 +211,7 @@ export function coachPayloadDebug(input: {
     maxTokens: body.max_tokens,
     coachName: resolveAiCoachByName(input.coachName).name,
     systemHasPersona: system.includes("Speaking now as"),
-    systemHasFacts: system.includes("Chat facts already stated"),
+    systemHasFacts: latest.includes("Athlete context for this reply"),
     systemHasMethods: system.includes("Answer methods"),
     historyCount: input.history.length,
     historyRoles: input.history.map((row) => row.role),
@@ -275,6 +282,9 @@ export async function* streamCoachCompletion(input: {
   coachingStyle?: string;
   memberFacts?: OfflineMemberFacts | null;
   now?: Date;
+  notepad?: boolean;
+  /** Full-thread facts. When set, this is used instead of the windowed history. */
+  priorMessages?: Array<{ role: string; content: string }>;
 }): AsyncGenerator<string, CoachCompletionResult> {
   const offlineOptions: OfflineReplyOptions = {
     coachName: input.coachName,
@@ -311,12 +321,18 @@ export async function* streamCoachCompletion(input: {
 
   let response: Response | null = null;
   try {
+    const athleteSuffix = athleteReplySuffix({
+      prior: input.priorMessages ?? input.history,
+      message: input.message,
+      askQuestion: !input.notepad,
+    });
     const completion = coachCompletionBody({
       system: input.system,
       history: input.history,
       message: input.message,
       coachName: input.coachName,
       maxTokens: input.maxTokens,
+      athleteSuffix,
     });
     if (process.env.VERCEL_ENV === "preview" || process.env.COACH_LOG_PAYLOAD === "1") {
       console.info("[coach] completion payload", coachPayloadDebug(input));

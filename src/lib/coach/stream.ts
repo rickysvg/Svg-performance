@@ -101,7 +101,8 @@ async function drainCoachTokens(
     art?: string;
     notepad?: boolean;
     userId: string;
-    history: { role: "user" | "assistant"; content: string }[];
+    history: { role: "user" | "assistant"; content: string; authorCoachId?: string | null }[];
+    priorMessages?: Array<{ role: string; content: string }>;
     localDay?: string;
   },
   signal: AbortSignal | undefined,
@@ -154,6 +155,8 @@ async function drainCoachTokens(
     coachName: input.coachName,
     coachingStyle: input.coachingStyle,
     memberFacts,
+    notepad: input.notepad,
+    priorMessages: input.priorMessages ?? input.history,
   });
   let next = await generator.next();
   let live = "";
@@ -305,6 +308,7 @@ export async function runCoachChatStream(input: {
         art,
         userId: user.id,
         history,
+        priorMessages: thread.messages,
         localDay: athleteLocalDayLine(new Date(), await timeZoneForUser(user.id)),
       },
       input.signal,

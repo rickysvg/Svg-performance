@@ -124,13 +124,28 @@ const PERSONA_SHAPE: Record<AiCoachId, string> = {
   ricky: "Shape: the job today, then cut anything that is not the next session.",
 };
 
+const SKYE_QUESTIONS = [
+  "Last line: one short question about the next piece of work.",
+  "Last line: one short question about the pace of the next round.",
+  "Last line: one short question about what to leave in the tank.",
+];
+
 const PERSONA_CLOSE: Record<AiCoachId, string> = {
-  skye: "Last line: name the next piece of work in one short sentence.",
-  maya: "Last line: name the single detail to keep.",
-  mateo: "Last line: a fragment that states the standard.",
-  cole: "Last line: one warmer sentence that names the next action in the round.",
-  ricky: "Last line: today's one job, and nothing after it.",
+  skye: "Last line: exactly one short question. Vary it across replies: the next piece, the pace, or what to leave in the tank.",
+  maya: "Last line: exactly one short question that names the single detail to keep.",
+  mateo: "Last line: exactly one short question, in a fragment, about the standard.",
+  cole: "Last line: exactly one short question, warmer, about the next action in the round.",
+  ricky: "Last line: exactly one short question about today's one job.",
 };
+
+export function skyeCloseFor(message?: string | null) {
+  const text = message ?? "";
+  let hash = 0;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = (hash * 33 + text.charCodeAt(index)) >>> 0;
+  }
+  return SKYE_QUESTIONS[hash % SKYE_QUESTIONS.length] ?? SKYE_QUESTIONS[0];
+}
 
 const STYLE_VOICE: Record<CoachingStyleId, string> = {
   tough:
@@ -276,9 +291,10 @@ export function coachingStyleVoice(style?: string | null, coachName?: string | n
 }
 
 /** Last line of the system prompt so the live coach is not buried under the notes. */
-export function coachSpeakingLine(coachName?: string | null) {
+export function coachSpeakingLine(coachName?: string | null, message?: string | null) {
   const coach = resolveAiCoachByName(coachName);
-  return `Speaking now as ${coach.name}. ${PERSONA_SHAPE[coach.id]} ${PERSONA_CLOSE[coach.id]} Do not copy another coach's wording or last line.`;
+  const close = coach.id === "skye" ? skyeCloseFor(message) : PERSONA_CLOSE[coach.id];
+  return `Speaking now as ${coach.name}. ${PERSONA_SHAPE[coach.id]} ${close} Do not copy another coach's wording or last line.`;
 }
 
 /**

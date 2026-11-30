@@ -31,6 +31,7 @@ async function replyWithCoach(input: {
   art?: string;
   notepad?: boolean;
   history: { role: "user" | "assistant"; content: string }[];
+  priorMessages?: Array<{ role: string; content: string }>;
   localDay?: string;
 }) {
   const lane = {
@@ -72,6 +73,8 @@ async function replyWithCoach(input: {
     history: input.history,
     message: input.message,
     maxTokens: coachMaxTokens(route),
+    priorMessages: input.priorMessages ?? input.history,
+    notepad: input.notepad,
     userId: input.userId,
     experienceLevel: input.experienceLevel || "beginner",
     coachingTone: input.coachingTone,
@@ -191,6 +194,7 @@ export async function sendCoachMessage(input: {
     topic,
     art,
     history,
+    priorMessages: thread.messages,
     localDay: athleteLocalDayLine(new Date(), await timeZoneForUser(input.userId)),
   });
   const saved = await prisma.chatMessage.create({

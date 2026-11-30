@@ -180,7 +180,9 @@ describe("coach live and offline paths", () => {
     expect(system).toMatch(/check your commission/i);
     expect(system).toMatch(/MMA/);
     expect(system).not.toMatch(/Give one or two technical cues/);
-    expect(payload.messages.at(-1)).toMatchObject({ role: "user", content: CAGE_Q });
+    expect(payload.messages.at(-1)?.role).toBe("user");
+    expect(payload.messages.at(-1)?.content.startsWith(CAGE_Q)).toBe(true);
+    expect(payload.messages.at(-1)?.content).toMatch(/End with exactly one short question/);
   });
 
   it("answers the incident question offline without the canned line when the key is missing", async () => {
