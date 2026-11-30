@@ -19,6 +19,9 @@ describe("SVG Coach streaming UI", () => {
     expect(thread).toContain("data-coach-new-chat");
     expect(thread).toContain("New chat");
     expect(thread).toContain("data-coach-delete-chat");
+    expect(thread).toContain("data-coach-delete-confirm");
+    expect(thread).toContain("setMessages([])");
+    expect(thread).toContain("chatEpoch");
     expect(thread).toContain("data-coach-stop");
     expect(thread).toContain("Stop");
     expect(thread).toContain("data-coach-typing");

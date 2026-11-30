@@ -16,6 +16,14 @@ export function aggressiveCutSentence(gap: number, weeks: number) {
   return `Dropping ${pounds} lb in ${weeks} weeks is aggressive; the safer options are reaching ~160–162 by fight week plus a supervised water cut, or fighting at ~170.`;
 }
 
+export function backHoldSentence() {
+  return "Hold the trap bar and heavy hinges this week. The % and RIR are for later. Use 1–2 back-friendly substitutes now, and resume that lift when the back is pain-free.";
+}
+
+export function isHingeQuestion(message: string) {
+  return /\b(hinges?|deadlifts?|trap\s*bar)\b/i.test(message);
+}
+
 export function weightCutPace(current: number, target: number, weeks: number) {
   if (!Number.isFinite(current) || !Number.isFinite(target) || !Number.isFinite(weeks)) return null;
   if (weeks <= 0 || current <= target) return null;
@@ -123,32 +131,40 @@ export function athleteReplySuffix(input: {
   if (weeks && (isPlanQuestion(input.message) || isWeekPlanQuestion(input.message))) {
     rules.push(`The fight is ${weeks} weeks out. Use ${weeks}, not ${Number(weeks) - 1}.`);
   }
-  if (facts.injury?.includes("lower back") && (isPlanQuestion(input.message) || /\b(hinge|deadlift|squat|lift|strength|camp|train)\b/i.test(input.message))) {
+  if (facts.injury?.includes("lower back") && isPlanQuestion(input.message) && !isHingeQuestion(input.message)) {
     rules.push(
-      "This week, hold heavy hinges and trap bar deadlifts. Then return to load: week 1 modified, reintroduce loaded or power work once pain-free, and ask how the back feels. Do not make the whole camp bodyweight.",
+      `${backHoldSentence()} Do not make the whole camp bodyweight, and do not prescribe the trap bar load for this week.`,
+    );
+  }
+  if (/\b(week by week|fight camp|structure the|camp)\b/i.test(input.message)) {
+    rules.push(
+      "List each camp week on its own line. Every strength week includes a med-ball rotational throw or a landmine with an RIR.",
     );
   }
   if (isWeekPlanQuestion(input.message)) {
-    const place = sparCount
-      ? `Place exactly ${sparCount} sparring sessions on named days.`
-      : "Include the sparring days they have stated.";
+    const named =
+      sparCount === "3"
+        ? "Name Tue, Thu, and Sat."
+        : sparCount
+          ? `Name the ${sparCount} days.`
+          : "Name the sparring days.";
     rules.push(
-      `Write Mon through Sun. Each day is already one slot: lift, conditioning, sparring, or recovery. ${place}`,
+      `Write Mon through Sun as one line per day. Each day is already one slot: lift, conditioning, sparring, or recovery. ${named}`,
+    );
+  }
+  if (/\bbag\b/i.test(input.message)) {
+    rules.push(
+      "Bag rounds are Bazooka Joe Valtellini themed focus rounds: jab, hooks, level changes, combo flow, and body work. Give the cue for the theme.",
     );
   }
   if (lines.length && isPlanQuestion(input.message)) {
     rules.push("The logged week is reference only.");
   }
   if (rules.length) blocks.push(rules.join(" "));
-  if (isWeightCutQuestion(input.message)) {
-    const priorText = (input.prior ?? [])
-      .filter((row) => row.role === "user")
-      .map((row) => row.content)
-      .join(" ");
-    const pace = weightCutPaceFromText(`${input.message} ${priorText}`);
-    if (pace && pace.perWeek > 2) {
-      blocks.push(`Include this sentence unchanged: ${aggressiveCutSentence(pace.gap, pace.weeks)}`);
-    }
+  const cut = requiredCutSentence(input.message, input.prior);
+  if (cut) blocks.push(`Include this sentence unchanged: ${cut}`);
+  if (facts.injury?.includes("lower back") && isHingeQuestion(input.message)) {
+    blocks.push(`Include this sentence unchanged: ${backHoldSentence()}`);
   }
   const rounds = `${input.message} ${(input.prior ?? []).map((row) => row.content).join(" ")}`;
   if (/\b3\s*x\s*5|5[- ]?min|5:00\b/i.test(rounds) && /\b(drill|gas|condition|bag|round)\b/i.test(input.message)) {
@@ -156,8 +172,53 @@ export function athleteReplySuffix(input: {
   }
   if (input.askQuestion !== false && needsFollowUpQuestion(input.message)) {
     blocks.push(
-      "End with exactly one specific question about this reply.",
+      "End with exactly one specific question that follows from the last point in this reply.",
     );
   }
   return blocks.join("\n\n");
+}
+
+function userPriorText(prior: Array<{ role: string; content: string }> | undefined) {
+  return (prior ?? [])
+    .filter((row) => row.role === "user")
+    .map((row) => row.content)
+    .join(" ");
+}
+
+export function requiredCutSentence(
+  message: string,
+  prior?: Array<{ role: string; content: string }>,
+) {
+  if (!isWeightCutQuestion(message)) return null;
+  const pace = weightCutPaceFromText(`${message} ${userPriorText(prior)}`);
+  if (!pace || pace.perWeek <= 2) return null;
+  return aggressiveCutSentence(pace.gap, pace.weeks);
+}
+
+function hasBothCutOptions(text: string) {
+  return /160/.test(text) && /170/.test(text) && /water cut/i.test(text);
+}
+
+function hasBackHold(text: string) {
+  return /this week/i.test(text) && /pain-free/i.test(text) && /substitut/i.test(text);
+}
+
+/** Appends a required sentence when the model drops it. */
+export function ensureRequiredSentences(input: {
+  message: string;
+  prior?: Array<{ role: string; content: string }>;
+  content: string;
+}) {
+  let text = input.content.trim();
+  if (!text) return text;
+  const facts = extractAthleteFacts([
+    ...(input.prior ?? []),
+    { role: "user", content: input.message },
+  ]);
+  const cut = requiredCutSentence(input.message, input.prior);
+  if (cut && !hasBothCutOptions(text)) text = `${text}\n\n${cut}`;
+  if (facts.injury?.includes("lower back") && isHingeQuestion(input.message) && !hasBackHold(text)) {
+    text = `${text}\n\n${backHoldSentence()}`;
+  }
+  return text;
 }

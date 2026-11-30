@@ -14,6 +14,7 @@ import { timeZoneForUser } from "@/lib/profile";
 import { authoringCoachId } from "@/lib/coach/author";
 import { athleteLocalDayLine } from "@/lib/timezone";
 import { EMPTY_COACH_FALLBACK } from "@/lib/coach/offline";
+import { ensureRequiredSentences } from "@/lib/coach/chat-facts";
 import { loadOfflineMemberFacts } from "@/lib/coach/member-facts";
 import { buildPlanContext } from "@/lib/coach/plan-context";
 import { classifyQuestion } from "@/lib/coach/router";
@@ -191,6 +192,21 @@ function finalizeContent(received: string, cutoff: boolean) {
   );
 }
 
+function finishCoachReply(input: {
+  received: string;
+  cutoff: boolean;
+  message: string;
+  prior?: Array<{ role: string; content: string }>;
+}) {
+  const text = finalizeContent(input.received, input.cutoff);
+  if (input.cutoff) return text;
+  return ensureRequiredSentences({
+    message: input.message,
+    prior: input.prior,
+    content: text,
+  });
+}
+
 export async function runCoachChatStream(input: {
   user: PublicUser | null;
   body: CoachStreamRequest;
@@ -337,7 +353,12 @@ export async function runCoachChatStream(input: {
     }
   }
 
-  const content = finalizeContent(received, cutoff);
+  const content = finishCoachReply({
+    received,
+    cutoff,
+    message,
+    prior: thread.messages,
+  });
   const saved = await prisma.chatMessage.update({
     where: { id: draft.id },
     data: { content, offline },
@@ -520,7 +541,7 @@ export async function runCoachNoteStream(input: {
     }
   }
 
-  const content = finalizeContent(received, cutoff);
+  const content = finishCoachReply({ received, cutoff, message, prior: [] });
   await prisma.exerciseNote.update({
     where: {
       userId_exerciseName_programDayId: {

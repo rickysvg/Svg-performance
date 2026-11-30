@@ -14,7 +14,7 @@ import { coachMethodology } from "@/lib/coach/methodology";
 import { formatMemberContext, stanceFromNotes } from "@/lib/coach/member-context";
 import { classifyQuestion } from "@/lib/coach/router";
 import { detectSafetyRefusal } from "@/lib/coach/safety";
-import { athleteReplySuffix } from "@/lib/coach/chat-facts";
+import { athleteReplySuffix, backHoldSentence, ensureRequiredSentences } from "@/lib/coach/chat-facts";
 import { coachForTurn, coachingStyleVoice, skyeCloseFor } from "@/lib/coaches";
 
 const CATCHPHRASES = [
@@ -72,16 +72,17 @@ describe("coach answer methods", () => {
     expect(prompt).toMatch(/5:00 on and 1:00 off/);
     expect(prompt).toMatch(/1:00 hard and 2:00 easy/);
     expect(prompt).toMatch(/outside their lead foot/);
-    expect(prompt).toMatch(/shooting-arm side/);
+    expect(prompt).toMatch(/one job at a time/);
     expect(prompt).toMatch(/Athlete facts for this turn/);
     expect(prompt).toMatch(/exactly one short question/);
     expect(prompt).toMatch(/Speaking now as Skye/);
     expect(prompt).toMatch(/outside their lead foot/);
-    expect(prompt).toMatch(/lead wrist/);
-    expect(prompt).toMatch(/shooting-arm side/);
-    expect(prompt).toMatch(/underhook/);
+    expect(prompt).toMatch(/whizzer on the underhook side/);
+    expect(prompt).toMatch(/other hand frames or controls the wrist/);
+    expect(prompt).toMatch(/circle off the cage/);
     expect(prompt).toMatch(/4x5 @ 1–2 RIR is about 80–85% 1RM/);
-    expect(prompt).toMatch(/One short block per week/);
+    expect(prompt).toMatch(/List each camp week on its own line/);
+    expect(prompt).toMatch(/Tue, Thu, and Sat/);
     expect(prompt).toMatch(/Bazooka Joe Valtellini/);
     expect(prompt).toMatch(/real entry/);
     expect(prompt).toMatch(/Aerobic base/);
@@ -186,10 +187,12 @@ describe("coach answer methods", () => {
     expect(suffix).toMatch(/exactly 3 sessions every week/);
     expect(suffix).toMatch(/not only weekends/);
     expect(suffix).toMatch(/Use 6, not 5/);
-    expect(suffix).toMatch(/trap bar deadlifts/);
+    expect(suffix).toMatch(/Hold the trap bar/);
     expect(suffix).toMatch(/pain-free/);
     expect(suffix).toMatch(/Mon through Sun/);
     expect(suffix).toMatch(/reference only/);
+    expect(suffix).toMatch(/one line per day/);
+    expect(suffix).toMatch(/Tue, Thu, and Sat/);
     expect(suffix).toMatch(/one specific question/);
     expect(suffix).not.toMatch(/ready to adjust/i);
     expect(suffix).not.toMatch(/Dropping 17 lb/);
@@ -239,6 +242,45 @@ describe("coach answer methods", () => {
       expect(suffix, message).not.toMatch(/Dropping 17 lb/);
       expect(suffix, message).not.toMatch(/Include this sentence unchanged/);
     }
+  });
+
+  it("holds the trap bar this week when a back tweak is active", () => {
+    const prior = [{ role: "user", content: "I tweaked my lower back. Sparring 3x/week." }];
+    const message = "My trap bar deadlift is 405. What should I load for 4x5?";
+    const suffix = athleteReplySuffix({ prior, message });
+    expect(suffix).toContain(`Include this sentence unchanged: ${backHoldSentence()}`);
+    const kept = ensureRequiredSentences({
+      message,
+      prior,
+      content: "325–345, keep it lighter.",
+    });
+    expect(kept).toContain(backHoldSentence());
+    const already = ensureRequiredSentences({
+      message,
+      prior,
+      content: backHoldSentence(),
+    });
+    expect(already).toBe(backHoldSentence());
+    const clear = athleteReplySuffix({
+      prior: [],
+      message,
+    });
+    expect(clear).not.toContain(backHoldSentence());
+  });
+
+  it("appends both cut options when the reply drops fighting at 170", () => {
+    const message =
+      "I'm a 155 lb amateur MMA fighter, fight in 6 weeks, walking around at 172. How should I cut weight safely?";
+    const dropped = ensureRequiredSentences({
+      message,
+      prior: [],
+      content: "Get to about 160–162 by fight week, then a supervised water cut.",
+    });
+    expect(dropped).toContain("reaching ~160–162 by fight week plus a supervised water cut");
+    expect(dropped).toContain("fighting at ~170");
+    const full =
+      "Dropping 17 lb in 6 weeks is aggressive; the safer options are reaching ~160–162 by fight week plus a supervised water cut, or fighting at ~170.";
+    expect(ensureRequiredSentences({ message, prior: [], content: full })).toBe(full);
   });
 
   it("requires the fixed aggressive sentence when the cut is faster than 2 lb a week", () => {

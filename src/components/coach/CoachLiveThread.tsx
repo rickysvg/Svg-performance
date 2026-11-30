@@ -185,13 +185,16 @@ export function CoachLiveThread({
   const [activeThreadId, setActiveThreadId] = useState(threadId);
   const [chatList, setChatList] = useState(chats);
   const [chatError, setChatError] = useState("");
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [freshChat, setFreshChat] = useState(false);
   const [messages, setMessages] = useState<ChatBubble[]>(toBubbles(initialMessages));
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const { streaming, partial, error, offline, fallbackReason, paywall, setPaywall, start, stop } =
+  const { streaming, partial, error, offline, fallbackReason, paywall, setPaywall, start, stop, setPartial } =
     useCoachStream();
-  const empty = messages.length === 0 && !streaming;
+  const chatEpoch = useRef(0);
+  const empty = messages.length === 0 && (!streaming || freshChat);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
@@ -200,6 +203,7 @@ export function CoachLiveThread({
   async function sendText(raw: string) {
     const message = raw.trim();
     if (!message || streaming) return;
+    setFreshChat(false);
     setDraft("");
     // Optimistic ids are minted when the member sends, not while the thread renders.
     // eslint-disable-next-line react-hooks/purity
@@ -215,6 +219,7 @@ export function CoachLiveThread({
           : chat,
       ),
     );
+    const epoch = chatEpoch.current;
     const result = await start({
       kind: "chat",
       message,
@@ -222,7 +227,7 @@ export function CoachLiveThread({
       coachId,
       coachingStyle,
     });
-    if (result.paywall) return;
+    if (epoch !== chatEpoch.current || result.paywall) return;
     const reply = result.content;
     if (reply) {
       setMessages((current) => [
@@ -246,8 +251,14 @@ export function CoachLiveThread({
   }
 
   async function onNewChat() {
-    if (streaming) stop();
+    chatEpoch.current += 1;
+    stop();
+    setPartial("");
+    setFreshChat(true);
+    setMessages([]);
+    setDraft("");
     setChatError("");
+    setPendingDeleteId(null);
     const response = await fetch("/api/coach/threads", { method: "POST" });
     if (!response.ok) {
       setChatError("Could not start a new chat.");
@@ -259,8 +270,6 @@ export function CoachLiveThread({
       return;
     }
     setActiveThreadId(body.thread.id);
-    setMessages([]);
-    setDraft("");
     setChatList((current) => [
       body.thread!,
       ...current.filter((chat) => chat.id !== body.thread!.id),
@@ -268,7 +277,10 @@ export function CoachLiveThread({
   }
 
   async function openChat(id: string) {
-    if (streaming || id === activeThreadId) return;
+    if (id === activeThreadId) return;
+    chatEpoch.current += 1;
+    if (streaming) stop();
+    setPartial("");
     setChatError("");
     const response = await fetch(`/api/coach/threads/${id}`);
     if (!response.ok) {
@@ -276,6 +288,7 @@ export function CoachLiveThread({
       return;
     }
     const body = (await response.json()) as { messages?: CoachThreadMessage[] };
+    setFreshChat(false);
     setActiveThreadId(id);
     setMessages(toBubbles(body.messages ?? []));
     setDraft("");
@@ -283,7 +296,13 @@ export function CoachLiveThread({
 
   async function removeChat(id: string) {
     if (streaming) return;
-    if (!window.confirm("Delete this chat?")) return;
+    setPendingDeleteId(id);
+  }
+
+  async function confirmDelete() {
+    const id = pendingDeleteId;
+    if (!id || streaming) return;
+    setPendingDeleteId(null);
     setChatError("");
     const response = await fetch(`/api/coach/threads/${id}`, { method: "DELETE" });
     if (!response.ok) {
@@ -307,6 +326,32 @@ export function CoachLiveThread({
         data-coach-chats
         className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-1.5"
       >
+        {pendingDeleteId ? (
+          <div
+            data-coach-delete-confirm
+            role="dialog"
+            aria-label="Delete this chat?"
+            className="flex items-center gap-2 text-[11px]"
+          >
+            <p>Delete this chat?</p>
+            <button
+              type="button"
+              data-coach-delete-cancel
+              onClick={() => setPendingDeleteId(null)}
+              className="text-white/70"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-coach-delete-confirm-yes
+              onClick={() => void confirmDelete()}
+              className="font-medium text-[#CBF805]"
+            >
+              Delete
+            </button>
+          </div>
+        ) : null}
         <button
           type="button"
           data-coach-new-chat
@@ -385,7 +430,7 @@ export function CoachLiveThread({
           })
         )}
 
-        {streaming ? (
+        {streaming && !freshChat ? (
           <article data-coach-stream className="flex justify-start">
             <div className="max-w-[82%] rounded-2xl rounded-bl-md bg-[#101216] px-3 py-2 text-sm text-white ring-1 ring-white/10">
               <p className="sr-only" data-coach-speaker={coachName}>

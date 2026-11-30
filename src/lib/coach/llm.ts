@@ -2,7 +2,7 @@ import { loadCoreKnowledge, retrieveCoachKnowledge } from "@/lib/coach/knowledge
 import type { OfflineMemberFacts } from "@/lib/coach/member-facts";
 import { offlineReply, type OfflineReplyOptions } from "@/lib/coach/offline";
 import type { CoachRoute } from "@/lib/coach/router";
-import { athleteReplySuffix } from "@/lib/coach/chat-facts";
+import { athleteReplySuffix, ensureRequiredSentences } from "@/lib/coach/chat-facts";
 import { coachSpeakingLine, coachingStyleVoice, isAiCoachId, resolveAiCoachByName } from "@/lib/coaches";
 import { styleInstructions, STYLE_LIMITS } from "@/lib/coach/styles";
 import { coachMethodology } from "@/lib/coach/methodology";
@@ -435,14 +435,16 @@ export async function collectCoachCompletion(
     next = await generator.next();
   }
   const result = next.value ?? { offline: true, reason: "empty" as const, fallbackText: "" };
-  if (result.offline) {
-    return {
-      content: (result.fallbackText || live).trim(),
-      offline: true,
-      reason: result.reason,
-    };
-  }
-  return { content: live.trim(), offline: false };
+  const raw = result.offline ? (result.fallbackText || live).trim() : live.trim();
+  return {
+    content: ensureRequiredSentences({
+      message: input.message,
+      prior: input.priorMessages ?? input.history,
+      content: raw,
+    }),
+    offline: result.offline,
+    reason: result.reason,
+  };
 }
 
 /**
