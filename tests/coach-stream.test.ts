@@ -4,12 +4,14 @@ import { AuthError } from "@/lib/errors";
 import { makeUser, resetDatabase } from "./helpers";
 import {
   STREAM_STOPPED_MARKER,
+  coachStreamResponse,
   handleCoachStreamRequest,
   runCoachChatStream,
   runCoachNoteStream,
 } from "@/lib/coach/stream";
 import { coachStreamForTest } from "@/app/api/coach/stream/route";
 import { startTrialForUser } from "@/lib/trial";
+import { TIMMY_QA_QUESTIONS } from "../evals/coach/timmy-qa";
 
 async function makeCoachUser(email: string) {
   const user = await makeUser(email);
@@ -45,6 +47,34 @@ describe("SVG Coach streaming", () => {
     });
     expect(rejected).toMatchObject({ status: 401 });
     expect("error" in rejected && rejected.error).toMatch(/sign in/i);
+  });
+
+  it("forces the full cut sentence onto the stream and the saved reply for Timmy's Q1", async () => {
+    const previousKey = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const user = await makeCoachUser("stream-cut@example.com");
+    const message = TIMMY_QA_QUESTIONS[0].message;
+    const events: string[] = [];
+    const result = await runCoachChatStream({
+      user,
+      body: { kind: "chat", message },
+      onEvent: (event) => {
+        if (event.type === "delta") events.push(event.text);
+        if (event.type === "done") events.push(`DONE:${event.content}`);
+      },
+    });
+    expect(result.content.startsWith("Dropping 17 lb in 6 weeks is aggressive")).toBe(true);
+    expect(result.content).toMatch(/fighting at ~170/);
+    expect(result.content).toMatch(/supervised water cut/);
+    expect(events.join("")).toMatch(/fighting at ~170/);
+    const stored = await prisma.chatMessage.findUnique({ where: { id: result.messageId } });
+    expect(stored?.content).toBe(result.content);
+    const response = await coachStreamResponse(user, { kind: "chat", message });
+    const raw = await response.text();
+    expect(raw).toMatch(/fighting at ~170/);
+    expect(raw).toContain("\"type\":\"delta\"");
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousKey;
   });
 
   it("persists the full assistant message after the stream finishes", async () => {

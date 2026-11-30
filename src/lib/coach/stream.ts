@@ -14,7 +14,7 @@ import { timeZoneForUser } from "@/lib/profile";
 import { authoringCoachId } from "@/lib/coach/author";
 import { athleteLocalDayLine } from "@/lib/timezone";
 import { EMPTY_COACH_FALLBACK } from "@/lib/coach/offline";
-import { ensureRequiredSentences } from "@/lib/coach/chat-facts";
+import { ensureRequiredSentences, requiredCutSentence } from "@/lib/coach/chat-facts";
 import { loadOfflineMemberFacts } from "@/lib/coach/member-facts";
 import { buildPlanContext } from "@/lib/coach/plan-context";
 import { classifyQuestion } from "@/lib/coach/router";
@@ -311,7 +311,19 @@ export async function runCoachChatStream(input: {
     fallbackReason,
   });
 
+  const cutLine = requiredCutSentence(message, thread.messages);
   let received = "";
+  if (cutLine) {
+    received = `${cutLine}\n\n`;
+    emit({ type: "delta", text: received });
+    await prisma.chatMessage.update({
+      where: { id: draft.id },
+      data: { content: received },
+    });
+    if (process.env.VERCEL_ENV === "preview" || process.env.COACH_LOG_PAYLOAD === "1") {
+      console.info("[coach] cut sentence forced", { forced: true });
+    }
+  }
   let offline = draft.offline;
   let cutoff = false;
   try {

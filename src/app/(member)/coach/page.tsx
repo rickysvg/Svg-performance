@@ -13,6 +13,7 @@ import { recentRecoveryCheckIn } from "@/lib/recovery-ease";
 import { RecoveryNotice } from "@/components/training/RecoveryNotice";
 import { COACH_PUBLIC_NAME } from "@/lib/coach/topics";
 import { getEffectivePlanId } from "@/lib/entitlements";
+import { shortBuildSha } from "@/lib/build-info";
 
 export default async function CoachPage() {
   const user = await requireUser();
@@ -76,6 +77,9 @@ export default async function CoachPage() {
           </div>
           <p className="mt-0.5 truncate text-[11px] text-white/70" data-coach-header-style>
             {coach.vibe.split(".")[0]}
+          </p>
+          <p className="truncate text-[10px] text-white/40" data-build-sha>
+            Build {shortBuildSha() || "local"}
           </p>
         </div>
         {showVipCoaching ? (

@@ -67,41 +67,43 @@ export function useCoachStream() {
       const decoder = new TextDecoder();
       let buffer = "";
 
+      const take = (frame: string) => {
+        const line = frame.trim();
+        if (!line.startsWith("data:")) return;
+        const event = JSON.parse(line.slice(5).trim()) as CoachStreamEvent;
+        if (event.type === "delta") {
+          assembled += event.text;
+          setPartial(assembled);
+        } else if (event.type === "done") {
+          assembled = event.content;
+          liveOffline = event.offline;
+          liveReason = event.fallbackReason;
+          setPartial(event.content);
+          setOffline(event.offline);
+          setFallbackReason(event.fallbackReason);
+        } else if (event.type === "error") {
+          setError(event.message);
+        } else if (event.type === "paywall") {
+          assembled = "";
+          blocked = event.reason;
+          setPartial("");
+          setPaywall(event.reason);
+        } else if (event.type === "meta") {
+          liveOffline = event.offline;
+          liveReason = event.fallbackReason;
+          setOffline(event.offline);
+          setFallbackReason(event.fallbackReason);
+        }
+      };
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         const parts = buffer.split("\n\n");
         buffer = parts.pop() ?? "";
-        for (const part of parts) {
-          const line = part.trim();
-          if (!line.startsWith("data:")) continue;
-          const event = JSON.parse(line.slice(5).trim()) as CoachStreamEvent;
-          if (event.type === "delta") {
-            assembled += event.text;
-            setPartial(assembled);
-          } else if (event.type === "done") {
-            assembled = event.content;
-            liveOffline = event.offline;
-            liveReason = event.fallbackReason;
-            setPartial(event.content);
-            setOffline(event.offline);
-            setFallbackReason(event.fallbackReason);
-          } else if (event.type === "error") {
-            setError(event.message);
-          } else if (event.type === "paywall") {
-            assembled = "";
-            blocked = event.reason;
-            setPartial("");
-            setPaywall(event.reason);
-          } else if (event.type === "meta") {
-            liveOffline = event.offline;
-            liveReason = event.fallbackReason;
-            setOffline(event.offline);
-            setFallbackReason(event.fallbackReason);
-          }
-        }
+        for (const part of parts) take(part);
       }
+      if (buffer.trim()) take(buffer);
       return {
         content: blocked ? "" : assembled,
         offline: liveOffline,

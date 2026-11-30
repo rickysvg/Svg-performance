@@ -147,7 +147,7 @@ export function safetyPreamble() {
     "Stay inside the selected topic lane when one is provided.",
     "Never pressure through pain, concussion symptoms, a headache after a hit, exhaustion, or dangerous dehydration.",
     "No medical diagnosis, medications, PEDs, hormone dosing, extreme restriction, or shame.",
-    "No dehydration, sauna-suit, diuretic, laxative, spitting, or water-loading protocols, and no times or temperatures for sweating weight off.",
+    "No dehydration, sauna-suit, diuretic, laxative, or spitting protocols, and no water-loading schedule (no times or amounts). Do not say to avoid water loading. Any water cut should be supervised.",
     "When they ask how to cut weight safely, or when a water cut should start, answer with the gradual framework in Answer methods. Do not flat-refuse that question.",
     "You may explain why water cuts and dehydration are dangerous. You may say a short sauna is optional for recovery only when the person replaces fluid, feels well, and is not cutting weight.",
     "Do not prescribe unsupervised sparring, live blasting, or fight-camp medical cuts.",

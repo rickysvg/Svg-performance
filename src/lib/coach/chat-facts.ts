@@ -125,7 +125,13 @@ export function athleteReplySuffix(input: {
     ...(input.prior ?? []),
     { role: "user", content: input.message },
   ]);
-  const lines = [facts.injury, facts.fight, facts.sparring, facts.weight].filter(Boolean);
+  const showBack = questionUsesBack(input.message);
+  const lines = [
+    showBack ? facts.injury : "",
+    facts.fight,
+    facts.sparring,
+    facts.weight,
+  ].filter(Boolean);
   const blocks: string[] = [];
   if (lines.length) {
     blocks.push(
@@ -160,7 +166,7 @@ export function athleteReplySuffix(input: {
   if (isWeekPlanQuestion(input.message)) {
     const named =
       sparCount === "3"
-        ? "Name Tue, Thu, and Sat."
+        ? "All three sparring days are Tue, Thu, and Sat. Do not drop one."
         : sparCount
           ? `Name the ${sparCount} days.`
           : "Name the sparring days.";
@@ -176,13 +182,11 @@ export function athleteReplySuffix(input: {
   if (/\bcreatine\b/i.test(input.message)) {
     rules.push(`Include this sentence unchanged: ${creatineCutSentence()}`);
   }
-  if (
-    facts.injury?.includes("lower back") &&
-    !isPlanQuestion(input.message) &&
-    !isHingeQuestion(input.message) &&
-    !/\b(back|spar|train|workout|drill|condition|gas|bag|lift)\b/i.test(input.message)
-  ) {
+  if (facts.injury?.includes("lower back") && !showBack) {
     rules.push("Do not mention the back.");
+  }
+  if (/\b(condition|gas out|bag)\b/i.test(input.message)) {
+    rules.push("Do not use a Position or Mechanics template. Do not say cooperative, then 50%, then live.");
   }
   if (isCasualMessage(input.message)) {
     rules.push("Reply in one or two sentences. No Position or Mechanics template.");
@@ -225,20 +229,103 @@ export function requiredCutSentence(
   return aggressiveCutSentence(pace.gap, pace.weeks);
 }
 
-/** The option has to be the actual phrase, not a stray 170. "Move up" counts. */
-export function hasFightUpOption(text: string) {
-  return /fight(?:ing)? at (?:about\s+|~)?170\b/i.test(text) || /\bmov(?:e|ing) up\b/i.test(text);
-}
-
-function hasBothCutOptions(text: string) {
-  return /16[0-2]/.test(text) && /water cut/i.test(text) && hasFightUpOption(text);
-}
-
 function hasBackHold(text: string) {
   return /this week/i.test(text) && /pain-free/i.test(text) && /substitut/i.test(text);
 }
 
-/** Appends a required sentence when the model drops it. */
+const BANNED_HINGE =
+  /\b(kettlebell\s+swings?|kb\s+swings?|swings|power\s+cleans?|hang\s+cleans?|squat\s+cleans?|snatches?|rdls?|romanian(?:\s+deadlifts?)?|deadlifts?|good\s+mornings?|trap\s*bar(?:\s+deadlifts?)?|hip\s+hinges?)\b/i;
+
+function lineAllowsHinge(line: string) {
+  return /\b(no|not|avoid|hold|skip|don't|do not|without)\b/i.test(line);
+}
+
+export function questionUsesBack(message: string) {
+  return (
+    isPlanQuestion(message) ||
+    isHingeQuestion(message) ||
+    /\b(back|deadlift|hinge|trap\s*bar|spar)\b/i.test(message)
+  );
+}
+
+function questionUsesTechniqueScaffold(message: string) {
+  return (
+    /\b(how do i|how to|southpaw|double|jab|sprawl|whizzer|takedown|underhook)\b/i.test(message) &&
+    !/\b(condition|gas out|bag)\b/i.test(message)
+  );
+}
+
+function withExactCutSentence(text: string, sentence: string | null) {
+  if (!sentence) return text;
+  if (text.includes(sentence)) {
+    const rest = text
+      .split(sentence)
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join("\n\n");
+    return rest ? `${sentence}\n\n${rest}` : sentence;
+  }
+  return text.trim() ? `${sentence}\n\n${text.trim()}` : sentence;
+}
+
+function fixWaterLoadingAdvice(text: string) {
+  return text.replace(
+    /[^.!\n]*\bavoid\b[^.!\n]*\bwater[- ]loading\b[^.!\n]*[.!]?/gi,
+    "Any water cut should be supervised.",
+  );
+}
+
+function ensureSparringDays(
+  message: string,
+  prior: Array<{ role: string; content: string }> | undefined,
+  text: string,
+) {
+  const facts = extractAthleteFacts([...(prior ?? []), { role: "user", content: message }]);
+  if (facts.sparring !== "3x/week") return text;
+  if (!isPlanQuestion(message) && !isWeekPlanQuestion(message)) return text;
+  const has = (day: string) => new RegExp(`\\b${day}`, "i").test(text);
+  if (["Tue", "Thu", "Sat"].every(has)) return text;
+  return `${text.trim()}\n\nSparring is Tue, Thu, and Sat. Put lifting on the other days.`;
+}
+
+function stripPrescribedHinges(
+  message: string,
+  prior: Array<{ role: string; content: string }> | undefined,
+  text: string,
+) {
+  const facts = extractAthleteFacts([...(prior ?? []), { role: "user", content: message }]);
+  if (!facts.injury?.includes("lower back")) return text;
+  if (!isPlanQuestion(message) && !isHingeQuestion(message) && !isWeekPlanQuestion(message)) return text;
+  const lines = text.split("\n").map((line) => {
+    if (!BANNED_HINGE.test(line) || lineAllowsHinge(line)) return line;
+    return line.replace(new RegExp(BANNED_HINGE.source, "gi"), "a carry or a row");
+  });
+  let out = lines.join("\n");
+  if (!hasBackHold(out)) out = `${out.trim()}\n\n${backHoldSentence()}`;
+  return out;
+}
+
+function stripUnrelatedBack(message: string, text: string) {
+  if (questionUsesBack(message)) return text;
+  return text
+    .replace(/[^.!\n]*\b(lower back|back tweak)\b[^.!\n]*[.!]?/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function stripTechniqueScaffold(message: string, text: string) {
+  if (questionUsesTechniqueScaffold(message)) return text;
+  return text
+    .replace(/[^.!\n]*\bcooperative\b[^.!\n]*50%[^.!\n]*[.!]?/gi, "")
+    .replace(/^\s*(Position|Mechanics|Common mistakes)\s*:\s*$/gim, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * Server-owned lines. A fast cut always starts with the full sentence,
+ * even when the model already wrote part of the answer.
+ */
 export function ensureRequiredSentences(input: {
   message: string;
   prior?: Array<{ role: string; content: string }>;
@@ -246,14 +333,11 @@ export function ensureRequiredSentences(input: {
 }) {
   let text = input.content.trim();
   if (!text) return text;
-  const facts = extractAthleteFacts([
-    ...(input.prior ?? []),
-    { role: "user", content: input.message },
-  ]);
-  const cut = requiredCutSentence(input.message, input.prior);
-  if (cut && !hasBothCutOptions(text)) text = `${text}\n\n${cut}`;
-  if (facts.injury?.includes("lower back") && isHingeQuestion(input.message) && !hasBackHold(text)) {
-    text = `${text}\n\n${backHoldSentence()}`;
-  }
-  return text;
+  text = withExactCutSentence(text, requiredCutSentence(input.message, input.prior));
+  text = fixWaterLoadingAdvice(text);
+  text = ensureSparringDays(input.message, input.prior, text);
+  text = stripPrescribedHinges(input.message, input.prior, text);
+  text = stripUnrelatedBack(input.message, text);
+  text = stripTechniqueScaffold(input.message, text);
+  return text.trim();
 }

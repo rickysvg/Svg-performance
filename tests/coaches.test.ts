@@ -225,6 +225,8 @@ describe("AI coach avatars", () => {
     expect(page).not.toContain("1-on-1 clips");
     expect(page).toContain("{coach.name}");
     expect(page).toContain("coach.vibe.split");
+    expect(page).toContain("data-build-sha");
+    expect(page).toContain("shortBuildSha");
     expect(page).not.toContain("{style.label} style");
     expect(page).toContain("resolveAiCoach(profile?.aiCoachId)");
   });

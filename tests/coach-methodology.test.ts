@@ -254,6 +254,52 @@ describe("coach answer methods", () => {
     }
   });
 
+  it("keeps all three sparring days and removes a hinge while the back is sore", () => {
+    const prior = [
+      {
+        role: "user",
+        content: "Sparring 3x/week. I tweaked my lower back. Fight in 6 weeks.",
+      },
+    ];
+    const message = "What should I train this week?";
+    const fixed = ensureRequiredSentences({
+      message,
+      prior,
+      content: "Tue: spar. Pull day with kettlebell swings. Sat: spar.",
+    });
+    expect(fixed).toMatch(/\bTue\b/);
+    expect(fixed).toMatch(/\bThu\b/);
+    expect(fixed).toMatch(/\bSat\b/);
+    expect(fixed).toMatch(/Sparring is Tue, Thu, and Sat/);
+    expect(fixed).not.toMatch(/kettlebell|swings/i);
+    expect(fixed).not.toMatch(/deadlift/i);
+  });
+
+  it("drops the back and the technique scaffold from a bag or conditioning answer", () => {
+    const prior = [{ role: "user", content: "I tweaked my lower back." }];
+    const bag = ensureRequiredSentences({
+      message: "Give me a 4-round Bazooka Joe Valtellini-style bag workout focused on body shots and level changes.",
+      prior,
+      content:
+        "Round 1 is the jab. Watch the lower back tweak. Start cooperative, then 50% effort, then live pace.",
+    });
+    expect(bag).not.toMatch(/lower back|back tweak/i);
+    expect(bag).not.toMatch(/cooperative/);
+    const suffix = athleteReplySuffix({ prior, message: "Give me bag rounds for body shots." });
+    expect(suffix).toMatch(/Do not mention the back/);
+    expect(suffix).toMatch(/Valtellini/);
+    const cut = ensureRequiredSentences({
+      message: TIMMY_QA_QUESTIONS[0].message,
+      prior: [],
+      content:
+        "Reach 160–162 by fight week plus a water cut. Avoid dehydration methods like saunas or water loading.",
+    });
+    expect(cut.startsWith("Dropping 17 lb")).toBe(true);
+    expect(cut).toMatch(/fighting at ~170/);
+    expect(cut).toMatch(/Any water cut should be supervised/);
+    expect(cut).not.toMatch(/avoid dehydration methods like saunas or water loading/i);
+  });
+
   it("holds the trap bar this week when a back tweak is active", () => {
     const prior = [{ role: "user", content: "I tweaked my lower back. Sparring 3x/week." }];
     const message = "My trap bar deadlift is 405. What should I load for 4x5?";
@@ -310,7 +356,8 @@ describe("coach answer methods", () => {
       prior,
       content: "Reach 160–162 by fight week plus a supervised water cut, or move up.",
     });
-    expect(moved).not.toMatch(/fighting at ~170/);
+    expect(moved).toMatch(/fighting at ~170/);
+    expect(moved.indexOf("fighting at ~170")).toBeLessThan(moved.indexOf("move up"));
   });
 
   it("appends both cut options when the reply drops fighting at 170", () => {
