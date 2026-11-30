@@ -73,15 +73,26 @@ export function creatineCutSentence() {
   return "Keep creatine through the gradual fat-loss cut. Stop creatine once water-loading starts, before the water cut.";
 }
 
-/** Hey, thanks, and other short notes. Not a technique or camp question. */
+/** Hey, thanks coach, and other short notes. Not a technique or camp question. */
 export function isCasualMessage(message: string) {
   const text = message.trim();
-  if (!text) return false;
-  if (/^(hey|hi|hello|thanks|thank you|ok|okay|cool|got it|bet|lol|yep|yeah|nah|sup|what's up|whats up)\b[.!?\s]*$/i.test(text)) {
+  if (!text || text.length > 80) return false;
+  const stripped = text.replace(/[!.?]+$/g, "").trim();
+  if (
+    /^(?:hey|hi|hello|thanks|thank you|thx|ty|ok|okay|cool|got it|bet|lol|yep|yeah|nah|sup|what's up|whats up|appreciate it)(?:[\s,]+(?:coach|man|bro|dude))?$/i.test(
+      stripped,
+    )
+  ) {
     return true;
   }
-  const words = text.split(/\s+/);
-  return words.length <= 6 && !/[?]/.test(text) && !/\b(cut|camp|spar|deadlift|trap|week|round|drill|bag|creatine|weight|fight|hinge)\b/i.test(text);
+  const words = stripped.split(/\s+/);
+  return (
+    words.length <= 6 &&
+    !/[?]/.test(text) &&
+    !/\b(cut|camp|spar|deadlift|trap|week|round|drill|bag|creatine|weight|fight|hinge|condition)\b/i.test(
+      text,
+    )
+  );
 }
 
 /** Rules and definitions. Advice, camps, and cuts still get one question. */
@@ -131,11 +142,33 @@ export function extractAthleteFacts(
  * Block appended to the latest user message.
  * `prior` is the full thread, including turns outside the 16-message window.
  */
+const SPARRING_SHORT: Record<string, string> = {
+  Monday: "Mon",
+  Tuesday: "Tue",
+  Wednesday: "Wed",
+  Thursday: "Thu",
+  Friday: "Fri",
+  Saturday: "Sat",
+  Sunday: "Sun",
+};
+
+/** Saved sparring days only. The Saturday default on a blank martial week is not a choice. */
+export function sparringDaysFromOutside(days: Array<{ weekday: string; kind: string }>) {
+  const order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const chosen = new Set(days.filter((day) => day.kind === "sparring").map((day) => day.weekday));
+  return order.filter((day) => chosen.has(day)).map((day) => SPARRING_SHORT[day] ?? day);
+}
+
 export function athleteReplySuffix(input: {
   prior?: Array<{ role: string; content: string }>;
   message: string;
   askQuestion?: boolean;
+  /** Weekday shorts from the saved plan. Omit when the plan was not loaded. */
+  savedSparringDays?: string[];
 }) {
+  if (isCasualMessage(input.message)) {
+    return "Reply in one or two sentences. Do not restate the weight cut, the camp, or the previous answer.";
+  }
   const facts = extractAthleteFacts([
     ...(input.prior ?? []),
     { role: "user", content: input.message },
@@ -179,12 +212,15 @@ export function athleteReplySuffix(input: {
     );
   }
   if (isWeekPlanQuestion(input.message)) {
-    const named =
-      sparCount === "3"
+    const named = sparCount
+      ? sparCount === "3"
         ? "All three sparring days are Tue, Thu, and Sat. Do not drop one."
-        : sparCount
-          ? `Name the ${sparCount} days.`
-          : "Name the sparring days.";
+        : `Name the ${sparCount} days.`
+      : input.savedSparringDays
+        ? input.savedSparringDays.length
+          ? `Sparring on the saved plan is ${input.savedSparringDays.join(", ")}. Use those days. Do not drop one or move them all to Saturday.`
+          : "Sparring frequency is not in this chat or on the saved plan. Ask how many sparring sessions they want this week. Do not assume Saturday only."
+        : "Name the sparring days.";
     rules.push(
       `Use a markdown list, one line per day, each item starting with "- ". Write Mon through Sun. Each day is already one slot: lift, conditioning, sparring, or recovery. ${named} Do not put sparring on a pull day unless the line says they share that day.`,
     );
@@ -201,7 +237,9 @@ export function athleteReplySuffix(input: {
     rules.push("Do not mention the back.");
   }
   if (/\b(condition|gas out|bag)\b/i.test(input.message)) {
-    rules.push("Do not use a Position or Mechanics template. Do not say cooperative, then 50%, then live.");
+    rules.push(
+      "Do not use a Position or Mechanics template. Do not say cooperative, 50% resistance, or live positional.",
+    );
   }
   if (isCasualMessage(input.message)) {
     rules.push("Reply in one or two sentences. No Position or Mechanics template.");
@@ -211,7 +249,7 @@ export function athleteReplySuffix(input: {
   }
   if (rules.length) blocks.push(rules.join(" "));
   const cut = requiredCutSentence(input.message, input.prior);
-  if (cut) blocks.push(`Include this sentence unchanged: ${cut}`);
+  if (cut && !isCasualMessage(input.message)) blocks.push(`Include this sentence unchanged: ${cut}`);
   if (facts.injury?.includes("lower back") && isHingeQuestion(input.message)) {
     blocks.push(`Include this sentence unchanged: ${backHoldSentence()}`);
   }
@@ -238,6 +276,7 @@ export function requiredCutSentence(
   message: string,
   prior?: Array<{ role: string; content: string }>,
 ) {
+  if (isCasualMessage(message)) return null;
   if (!isWeightCutQuestion(message)) return null;
   const pace = weightCutPaceFromText(`${message} ${userPriorText(prior)}`);
   if (!pace || pace.perWeek <= 2) return null;
@@ -266,11 +305,13 @@ export function questionUsesBack(message: string) {
   );
 }
 
+function isConditioningQuestion(message: string) {
+  return /\b(condition(?:ing)?|gas(?:sing)? out|energy system|5[- ]?minute rounds?)\b/i.test(message);
+}
+
 function questionUsesTechniqueScaffold(message: string) {
-  return (
-    /\b(how do i|how to|southpaw|double|jab|sprawl|whizzer|takedown|underhook)\b/i.test(message) &&
-    !/\b(condition|gas out|bag)\b/i.test(message)
-  );
+  if (isConditioningQuestion(message) || /\bbag\b/i.test(message)) return false;
+  return /\b(how do i|how to|southpaw|double|jab|sprawl|whizzer|takedown|underhook)\b/i.test(message);
 }
 
 function withExactCutSentence(text: string, sentence: string | null) {
@@ -329,8 +370,10 @@ function replaceHingeLine(line: string) {
 function replaceOneHinge(line: string) {
   if (!BANNED_HINGE.test(line) || lineAllowsHinge(line)) return line;
   const label = PLAN_LINE.exec(line);
-  if (label) return `${label[1]} a carry or a row. No hinge while the back is sore.`;
-  return "Use a carry or a row. No hinge while the back is sore.";
+  if (label) {
+    return `${label[1]} farmer carries 3x40m + chest-supported rows 3x10 (no hinges while the back is sore)`;
+  }
+  return "Farmer carries 3x40m and chest-supported rows 3x10 (no hinges while the back is sore).";
 }
 
 function stripUnrelatedBack(message: string, text: string) {
@@ -345,6 +388,10 @@ function stripTechniqueScaffold(message: string, text: string) {
   if (questionUsesTechniqueScaffold(message)) return text;
   return text
     .replace(
+      /[^.!?\n]*(?:cooperativ\w*|50\s*%\s*resistance|50\s*percent\s*resistance)[^.!?\n]*[.!?]?/gi,
+      "",
+    )
+    .replace(
       /[^.!?\n]*cooperativ\w*[^.!?\n]*(?:50\s*%|50\s*percent|half speed|live positional)[^.!?\n]*[.!?]?/gi,
       "",
     )
@@ -352,6 +399,34 @@ function stripTechniqueScaffold(message: string, text: string) {
     .replace(/^\s*(Position|Mechanics|Common mistakes)\s*:\s*$/gim, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+function shortAck(text: string) {
+  const parts = text
+    .replace(/Dropping \d+(?:\.\d+)? lb in \d+ weeks is aggressive;[^.]*\./gi, "")
+    .split(/(?<=[.!?])\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .slice(0, 2);
+  return parts.join(" ") || "You got it.";
+}
+
+function placeSavedSparring(
+  message: string,
+  prior: Array<{ role: string; content: string }> | undefined,
+  text: string,
+  savedSparringDays: string[] | undefined,
+) {
+  if (!isPlanQuestion(message) && !isWeekPlanQuestion(message)) return text;
+  const facts = extractAthleteFacts([...(prior ?? []), { role: "user", content: message }]);
+  if (facts.sparring || !savedSparringDays) return text;
+  if (savedSparringDays.length > 0) {
+    const missing = savedSparringDays.some((day) => !new RegExp(`\\b${day}\\b`, "i").test(text));
+    if (!missing) return text;
+    return `${text.trim()}\n\nSparring is ${savedSparringDays.join(", ")}.`;
+  }
+  if (/how many sparring sessions/i.test(text)) return text;
+  return `${text.trim()}\n\nHow many sparring sessions do you want this week?`;
 }
 
 /**
@@ -362,12 +437,15 @@ export function ensureRequiredSentences(input: {
   message: string;
   prior?: Array<{ role: string; content: string }>;
   content: string;
+  savedSparringDays?: string[];
 }) {
   let text = input.content.trim();
   if (!text) return text;
+  if (isCasualMessage(input.message)) return shortAck(text);
   text = withExactCutSentence(text, requiredCutSentence(input.message, input.prior));
   text = fixWaterLoadingAdvice(text);
   text = ensureSparringDays(input.message, input.prior, text);
+  text = placeSavedSparring(input.message, input.prior, text, input.savedSparringDays);
   text = stripPrescribedHinges(input.message, input.prior, text);
   text = stripUnrelatedBack(input.message, text);
   text = stripTechniqueScaffold(input.message, text);

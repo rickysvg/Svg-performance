@@ -290,6 +290,7 @@ export async function* streamCoachCompletion(input: {
   notepad?: boolean;
   /** Full-thread facts. When set, this is used instead of the windowed history. */
   priorMessages?: Array<{ role: string; content: string }>;
+  savedSparringDays?: string[];
 }): AsyncGenerator<string, CoachCompletionResult> {
   const offlineOptions: OfflineReplyOptions = {
     coachName: input.coachName,
@@ -330,6 +331,7 @@ export async function* streamCoachCompletion(input: {
       prior: input.priorMessages ?? input.history,
       message: input.message,
       askQuestion: !input.notepad,
+      savedSparringDays: input.savedSparringDays,
     });
     const completion = coachCompletionBody({
       system: input.system,

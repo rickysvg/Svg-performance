@@ -10,6 +10,7 @@ import { COACH_PUBLIC_NAME } from "@/lib/coach/topics";
 import { coachReplyLabel, isAiCoachId, resolveAiCoach } from "@/lib/coaches";
 import { COACH_SUGGESTIONS, COACH_WELCOME } from "@/lib/coach/welcome";
 import type { CoachThreadMessage, CoachThreadSummary } from "@/lib/coach/chat";
+import { formatChatListWhen } from "@/lib/coach/chat-list";
 import { CoachSpeakButton } from "@/components/coach/CoachSpeakButton";
 import { CoachMarkdown } from "@/components/coach/CoachMarkdown";
 import { AiCoachConsent } from "@/components/coach/AiCoachConsent";
@@ -403,7 +404,10 @@ export function CoachLiveThread({
                       chat.id === activeThreadId ? "text-[#CBF805]" : "text-white/80"
                     }`}
                   >
-                    {chat.title}
+                    <span className="block truncate">{chat.title}</span>
+                    <span className="block text-[10px] text-white/45" data-coach-chat-when={chat.updatedAt}>
+                      {formatChatListWhen(chat.updatedAt, timeZone)}
+                    </span>
                   </button>
                   <button
                     type="button"

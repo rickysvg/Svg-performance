@@ -7,6 +7,7 @@ import {
   startMemberCoachThread,
 } from "@/lib/coach/chat";
 import { athleteReplySuffix } from "@/lib/coach/chat-facts";
+import { formatChatListWhen } from "@/lib/coach/chat-list";
 import { makeUser, resetDatabase } from "./helpers";
 
 describe("coach threads", () => {
@@ -51,6 +52,32 @@ describe("coach threads", () => {
     await deleteMemberCoachThread(user.id, first.id);
     expect(await prisma.chatThread.findUnique({ where: { id: first.id } })).toBeNull();
     expect(await prisma.chatMessage.count({ where: { threadId: first.id } })).toBe(0);
+  });
+
+  it("lists duplicate titles newest first with a date on each row", async () => {
+    const user = await makeUser("dated-chats@example.com");
+    const older = await prisma.chatThread.create({
+      data: {
+        userId: user.id,
+        updatedAt: new Date("2026-11-28T18:00:00.000Z"),
+        messages: { create: { role: "user", content: "What should I train this week?" } },
+      },
+    });
+    const newer = await prisma.chatThread.create({
+      data: {
+        userId: user.id,
+        updatedAt: new Date("2026-11-30T15:30:00.000Z"),
+        messages: { create: { role: "user", content: "What should I train this week?" } },
+      },
+    });
+    const listed = await listMemberCoachThreads(user.id);
+    expect(listed.map((row) => row.id).slice(0, 2)).toEqual([newer.id, older.id]);
+    expect(listed[0]?.title).toBe(listed[1]?.title);
+    expect(formatChatListWhen(listed[0]!.updatedAt, "America/Denver")).toMatch(/Nov 30/);
+    expect(formatChatListWhen(listed[1]!.updatedAt, "America/Denver")).toMatch(/Nov 28/);
+    expect(formatChatListWhen(listed[0]!.updatedAt, "America/Denver")).not.toBe(
+      formatChatListWhen(listed[1]!.updatedAt, "America/Denver"),
+    );
   });
 
   it("reuses an empty thread instead of stacking blanks", async () => {

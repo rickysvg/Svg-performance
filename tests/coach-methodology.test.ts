@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -21,8 +22,10 @@ import {
   athleteReplySuffix,
   backHoldSentence,
   ensureRequiredSentences,
+  isCasualMessage,
   isWeightCutQuestion,
   requiredCutSentence,
+  sparringDaysFromOutside,
 } from "@/lib/coach/chat-facts";
 import { coachForTurn, coachingStyleVoice, skyeCloseFor } from "@/lib/coaches";
 
@@ -334,7 +337,9 @@ describe("coach answer methods", () => {
     });
     expect(plan).toContain("Keep the deadlifts and heavy hinges off");
     expect(plan).not.toMatch(/a carry or a row and heavy hinges/);
-    expect(plan).toMatch(/Thu: a carry or a row/);
+    expect(plan).toMatch(
+      /Thu: farmer carries 3x40m \+ chest-supported rows 3x10 \(no hinges while the back is sore\)/,
+    );
     expect(plan).not.toMatch(/The % and RIR are for later/);
     const load = ensureRequiredSentences({
       message: "How heavy should my trap bar deadlift be if my 1RM is 405?",
@@ -612,5 +617,76 @@ describe("Timmy QA questions", () => {
         "I'm a 155 lb amateur MMA fighter, fight in 6 weeks, walking around at 172. How should I cut weight safely and when should I start the water cut?",
       ),
     ).toBeNull();
+  });
+});
+
+describe("follow-up coach behavior", () => {
+  it("answers a short thanks in one or two sentences and never forces the cut", () => {
+    const prior = [
+      {
+        role: "user",
+        content:
+          "I fight at 155 and I'm walking around at 172. Fight is 6 weeks out. How should I cut weight safely?",
+      },
+    ];
+    expect(isCasualMessage("thanks coach")).toBe(true);
+    expect(requiredCutSentence("thanks coach", prior)).toBeNull();
+    const suffix = athleteReplySuffix({ prior, message: "thanks coach" });
+    expect(suffix).toMatch(/one or two sentences/i);
+    expect(suffix).not.toMatch(/fighting at about 170/);
+    const reply = ensureRequiredSentences({
+      message: "Thanks, coach!",
+      prior,
+      content:
+        "Dropping 17 lb in 6 weeks is aggressive; the safer options are reaching around 160-162 by fight week plus a supervised water cut, or fighting at about 170. Keep the meals steady. Walk after practice. Sleep eight hours.",
+    });
+    expect(reply).not.toMatch(/fighting at about 170/);
+    expect(reply.split(/(?<=[.!?])\s+/).filter(Boolean)).toHaveLength(2);
+  });
+
+  it("strips a cooperative 50% resistance line from a conditioning answer", () => {
+    const message = "I gas out in the second 5-minute round. How should I condition?";
+    const reply = ensureRequiredSentences({
+      message,
+      content:
+        "Round 1 is probably too hot. Progress from cooperative to 50% resistance. Use 5:00 on and 1:00 off.",
+    });
+    expect(reply).not.toMatch(/cooperative|50% resistance/i);
+    expect(reply).toMatch(/5:00 on and 1:00 off/);
+  });
+
+  it("uses saved sparring days and asks when the plan does not have them", () => {
+    expect(
+      sparringDaysFromOutside([
+        { weekday: "Tuesday", kind: "sparring" },
+        { weekday: "Saturday", kind: "class" },
+        { weekday: "Thursday", kind: "sparring" },
+      ]),
+    ).toEqual(["Tue", "Thu"]);
+    const message = "What should I train this week?";
+    const saved = athleteReplySuffix({ message, savedSparringDays: ["Tue", "Thu"] });
+    expect(saved).toMatch(/Tue, Thu/);
+    expect(saved).not.toMatch(/Saturday only|assume Saturday/i);
+    const unknown = ensureRequiredSentences({
+      message,
+      savedSparringDays: [],
+      content: "Mon: lift. Sat: sparring. Sun: rest.",
+    });
+    expect(unknown).toMatch(/How many sparring sessions do you want this week/);
+    const placed = ensureRequiredSentences({
+      message,
+      savedSparringDays: ["Tue", "Thu"],
+      content: "Mon: lift. Wed: bike.",
+    });
+    expect(placed).toMatch(/Sparring is Tue, Thu/);
+  });
+
+  it("serves coach chat and settings as real pages so prefetch is not a 404", () => {
+    const coachChat = fs.readFileSync("src/app/(member)/coach/chat/page.tsx", "utf8");
+    const settings = fs.readFileSync("src/app/(member)/settings/page.tsx", "utf8");
+    expect(coachChat).toContain('redirect("/coach")');
+    expect(settings).toContain('redirect("/profile")');
+    const config = fs.readFileSync("next.config.ts", "utf8");
+    expect(config).not.toContain('"/coach/chat"');
   });
 });

@@ -16,8 +16,6 @@ const nextConfig: NextConfig = {
     return [
       { source: "/history", destination: "/training/history", permanent: false },
       { source: "/train", destination: "/training", permanent: false },
-      { source: "/coach/chat", destination: "/coach", permanent: false },
-      { source: "/coach/chat/:path*", destination: "/coach", permanent: false },
       PUBLIC_WAITLIST_REDIRECT,
     ];
   },

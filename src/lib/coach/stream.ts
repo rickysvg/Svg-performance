@@ -10,11 +10,11 @@ import {
   getThreadForUser,
   isOpenAiConfigured,
 } from "@/lib/coach/chat";
-import { timeZoneForUser } from "@/lib/profile";
+import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { authoringCoachId } from "@/lib/coach/author";
 import { athleteLocalDayLine } from "@/lib/timezone";
 import { EMPTY_COACH_FALLBACK } from "@/lib/coach/offline";
-import { ensureRequiredSentences, requiredCutSentence } from "@/lib/coach/chat-facts";
+import { ensureRequiredSentences, requiredCutSentence, sparringDaysFromOutside } from "@/lib/coach/chat-facts";
 import { loadOfflineMemberFacts } from "@/lib/coach/member-facts";
 import { buildPlanContext } from "@/lib/coach/plan-context";
 import { classifyQuestion } from "@/lib/coach/router";
@@ -106,6 +106,7 @@ async function drainCoachTokens(
     history: { role: "user" | "assistant"; content: string; authorCoachId?: string | null }[];
     priorMessages?: Array<{ role: string; content: string }>;
     localDay?: string;
+    savedSparringDays?: string[];
   },
   signal: AbortSignal | undefined,
   onDelta: (text: string) => void,
@@ -159,6 +160,7 @@ async function drainCoachTokens(
     memberFacts,
     notepad: input.notepad,
     priorMessages: input.priorMessages ?? input.history,
+    savedSparringDays: input.savedSparringDays,
   });
   let next = await generator.next();
   let live = "";
@@ -198,6 +200,7 @@ function finishCoachReply(input: {
   cutoff: boolean;
   message: string;
   prior?: Array<{ role: string; content: string }>;
+  savedSparringDays?: string[];
 }) {
   const base = finalizeContent(input.received, input.cutoff);
   if (input.cutoff) return { content: base, extra: "" };
@@ -205,6 +208,7 @@ function finishCoachReply(input: {
     message: input.message,
     prior: input.prior,
     content: base,
+    savedSparringDays: input.savedSparringDays,
   });
   const extra = content.startsWith(base) ? content.slice(base.length) : "";
   return { content, extra };
@@ -298,6 +302,9 @@ export async function runCoachChatStream(input: {
     };
   }
 
+  const savedSparringDays = sparringDaysFromOutside(
+    (await getProfileForUser(user.id))?.outsideTraining ?? [],
+  );
   const history = coachThreadHistory(thread.messages);
   const draft = await prisma.chatMessage.create({
     data: {
@@ -347,6 +354,7 @@ export async function runCoachChatStream(input: {
         userId: user.id,
         history,
         priorMessages: thread.messages,
+        savedSparringDays,
         localDay: athleteLocalDayLine(new Date(), await timeZoneForUser(user.id)),
       },
       input.signal,
@@ -380,6 +388,7 @@ export async function runCoachChatStream(input: {
     cutoff,
     message,
     prior: thread.messages,
+    savedSparringDays,
   });
   const content = finished.content;
   if (finished.extra) emit({ type: "delta", text: finished.extra });
