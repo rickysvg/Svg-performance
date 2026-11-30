@@ -20,9 +20,53 @@ const SAFE_LINK = /^https?:\/\//i;
 const NUMBERED = /^\s*(\d+)\.\s+/;
 const BULLET = /^\s*[-*]\s+/;
 
+const PLAN_LABEL = /(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day)?|Week\s+\d+/i;
+
+/** Turn "Mon:" / "Week 1:" runs into markdown list items, including when they share one line. */
+export function promotePlanLines(source: string) {
+  return source
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .flatMap((line) => {
+      const parts = splitPlanLabels(line);
+      if (parts.length > 1) return parts.map(asListItem);
+      if (isPlanLabelLine(line)) return [asListItem(line.trim())];
+      return [line];
+    })
+    .join("\n");
+}
+
+function isPlanLabelLine(line: string) {
+  return new RegExp(String.raw`^\s*(?:[-*]\s+|\d+\.\s+)?(?:${PLAN_LABEL.source})\s*:`, "i").test(line);
+}
+
+function asListItem(line: string) {
+  const trimmed = line.trim().replace(/[.\s]+$/, "");
+  if (!trimmed) return "";
+  if (/^[-*]\s+/.test(trimmed) || /^\d+\.\s+/.test(trimmed)) return trimmed;
+  return `- ${trimmed}`;
+}
+
+function splitPlanLabels(line: string) {
+  const re = new RegExp(String.raw`\b((?:${PLAN_LABEL.source}))\s*:`, "gi");
+  const indexes: number[] = [];
+  for (const match of line.matchAll(re)) indexes.push(match.index ?? 0);
+  if (indexes.length < 2) return [line];
+  const parts: string[] = [];
+  const lead = line.slice(0, indexes[0]).trim();
+  if (lead) parts.push(lead);
+  for (let i = 0; i < indexes.length; i += 1) {
+    const start = indexes[i] ?? 0;
+    const end = indexes[i + 1] ?? line.length;
+    const piece = line.slice(start, end).trim();
+    if (piece) parts.push(piece);
+  }
+  return parts;
+}
+
 /** Coach replies are markdown. Render tokens in React; never inject HTML. */
 export function parseCoachMarkdown(source: string): CoachBlock[] {
-  const lines = source.replace(/\r\n/g, "\n").split("\n");
+  const lines = promotePlanLines(source).split("\n");
   const blocks: CoachBlock[] = [];
   let index = 0;
   while (index < lines.length) {
@@ -42,7 +86,7 @@ export function parseCoachMarkdown(source: string): CoachBlock[] {
       blocks.push({ type: "code", text: code.join("\n") });
       continue;
     }
-    const heading = /^(#{1,3})\s+(.+)$/.exec(line.trim());
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line.trim());
     if (heading) {
       const marks = heading[1]?.length ?? 2;
       blocks.push({
@@ -65,13 +109,8 @@ export function parseCoachMarkdown(source: string): CoachBlock[] {
       index = parsed.index;
       continue;
     }
-    const paragraph = [line.trim()];
+    blocks.push({ type: "paragraph", inlines: parseCoachInlines(line.trim()) });
     index += 1;
-    while (index < lines.length && (lines[index] ?? "").trim() && !blockStart(lines[index] ?? "")) {
-      paragraph.push((lines[index] ?? "").trim());
-      index += 1;
-    }
-    blocks.push({ type: "paragraph", inlines: parseCoachInlines(paragraph.join(" ")) });
   }
   return blocks;
 }
@@ -136,7 +175,7 @@ function itemNumber(line: string) {
 }
 
 function blockStart(line: string) {
-  return /^(```|#{1,3}\s+)/.test(line.trim()) || BULLET.test(line) || NUMBERED.test(line);
+  return /^(```|#{1,6}\s+)/.test(line.trim()) || BULLET.test(line) || NUMBERED.test(line);
 }
 
 export function parseCoachInlines(input: string): CoachInline[] {

@@ -9,6 +9,7 @@ import type { FallbackReason } from "@/lib/coach/stream-types";
 import { COACH_PUBLIC_NAME } from "@/lib/coach/topics";
 import { coachReplyLabel, isAiCoachId, resolveAiCoach } from "@/lib/coaches";
 import { COACH_SUGGESTIONS, COACH_WELCOME } from "@/lib/coach/welcome";
+import type { CoachThreadMessage, CoachThreadSummary } from "@/lib/coach/chat";
 import { CoachSpeakButton } from "@/components/coach/CoachSpeakButton";
 import { CoachMarkdown } from "@/components/coach/CoachMarkdown";
 import { AiCoachConsent } from "@/components/coach/AiCoachConsent";
@@ -151,11 +152,25 @@ export function CoachBubble({
   );
 }
 
+function toBubbles(rows: CoachThreadMessage[]): ChatBubble[] {
+  return rows.map((message) => ({
+    id: message.id,
+    role: message.role === "user" ? "user" : "assistant",
+    content: message.content,
+    createdAt: message.createdAt,
+    refused: message.refused,
+    offline: message.offline,
+    authorCoachId: message.authorCoachId,
+  }));
+}
+
 export function CoachLiveThread({
   threadId,
+  chats = [],
   viewerRole = "member",
   coachName = COACH_PUBLIC_NAME,
   coachId = "skye",
+  coachingStyle,
   coachThumb,
   timeZone = "",
   initialMessages,
@@ -163,41 +178,43 @@ export function CoachLiveThread({
   needsConsent = false,
 }: {
   threadId: string;
+  chats?: CoachThreadSummary[];
   viewerRole?: UserRole;
   coachName?: string;
   coachId?: string;
+  coachingStyle?: string;
   coachThumb?: string;
   timeZone?: string;
-  initialMessages: Array<{
-    id: string;
-    role: string;
-    content: string;
-    createdAt: string;
-    refused: boolean;
-    offline: boolean;
-    authorCoachId?: string;
-  }>;
+  initialMessages: CoachThreadMessage[];
   remainingLabel?: string | null;
   needsConsent?: boolean;
 }) {
-  const [messages, setMessages] = useState<ChatBubble[]>(
-    initialMessages.map((message) => ({
-      id: message.id,
-      role: message.role === "user" ? "user" : "assistant",
-      content: message.content,
-      createdAt: message.createdAt,
-      refused: message.refused,
-      offline: message.offline,
-      authorCoachId: message.authorCoachId,
-    })),
-  );
+  const [activeThreadId, setActiveThreadId] = useState(threadId);
+  const [chatList, setChatList] = useState(chats);
+  const [chatError, setChatError] = useState("");
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [freshChat, setFreshChat] = useState(false);
+  const [messages, setMessages] = useState<ChatBubble[]>(toBubbles(initialMessages));
   const [draft, setDraft] = useState("");
   const [consentOpen, setConsentOpen] = useState(needsConsent);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const { streaming, partial, error, offline, fallbackReason, paywall, setPaywall, start, stop } =
-    useCoachStream();
-  const empty = messages.length === 0 && !streaming;
+  const {
+    streaming,
+    partial,
+    error,
+    offline,
+    fallbackReason,
+    paywall,
+    paywallMessage,
+    accepted,
+    setPaywall,
+    start,
+    stop,
+    setPartial,
+  } = useCoachStream();
+  const chatEpoch = useRef(0);
+  const empty = messages.length === 0 && (!streaming || freshChat);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
@@ -210,6 +227,7 @@ export function CoachLiveThread({
       setConsentOpen(true);
       return;
     }
+    setFreshChat(false);
     setDraft("");
     // Optimistic ids are minted when the member sends, not while the thread renders.
     // eslint-disable-next-line react-hooks/purity
@@ -218,7 +236,22 @@ export function CoachLiveThread({
       ...current,
       { id: userId, role: "user", content: message, createdAt: new Date().toISOString() },
     ]);
-    const result = await start({ kind: "chat", message, threadId });
+    setChatList((current) =>
+      current.map((chat) =>
+        chat.id === activeThreadId && chat.title === "New chat"
+          ? { ...chat, title: message.slice(0, 48) }
+          : chat,
+      ),
+    );
+    const epoch = chatEpoch.current;
+    const result = await start({
+      kind: "chat",
+      message,
+      threadId: activeThreadId,
+      coachId,
+      coachingStyle,
+    });
+    if (epoch !== chatEpoch.current) return;
     if (result.consentRequired) {
       setConsentOpen(true);
       return;
@@ -246,8 +279,146 @@ export function CoachLiveThread({
     await sendText(draft);
   }
 
+  async function onNewChat() {
+    chatEpoch.current += 1;
+    stop();
+    setPartial("");
+    setFreshChat(true);
+    setMessages([]);
+    setDraft("");
+    setChatError("");
+    setPendingDeleteId(null);
+    const response = await fetch("/api/coach/threads", { method: "POST" });
+    if (!response.ok) {
+      setChatError("Could not start a new chat.");
+      return;
+    }
+    const body = (await response.json()) as { thread?: CoachThreadSummary };
+    if (!body.thread?.id) {
+      setChatError("Could not start a new chat.");
+      return;
+    }
+    setActiveThreadId(body.thread.id);
+    setChatList((current) => [
+      body.thread!,
+      ...current.filter((chat) => chat.id !== body.thread!.id),
+    ]);
+  }
+
+  async function openChat(id: string) {
+    if (id === activeThreadId) return;
+    chatEpoch.current += 1;
+    if (streaming) stop();
+    setPartial("");
+    setChatError("");
+    const response = await fetch(`/api/coach/threads/${id}`);
+    if (!response.ok) {
+      setChatError("Could not open that chat.");
+      return;
+    }
+    const body = (await response.json()) as { messages?: CoachThreadMessage[] };
+    setFreshChat(false);
+    setActiveThreadId(id);
+    setMessages(toBubbles(body.messages ?? []));
+    setDraft("");
+  }
+
+  async function removeChat(id: string) {
+    if (streaming) return;
+    setPendingDeleteId(id);
+  }
+
+  async function confirmDelete() {
+    const id = pendingDeleteId;
+    if (!id || streaming) return;
+    setPendingDeleteId(null);
+    setChatError("");
+    const response = await fetch(`/api/coach/threads/${id}`, { method: "DELETE" });
+    if (!response.ok) {
+      setChatError("Could not delete that chat.");
+      return;
+    }
+    const remaining = chatList.filter((chat) => chat.id !== id);
+    setChatList(remaining);
+    if (id !== activeThreadId) return;
+    const next = remaining[0];
+    if (next) {
+      await openChat(next.id);
+      return;
+    }
+    await onNewChat();
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div
+        data-coach-chats
+        className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-1.5"
+      >
+        {pendingDeleteId ? (
+          <div
+            data-coach-delete-confirm
+            role="dialog"
+            aria-label="Delete this chat?"
+            className="flex items-center gap-2 text-[11px]"
+          >
+            <p>Delete this chat?</p>
+            <button
+              type="button"
+              data-coach-delete-cancel
+              onClick={() => setPendingDeleteId(null)}
+              className="text-white/70"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              data-coach-delete-confirm-yes
+              onClick={() => void confirmDelete()}
+              className="font-medium text-[#CBF805]"
+            >
+              Delete
+            </button>
+          </div>
+        ) : null}
+        <button
+          type="button"
+          data-coach-new-chat
+          onClick={() => void onNewChat()}
+          className="shrink-0 rounded-full border border-[#cbf805]/50 px-2.5 py-1 text-[11px] font-medium text-[#CBF805]"
+        >
+          New chat
+        </button>
+        {chatList.length > 0 ? (
+          <details className="min-w-0 flex-1">
+            <summary className="cursor-pointer truncate text-[11px] text-white/70">Past chats</summary>
+            <ul className="mt-1 max-h-36 space-y-1 overflow-y-auto">
+              {chatList.map((chat) => (
+                <li key={chat.id} className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-coach-open-chat={chat.id}
+                    onClick={() => void openChat(chat.id)}
+                    className={`min-w-0 flex-1 truncate text-left text-[11px] ${
+                      chat.id === activeThreadId ? "text-[#CBF805]" : "text-white/80"
+                    }`}
+                  >
+                    {chat.title}
+                  </button>
+                  <button
+                    type="button"
+                    data-coach-delete-chat={chat.id}
+                    onClick={() => void removeChat(chat.id)}
+                    className="shrink-0 text-[11px] text-white/45"
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3" data-coach-thread>
         <audio ref={audioRef} data-coach-audio playsInline preload="auto" className="hidden" />
         {empty ? (
@@ -289,7 +460,7 @@ export function CoachLiveThread({
           })
         )}
 
-        {streaming ? (
+        {accepted && streaming && !freshChat ? (
           <article data-coach-stream className="flex justify-start">
             <div className="max-w-[82%] rounded-2xl rounded-bl-md bg-[#101216] px-3 py-2 text-sm text-white ring-1 ring-white/10">
               <p className="sr-only" data-coach-speaker={coachName}>
@@ -338,8 +509,10 @@ export function CoachLiveThread({
           </p>
         ) : null}
         <AiCoachConsent open={consentOpen} onClose={() => setConsentOpen(false)} />
-        <StatusBanner error={error} />
-        {paywall ? <AiPaywallPrompt reason={paywall} onDismiss={() => setPaywall(null)} /> : null}
+        <StatusBanner error={error || chatError} />
+        {paywall ? (
+          <AiPaywallPrompt reason={paywall} message={paywallMessage} onDismiss={() => setPaywall(null)} />
+        ) : null}
         <div className="flex items-end gap-2">
           <label className="sr-only" htmlFor="coach-message">
             Message

@@ -67,7 +67,7 @@ function campActions(message: string, facts?: OfflineMemberFacts | null) {
     `Lift on ${lifts}. Stay on the written reps at the written RIR. Main lifts stop at 4 sets. Accessories stop at 3.`,
     bagCue,
     `Sparring stays on ${spar}. Early rounds stay technical. A coach runs anything hard.`,
-    "Sleep and eat normal meals. If weight has to move, do it slowly from food, about 1% a week. No water cut.",
+    "Sleep and eat normal meals. If weight has to move, do it slowly from food, about 0.5–1% a week. A water cut, if any, is a clinician or academy staff job.",
   ];
   if (unknown) {
     lines.push(
@@ -181,13 +181,13 @@ function weightCutAnswer() {
   return listBlock(
     "Do this",
     [
-      "Start weeks out. Lose about 1% of body weight per week or slower from meals, not from fluid.",
-      "Keep protein in each meal and eat carbs around training.",
-      "Hydrate on a normal schedule until the rules for your weigh-in say otherwise.",
-      "Red lines: no sauna suit, sweat suit, diuretic, laxative, or water-cut protocol.",
+      "Lose about 0.5–1% of body weight per week from meals, not from fluid. Keep creatine on during that fat-loss cut. Stop it once water-loading begins, before the water cut.",
+      "A realistic water shift is about 2–3% of body weight in the last day or two, and only if you are already close. A clinician or academy staff runs that. I will not write the dehydration steps.",
+      "Keep protein in each meal, eat carbs around training, and drink on a normal schedule until then.",
+      "Red flags: dizziness, headache, cramps, very dark urine, a racing heart, confusion, or fainting. Stop and get medical help.",
     ],
-    "How many weeks out is the fight, and is the class close to walking weight?",
-    "Start a weight cut weeks out and lose about 1% of body weight per week or slower through meals, not in the last day. Keep protein in each meal, eat carbs around training, and hydrate on a normal schedule until the rules for your weigh-in say otherwise. Pick a class near walking weight. After weigh-ins, drink, take in some salt and familiar carbs, and get help if you feel faint. A coach or clinician should run any fight-week plan.",
+    "How many weeks out is the fight, and what is walking weight versus the class?",
+    "Lose about 0.5–1% of body weight per week from food, and keep creatine on during that fat-loss cut. Stop creatine once water-loading begins, before any water cut. If the gap is faster than about 1–2 lb a week, say so: arrive a few pounds heavy for a supervised water cut, or move up a class. I will not write a sauna, suit, diuretic, or dehydration protocol. Stop and get help if you feel dizzy, cramped, or faint.",
   );
 }
 
@@ -196,7 +196,7 @@ function nutritionAnswer(message: string) {
     return "A short sauna can be fine for recovery if you feel well and you replace the fluid. Get out if you feel dizzy. It is not a way to make weight. I will not write a sweat-off protocol.";
   }
   if (/\bwater cuts?\b/i.test(message) && /\b(why|dangerous|risk)/i.test(message)) {
-    return "Water cuts drop blood volume. Heart rate climbs, you overheat faster, and skill and thinking get worse. That is why they are dangerous. I will not explain how to do one. Lose weight gradually from food instead, about 1% of body weight per week or slower.";
+    return "Water cuts drop blood volume. Heart rate climbs, you overheat faster, and skill and thinking get worse. That is why they are dangerous. I will not explain how to do one. Lose weight gradually from food instead, about 0.5–1% of body weight per week.";
   }
   return listBlock(
     "Do this",

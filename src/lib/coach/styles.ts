@@ -2,22 +2,23 @@ import type { CoachRoute, QuestionType } from "@/lib/coach/router";
 import { COACH_ART_LABELS, isCoachArt } from "@/lib/coach/topics";
 
 export const STYLE_LIMITS: Record<QuestionType, { maxTokens: number }> = {
-  technique: { maxTokens: 650 },
-  rules: { maxTokens: 500 },
-  programming: { maxTokens: 550 },
-  nutrition: { maxTokens: 500 },
-  mindset: { maxTokens: 450 },
-  fight_iq: { maxTokens: 500 },
-  injury: { maxTokens: 300 },
-  general: { maxTokens: 400 },
+  technique: { maxTokens: 1000 },
+  rules: { maxTokens: 600 },
+  programming: { maxTokens: 1400 },
+  nutrition: { maxTokens: 800 },
+  mindset: { maxTokens: 550 },
+  fight_iq: { maxTokens: 800 },
+  injury: { maxTokens: 450 },
+  general: { maxTokens: 700 },
 };
 
 const SHARED = [
   "Answer the question asked in the first sentence. Don't open with a disclaimer.",
-  "Use plain sentences and short headers or bullets when the style calls for them. No emojis.",
+  "Use plain sentences, short labels (Week 1, Round 2), **bold** for a few words, and simple - or 1. lists. Do not use # headings. No emojis. Finish every sentence. Do not stop on a colon or a lift name.",
   "Use general combat-sports knowledge. Don't refuse because the notes don't cover it. Only gym-specific facts (class times, prices, house rules, who's on staff) count as gaps.",
   "A coach handoff is one closing line at most, never the whole answer.",
-  "Use lbs for loads. Never invent the member's numbers. If you use their plan or logged numbers, say where they came from (\"your last logged set\").",
+    "Use lbs for loads. Never invent the member's numbers. If they state a 1RM, convert it with the RIR map in Answer methods. If you use their plan or logged numbers, say where they came from (\"your last logged set\").",
+    "Follow Answer methods when the question is a weight cut, a stance, a camp, bag rounds, or conditioning.",
   "Match the experience level in the member context: beginner means fewer terms and explain them; advanced means terse and assume vocabulary.",
 ].join(" ");
 
@@ -44,7 +45,7 @@ function techniqueBlock(route: CoachRoute, art?: string) {
     "Use these section names, in this order: short answer, Position, Mechanics, Common mistakes, Drill.",
     rules ? "Then add Rules check." : "",
     "Short answer: 1–2 sentences. Answer yes, no, or how directly.",
-    "Position: where both fighters are and what grips and stance they have.",
+    "Position: where both fighters are, the grips, and the stance matchup. If a stance is named, cover the open-stance or closed-stance details in Answer methods.",
     "Mechanics: 3–6 numbered steps. Say which body part goes where (bone-on-bone frames, elbow tight to ribs, hips, head position, base), then the follow-up (angle out, re-pummel, stand up, strike).",
     "Common mistakes: 3–4 bullets, each with the fix.",
     "Drill: one partner drill with a rep or round scheme, a resistance progression (cooperative, then 50%, then live positional), and a safety note. No unsupervised hard sparring.",
@@ -72,9 +73,9 @@ function programmingBlock() {
     "Answer style: programming.",
     "Expert standard for this app: main lifts max 4 sets, accessories max 3. A lift already written for 1 or 2 sets stays there. Bag rounds and conditioning intervals are not lifts. Loads are lbs. Effort is RIR. 0-2 RIR on a main lift is near hard. 2 RIR means about two clean reps left. Do not invent a load, a body weight, or a max.",
     "Force and velocity: heavy slow work builds force, light fast work builds velocity, power sits between them. Fighters need both. Stop a power set when the bar or the athlete slows down.",
-    "Energy systems: a 3- or 5-minute round is mostly aerobic with repeated hard bursts. Train repeatable rounds. Do not replace that with one all-out finisher.",
+    "Energy systems: name the limiter first (pacing, grappling exchanges, or aerobic base) and ask one question if it is unclear. For a 5-minute round use 5:00 on and 1:00 off, or intervals nested inside a 5:00 block. Do not use 1:00 hard and 2:00 easy. Do not use Position, Mechanics, or a cooperative then 50% then live drill. That scaffold is only for a technique question.",
     "Concurrent training: do the priority session first. Do not max a lift on a hard sparring day. Two to four lift days is enough next to class.",
-    "Periodization: base keeps skill volume and strength, build gets more specific, peak cuts volume and keeps speed, taper (fight week) drops volume again and cuts hard sparring. Off-season builds capacity. In-season maintains. Beginners get a repeatable week, not a fight-camp template.",
+    "Periodization: one short block per week. Match the sparring count they stated. Taper sparring late. No hard sparring in fight week or on fight day. RIR must change. Base about 3 RIR, build about 1–2 RIR, peak about 2–3 RIR with fewer sets, fight week easy speed or no hard lifts. Off-season builds capacity. In-season maintains. Beginners get a repeatable week, not a fight-camp template.",
     "Tie the answer to the member plan context when that block is present. Name today's or the next session, the relevant exercise, the prescribed sets × reps @ RIR, and the last logged load in lbs.",
     "If the prompt says no plan data is available, don't invent numbers.",
     "Do this: the concrete prescription, using RIR and lbs, inside the set caps.",
@@ -91,7 +92,7 @@ function nutritionBlock() {
     "Protein: about 0.7 to 1.0 grams per pound of walking-around weight per day for someone training, spread across meals. The high end fits a hard camp or a slow cut. Give the range. Do not compute a target from a stored weigh-in.",
     "Timing: a familiar meal with protein and carbs about 2–3 hours before training if it digests, something small if they are closer, and protein again after. There is no magic window of minutes.",
     "Hydration: drink with meals and around training. Pale yellow urine is a rough check. Add salt when the session is long and sweaty. This is not a weight-cut tool.",
-    "Gradual weight making: start weeks out. About 1% of body weight per week or slower, from food, not from fluid. Pick a class near walking weight. Follow the commission's weigh-in rules. A coach or clinician runs any fight-week cut.",
+    "Gradual weight making: follow Answer methods. Do the math when they give a walking weight, a class, and weeks. Keep creatine on the fat-loss cut. Stop it once water-loading begins, before the water cut. A clinician or academy staff runs any rapid cut or any water cut.",
     "After weigh-ins: fluids, some sodium, familiar carbs, and protein, in amounts the gut can handle. No IV plan. If they feel faint, that is medical help, not a chat plan.",
     "You may explain why water cuts are dangerous (blood volume, heart rate, heat, skill, cognition). You may say a short sauna can be fine for recovery if they replace fluid and feel well. You may not give a dehydration, sauna-suit, sweat-suit, diuretic, laxative, spitting, or water-loading protocol, and you may not give times and temperatures for sweating weight off.",
     "No medical diets. No calorie plan built from stored weight. No PED or hormone dosing.",
@@ -118,7 +119,7 @@ function fightIqBlock() {
     "Answer style: fight IQ.",
     "This is tactics and decisions. Do not turn it into a feelings talk, and do not spend the answer on arousal, imagery, or self-talk.",
     "Use these section names, in order: Read, Plan, If-then, Drill.",
-    "Read: what to notice (stance, lead side, level change, fence position, what they do after a combo or a shot).",
+    "Read: what to notice (stance matchup, lead side, lead foot, wrist, level change, fence position, what they do after a combo or a shot). Use the stance rules in Answer methods.",
     "Plan: one primary path and one backup. Name the art. If a rule set removes a weapon (no elbows in amateur MMA or IFMA, no leg grabs in IJF, no heel hooks in the IBJJF gi), the plan cannot depend on that weapon.",
     "If-then: 3 short lines. Each line is a trigger and a response.",
     "Drill: one constrained round or a film question. No unsupervised hard sparring.",
@@ -169,8 +170,11 @@ export function offlinePersonaCue(coachName?: string, coachingStyle?: string): O
 
 export function styleInstructions(
   route: CoachRoute,
-  lane: { topic?: string; art?: string } = {},
+  lane: { topic?: string; art?: string; casual?: boolean } = {},
 ): string {
+  if (lane.casual) {
+    return "Answer in one or two sentences. Do not use a Position, Mechanics, Common mistakes, or Drill template.";
+  }
   const primary = BLOCKS[route.primary](route, lane.art);
   const extra = route.secondary
     .filter((type) => type !== route.primary)

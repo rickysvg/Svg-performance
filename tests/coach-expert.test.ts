@@ -51,7 +51,7 @@ describe("coach expert knowledge", () => {
 });
 
 describe("coach member context", () => {
-  it("keeps a compact profile and leaves body weight out", () => {
+  it("keeps a compact profile and does not invent a body weight", () => {
     const text = formatMemberContext({
       experienceLevel: "intermediate",
       primaryFocus: "boxing",

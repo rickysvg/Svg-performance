@@ -42,6 +42,7 @@ function SummaryReaderLive({
   const [phase, setPhase] = useState<Phase>("idle");
   const [notice, setNotice] = useState("");
   const [paywall, setPaywall] = useState<PaywallReason | null>(null);
+  const [paywallMessage, setPaywallMessage] = useState("");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const modeRef = useRef<"audio" | "speech" | null>(null);
   const tokenRef = useRef(0);
@@ -100,10 +101,14 @@ function SummaryReaderLive({
       });
       if (tokenRef.current !== token) return;
       if (response.status === 402) {
-        const payload = (await response.json().catch(() => null)) as { paywall?: PaywallReason } | null;
+        const payload = (await response.json().catch(() => null)) as {
+          error?: string;
+          paywall?: PaywallReason;
+        } | null;
         window.speechSynthesis?.cancel();
         stopCoachPlayback();
         modeRef.current = null;
+        setPaywallMessage(payload?.error ?? "");
         setPaywall(payload?.paywall ?? "read_aloud");
         setPhase("idle");
         return;
@@ -209,7 +214,9 @@ function SummaryReaderLive({
           </button>
         ) : null}
       </div>
-      {paywall ? <AiPaywallPrompt reason={paywall} onDismiss={() => setPaywall(null)} /> : null}
+      {paywall ? (
+        <AiPaywallPrompt reason={paywall} message={paywallMessage} onDismiss={() => setPaywall(null)} />
+      ) : null}
       {notice ? (
         <p role="alert" data-summary-speech-note className="text-sm text-muted">
           {notice}

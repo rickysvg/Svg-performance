@@ -17,6 +17,7 @@
     "test:e2e:public": "npm run test:public --prefix e2e",
     "test:e2e:member": "npm run test:member --prefix e2e",
     "eval:coach": "node scripts/eval-coach.mjs",
+    "qa:coach": "node scripts/coach-qa-timmy.mjs",
     "test:watch": "vitest",
     "workouts:discard-empty": "tsx scripts/discard-empty-completed-workouts.ts",
     "admin:promote": "tsx scripts/promote-admin.ts",

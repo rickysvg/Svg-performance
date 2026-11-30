@@ -21,6 +21,8 @@ export type CoachStreamRequest = {
   coachingTone?: string;
   coachingStyle?: string;
   coachName?: string;
+  /** Coach shown on screen. The stream route uses this when it is a real id. */
+  coachId?: string;
 };
 
 export type FallbackReason =

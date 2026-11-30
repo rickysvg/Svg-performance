@@ -32,6 +32,7 @@ function CoachSpeakButtonLive({
 }) {
   const [busy, setBusy] = useState(false);
   const [paywall, setPaywall] = useState<PaywallReason | null>(null);
+  const [paywallMessage, setPaywallMessage] = useState("");
 
   async function onPlay() {
     if (!text.trim() || busy) return;
@@ -48,8 +49,10 @@ function CoachSpeakButtonLive({
       });
       if (response.status === 402) {
         const payload = (await response.json().catch(() => null)) as {
+          error?: string;
           paywall?: PaywallReason;
         } | null;
+        setPaywallMessage(payload?.error ?? "");
         setPaywall(payload?.paywall ?? "voice");
         setBusy(false);
         return;
@@ -84,6 +87,7 @@ function CoachSpeakButtonLive({
         <div className="mt-2 w-full basis-full">
           <AiPaywallPrompt
             reason={paywall}
+            message={paywallMessage}
             dismissTestId="coach-speak-button-sheet-close"
             onDismiss={() => setPaywall(null)}
           />

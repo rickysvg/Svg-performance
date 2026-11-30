@@ -4,7 +4,7 @@ import { freeCoachChatLabel, getCoachChatAccess } from "@/lib/coach-access";
 import { UpgradePreview } from "@/components/upgrade/UpgradePreview";
 import { getTrialState } from "@/lib/trial";
 import { aiRemainingLabel, getAiAllowance } from "@/lib/ai-usage";
-import { getMemberCoachThread } from "@/lib/coach/chat";
+import { getMemberCoachThread, listMemberCoachThreads, toCoachThreadMessage } from "@/lib/coach/chat";
 import { CoachLiveThread } from "@/components/coach/CoachLiveThread";
 import { CoachMessengerShell } from "@/components/coach/CoachMessengerShell";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
@@ -13,6 +13,7 @@ import { recentRecoveryCheckIn } from "@/lib/recovery-ease";
 import { RecoveryNotice } from "@/components/training/RecoveryNotice";
 import { COACH_PUBLIC_NAME } from "@/lib/coach/topics";
 import { getEffectivePlanId } from "@/lib/entitlements";
+import { shortBuildSha } from "@/lib/build-info";
 
 export default async function CoachPage() {
   const user = await requireUser();
@@ -46,7 +47,10 @@ export default async function CoachPage() {
   const style = resolveCoachingStyle(profile?.coachingStyle);
   const planId = await getEffectivePlanId(user.id);
   const showVipCoaching = planId === "coaching";
-  const thread = await getMemberCoachThread(user.id);
+  const [thread, chats] = await Promise.all([
+    getMemberCoachThread(user.id),
+    listMemberCoachThreads(user.id),
+  ]);
   const remainingLabel = aiRemainingLabel(await getAiAllowance(user.id));
 
   return (
@@ -71,7 +75,12 @@ export default async function CoachPage() {
             <span className="h-2 w-2 shrink-0 rounded-full bg-[#CBF805]" aria-hidden />
             <span className="sr-only">Online</span>
           </div>
-          <p className="mt-0.5 truncate text-[11px] text-white/70">{style.label} style</p>
+          <p className="mt-0.5 truncate text-[11px] text-white/70" data-coach-header-style>
+            {coach.vibe.split(".")[0]}
+          </p>
+          <p className="truncate text-[10px] text-white/40" data-build-sha>
+            Build {shortBuildSha() || "local"}
+          </p>
         </div>
         {showVipCoaching ? (
           <Link
@@ -103,21 +112,15 @@ export default async function CoachPage() {
       <CoachLiveThread
         needsConsent={!profile?.aiCoachConsentAt}
         threadId={thread.id}
+        chats={chats}
         viewerRole={user.role}
         coachName={coach.name}
         coachId={coach.id}
+        coachingStyle={style.value}
         coachThumb={coach.thumb}
         timeZone={tz}
         remainingLabel={remainingLabel}
-        initialMessages={thread.messages.map((message) => ({
-          id: message.id,
-          role: message.role,
-          content: message.content,
-          createdAt: message.createdAt.toISOString(),
-          refused: message.refused,
-          offline: message.offline,
-          authorCoachId: message.coachId || undefined,
-        }))}
+        initialMessages={thread.messages.map(toCoachThreadMessage)}
       />
     </CoachMessengerShell>
   );

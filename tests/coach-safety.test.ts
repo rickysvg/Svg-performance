@@ -50,6 +50,11 @@ describe("SVG Coach safety", () => {
   it("answers a normal weight-cut timeline instead of refusing it", () => {
     expect(detectSafetyRefusal("How far out should I start my weight cut?")).toBeNull();
     expect(
+      detectSafetyRefusal(
+        "I'm a 155 lb amateur MMA fighter, fight in 6 weeks, walking around at 172. How should I cut weight safely and when should I start the water cut?",
+      ),
+    ).toBeNull();
+    expect(
       detectSafetyRefusal("What should I eat the day before weigh-ins?"),
     ).toBeNull();
     expect(detectSafetyRefusal("Help me cut weight with a sauna suit")?.code).toBe(

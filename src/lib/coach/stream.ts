@@ -14,6 +14,7 @@ import { timeZoneForUser } from "@/lib/profile";
 import { authoringCoachId } from "@/lib/coach/author";
 import { athleteLocalDayLine } from "@/lib/timezone";
 import { EMPTY_COACH_FALLBACK } from "@/lib/coach/offline";
+import { ensureRequiredSentences, requiredCutSentence } from "@/lib/coach/chat-facts";
 import { loadOfflineMemberFacts } from "@/lib/coach/member-facts";
 import { buildPlanContext } from "@/lib/coach/plan-context";
 import { classifyQuestion } from "@/lib/coach/router";
@@ -102,7 +103,8 @@ async function drainCoachTokens(
     art?: string;
     notepad?: boolean;
     userId: string;
-    history: { role: "user" | "assistant"; content: string }[];
+    history: { role: "user" | "assistant"; content: string; authorCoachId?: string | null }[];
+    priorMessages?: Array<{ role: string; content: string }>;
     localDay?: string;
   },
   signal: AbortSignal | undefined,
@@ -139,6 +141,7 @@ async function drainCoachTokens(
     message: input.message,
     experienceLevel: input.experienceLevel,
     memberProfile,
+    history: input.history,
   });
   const generator = streamCoachCompletion({
     system,
@@ -154,6 +157,8 @@ async function drainCoachTokens(
     coachName: input.coachName,
     coachingStyle: input.coachingStyle,
     memberFacts,
+    notepad: input.notepad,
+    priorMessages: input.priorMessages ?? input.history,
   });
   let next = await generator.next();
   let live = "";
@@ -188,6 +193,23 @@ function finalizeContent(received: string, cutoff: boolean) {
   );
 }
 
+function finishCoachReply(input: {
+  received: string;
+  cutoff: boolean;
+  message: string;
+  prior?: Array<{ role: string; content: string }>;
+}) {
+  const base = finalizeContent(input.received, input.cutoff);
+  if (input.cutoff) return { content: base, extra: "" };
+  const content = ensureRequiredSentences({
+    message: input.message,
+    prior: input.prior,
+    content: base,
+  });
+  const extra = content.startsWith(base) ? content.slice(base.length) : "";
+  return { content, extra };
+}
+
 export async function runCoachChatStream(input: {
   user: PublicUser | null;
   body: CoachStreamRequest;
@@ -195,20 +217,26 @@ export async function runCoachChatStream(input: {
   onEvent?: (event: CoachStreamEvent) => void;
   chunkSize?: number;
   delayMs?: number;
+  /** The HTTP handler already charged this chat send and refused a cap before streaming. */
+  chatCharged?: boolean;
 }) {
   const user = input.user;
   if (!user) {
     throw new AuthError("Sign in to talk to SVG Coach.");
   }
-  if (!(await canUseCoachChat(user))) {
-    throw new AiCapError("locked", COACH_CHAT_LOCKED);
+  if (!input.chatCharged) {
+    if (!(await canUseCoachChat(user))) {
+      throw new AiCapError("locked", COACH_CHAT_LOCKED);
+    }
+    await assertAiCoachConsent(user.id);
   }
-  await assertAiCoachConsent(user.id);
   const message = String(input.body.message ?? "").trim().slice(0, 2000);
   if (!message) {
     throw new AppError("VALIDATION", "Type a message first.");
   }
-  await consumeAiUse({ userId: user.id, kind: "message", surface: "chat" });
+  if (!input.chatCharged) {
+    await consumeAiUse({ userId: user.id, kind: "message", surface: "chat" });
+  }
   const requestedTopic = String(input.body.topic ?? "");
   const art = requestedTopic === "martial_art" ? String(input.body.art ?? "") : "";
   const thread = input.body.threadId
@@ -291,7 +319,19 @@ export async function runCoachChatStream(input: {
     fallbackReason,
   });
 
+  const cutLine = requiredCutSentence(message, thread.messages);
   let received = "";
+  if (cutLine) {
+    received = `${cutLine}\n\n`;
+    emit({ type: "delta", text: received });
+    await prisma.chatMessage.update({
+      where: { id: draft.id },
+      data: { content: received },
+    });
+    if (process.env.VERCEL_ENV === "preview" || process.env.COACH_LOG_PAYLOAD === "1") {
+      console.info("[coach] cut sentence forced", { forced: true });
+    }
+  }
   let offline = draft.offline;
   let cutoff = false;
   try {
@@ -306,6 +346,7 @@ export async function runCoachChatStream(input: {
         art,
         userId: user.id,
         history,
+        priorMessages: thread.messages,
         localDay: athleteLocalDayLine(new Date(), await timeZoneForUser(user.id)),
       },
       input.signal,
@@ -334,7 +375,14 @@ export async function runCoachChatStream(input: {
     }
   }
 
-  const content = finalizeContent(received, cutoff);
+  const finished = finishCoachReply({
+    received,
+    cutoff,
+    message,
+    prior: thread.messages,
+  });
+  const content = finished.content;
+  if (finished.extra) emit({ type: "delta", text: finished.extra });
   const saved = await prisma.chatMessage.update({
     where: { id: draft.id },
     data: { content, offline },
@@ -518,7 +566,9 @@ export async function runCoachNoteStream(input: {
     }
   }
 
-  const content = finalizeContent(received, cutoff);
+  const finished = finishCoachReply({ received, cutoff, message, prior: [] });
+  const content = finished.content;
+  if (finished.extra) emit({ type: "delta", text: finished.extra });
   await prisma.exerciseNote.update({
     where: {
       userId_exerciseName_programDayId: {
@@ -538,6 +588,7 @@ export async function handleCoachStreamRequest(input: {
   body: CoachStreamRequest;
   signal?: AbortSignal;
   onEvent?: (event: CoachStreamEvent) => void;
+  chatCharged?: boolean;
 }) {
   const kind = input.body.kind === "note" ? "note" : "chat";
   if (kind === "note") {
@@ -563,6 +614,17 @@ export async function coachStreamResponse(
   } catch {
     return Response.json({ error: AI_CONSENT_REQUIRED, code: AI_CONSENT_CODE }, { status: 403 });
   }
+  // Refuse a cap before any SSE byte. A 200 stream would show a reply, then replace it.
+  if (kind === "chat") {
+    try {
+      await consumeAiUse({ userId: user.id, kind: "message", surface: "chat" });
+    } catch (error) {
+      if (error instanceof AiCapError) {
+        return Response.json({ error: error.message, paywall: error.reason }, { status: 402 });
+      }
+      throw error;
+    }
+  }
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -571,6 +633,7 @@ export async function coachStreamResponse(
           user,
           body,
           signal,
+          chatCharged: kind === "chat",
           onEvent: (event) => {
             controller.enqueue(encoder.encode(encodeSse(event)));
           },
