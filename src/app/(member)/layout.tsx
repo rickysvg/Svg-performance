@@ -19,6 +19,8 @@ import { ensureMemberProMonth, getTrialState } from "@/lib/trial";
 import { getEffectiveSubscription, getLatestStripeSubscription } from "@/lib/access";
 import { subscriptionGrantsAccess, subscriptionNeedsBillingBanner } from "@/lib/subscription-access";
 import { isOpenWhenLocked, PATH_HEADER } from "@/lib/locked-paths";
+import { nativePlatformFromUserAgent, storeBillingBlocksWebCheckout } from "@/lib/native-app";
+import { NativeBillingProvider } from "@/components/native/useStoreBillingBlocked";
 import { SubscribeToTrainBanner } from "@/components/upgrade/SubscribeToTrainBanner";
 import { isDashboardAdmin } from "@/lib/admin-access";
 import { getCoachChatAccess } from "@/lib/coach-access";
@@ -39,7 +41,9 @@ export default async function MemberLayout({
     getEffectiveSubscription(user.id, now),
     getLatestStripeSubscription(user.id),
   ]);
-  const pathname = (await headers()).get(PATH_HEADER);
+  const incoming = await headers();
+  const pathname = incoming.get(PATH_HEADER);
+  const nativeApp = storeBillingBlocksWebCheckout(nativePlatformFromUserAgent(incoming.get("user-agent")));
   const dashboardAdmin = isDashboardAdmin(user);
   const staff = user.role === "admin" || user.role === "coach" || dashboardAdmin;
   const accountLocked = tier === "locked" && !staff;
@@ -57,7 +61,7 @@ export default async function MemberLayout({
   const coachChat = await getCoachChatAccess(user);
 
   return (
-    <>
+    <NativeBillingProvider native={nativeApp}>
       <MemberFrame
         email={user.email}
         role={user.role}
@@ -108,6 +112,6 @@ export default async function MemberLayout({
         <BadgeUnlockOverlay />
       </Suspense>
       <PrimeCoachAudio />
-    </>
+    </NativeBillingProvider>
   );
 }

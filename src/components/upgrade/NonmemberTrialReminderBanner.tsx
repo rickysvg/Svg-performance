@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { nonmemberTrialReminderStage } from "@/lib/checkout-trial";
 import { WebOnly } from "@/components/native/WebOnly";
+import { NativePricingCta } from "@/components/native/NativePricingCta";
 
 export function NonmemberTrialReminderBanner({ daysLeft }: { daysLeft: number }) {
   const stage = nonmemberTrialReminderStage(daysLeft);
@@ -14,12 +15,14 @@ export function NonmemberTrialReminderBanner({ daysLeft }: { daysLeft: number })
         No card is on file. When the trial ends, history stays visible and training, logging, timers, the coach, and downloads lock until you subscribe.{" "}
         <WebOnly>Pro is $9.99/mo or $72.99/yr.</WebOnly>
       </p>
-      <Link
-        href="/pricing"
-        className="touch-target mt-3 inline-flex w-full items-center justify-center rounded-full bg-accent text-black"
-      >
-        See Pro
-      </Link>
+      <NativePricingCta>
+        <Link
+          href="/pricing"
+          className="touch-target mt-3 inline-flex w-full items-center justify-center rounded-full bg-accent text-black"
+        >
+          See Pro
+        </Link>
+      </NativePricingCta>
     </section>
   );
 }

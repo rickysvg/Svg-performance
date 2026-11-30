@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NativePricingCta } from "@/components/native/NativePricingCta";
 import { requireUser } from "@/lib/session";
 import { findDemoTrainingCatalog } from "@/lib/programs";
 import {
@@ -760,9 +761,11 @@ export default async function TrainingPage({
           <p className="mt-2 text-sm text-muted">
             Full plans, including fighter conditioning, are on SVG Performance. Verified
             academy members get the app free.{" "}
-            <Link href="/pricing" className="text-accent underline">
-              See pricing
-            </Link>
+            <NativePricingCta>
+              <Link href="/pricing" className="text-accent underline">
+                See pricing
+              </Link>
+            </NativePricingCta>
           </p>
         )}
       </details>

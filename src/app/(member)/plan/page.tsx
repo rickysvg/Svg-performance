@@ -13,7 +13,7 @@ import { subscriptionBlocksCheckout, subscriptionGrantsAccess } from "@/lib/subs
 import { LegalLinks } from "@/components/LegalLinks";
 import { WebOnly } from "@/components/native/WebOnly";
 import { NativeOnly } from "@/components/native/NativeOnly";
-import { NativeProPaywallSlot } from "@/components/native/NativeProPaywall";
+import { PlanSubscribeOffer } from "@/components/native/PlanSubscribeOffer";
 import { PlanBillingSource } from "@/components/native/PlanBillingSource";
 import { ManageStoreSubscriptionButton } from "@/components/native/ManageStoreSubscriptionButton";
 
@@ -70,11 +70,7 @@ export default async function PlanPage({
               : entitlements.planId === "coaching"
                 ? "VIP Coaching includes Pro. It stays billed on the web."
                 : entitlements.planId === "member_access"
-                  ? trialEndedSummary({
-                      trialLengthDays: trial.trialLengthDays,
-                      trialEndsAt: trial.trialEndsAt,
-                      timeZone: trial.timeZone,
-                    })
+                  ? "Your trial ended. Subscribe in the app to keep training. History and progress stay visible. Downloads stay off."
                   : plan.summary.replace(/\$[0-9.,]+\/(?:mo|yr|month|year)/g, "").replace(/\s{2,}/g, " ").trim()}
           </p>
         </NativeOnly>
@@ -99,21 +95,7 @@ export default async function PlanPage({
         </p>
         {subscription &&
         (subscriptionLive || subscriptionBlocksCheckout(subscription.status)) ? null : (
-          <>
-            <WebOnly>
-              <Link
-                href="/pricing"
-                className="touch-target mt-4 inline-flex items-center rounded-full bg-accent px-5 text-black"
-              >
-                Subscribe on Pricing
-              </Link>
-            </WebOnly>
-            <NativeOnly>
-              <div className="mt-4">
-                <NativeProPaywallSlot />
-              </div>
-            </NativeOnly>
-          </>
+          <PlanSubscribeOffer />
         )}
       </section>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { nativePlatform } from "@/lib/native-app";
@@ -12,9 +12,20 @@ import {
   type ProPackageView,
 } from "@/lib/native-purchases";
 
-/** One paywall per group. A later sibling with the same marker is hidden in CSS. */
+/** One paywall on the page. A later copy is hidden without a second purchase form. */
 export function NativeProPaywallSlot() {
-  return <NativeProPaywall />;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const slots = document.querySelectorAll("[data-native-pro-paywall-slot]");
+    if (slots.length > 0 && slots[0] !== node) node.hidden = true;
+  }, []);
+  return (
+    <div ref={ref} data-native-pro-paywall-slot>
+      <NativeProPaywall />
+    </div>
+  );
 }
 
 export function RestorePurchasesButton({
@@ -51,15 +62,27 @@ export function RestorePurchasesButton({
   );
 }
 
+function storeBillingKeysMissing() {
+  const ios = process.env.NEXT_PUBLIC_REVENUECAT_IOS_KEY?.trim() ?? "";
+  const android = process.env.NEXT_PUBLIC_REVENUECAT_ANDROID_KEY?.trim() ?? "";
+  const platform = nativePlatform();
+  if (platform === "ios") return !ios;
+  if (platform === "android") return !android;
+  return !ios && !android;
+}
+
 function NativeProPaywall() {
   const router = useRouter();
   const platform = nativePlatform();
-  const [packages, setPackages] = useState<ProPackageView[] | null>(null);
+  const [packages, setPackages] = useState<ProPackageView[] | null>(() =>
+    storeBillingKeysMissing() ? [] : null,
+  );
   const [message, setMessage] = useState("");
   const [pendingId, setPendingId] = useState("");
   const billedBy = platform === "android" ? "Google account" : "Apple ID";
 
   useEffect(() => {
+    if (storeBillingKeysMissing()) return;
     let cancelled = false;
     void getProOffering()
       .then((rows) => {

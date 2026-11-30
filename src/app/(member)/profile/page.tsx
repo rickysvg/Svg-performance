@@ -29,6 +29,7 @@ import { shortBuildSha } from "@/lib/build-info";
 import { LegalLinks } from "@/components/LegalLinks";
 import { isGymdeskSyncEnabled } from "@/lib/gymdesk/config";
 import { PlanBillingSource } from "@/components/native/PlanBillingSource";
+import { WebOnly } from "@/components/native/WebOnly";
 import { WithdrawAiCoachConsent } from "@/components/coach/AiCoachConsent";
 
 export default async function ProfilePage({
@@ -254,11 +255,13 @@ export default async function ProfilePage({
               Book with Ricky
             </Link>
           </li>
-          <li>
-            <Link href="/pricing" className="text-accent underline-offset-4 hover:underline">
-              Pricing
-            </Link>
-          </li>
+          <WebOnly>
+            <li>
+              <Link href="/pricing" className="text-accent underline-offset-4 hover:underline">
+                Pricing
+              </Link>
+            </li>
+          </WebOnly>
           {isStaff(user) ? (
             <li>
               <Link href="/staff/reports" className="text-accent underline-offset-4 hover:underline">
