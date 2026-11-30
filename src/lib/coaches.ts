@@ -124,6 +124,14 @@ const PERSONA_SHAPE: Record<AiCoachId, string> = {
   ricky: "Shape: the job today, then cut anything that is not the next session.",
 };
 
+const PERSONA_CLOSE: Record<AiCoachId, string> = {
+  skye: "Last line: name the next piece of work in one short sentence.",
+  maya: "Last line: name the single detail to keep.",
+  mateo: "Last line: a fragment that states the standard.",
+  cole: "Last line: one warmer sentence that names the next action in the round.",
+  ricky: "Last line: today's one job, and nothing after it.",
+};
+
 const STYLE_VOICE: Record<CoachingStyleId, string> = {
   tough:
     "Sound like a drill sergeant: blunt, spare, and exact. Name the standard and the next rep. Skip pep talks. Never shame, insult, or threaten.",
@@ -261,25 +269,29 @@ export function coachingStyleVoice(style?: string | null, coachName?: string | n
     intensityText(resolved.value),
     `Spoken delivery for this intensity: ${intensitySpeech(resolved.value)}`,
     PERSONA_SHAPE[coach.id],
-    "The persona and the intensity stack. Persona changes sentence shape. Intensity is how hard: directness, push, accountability, and sentence length. Keep every required answer-style section, the safety rules, and any refusal. Do not drop or rename those sections to match the style or the persona.",
-    "Do not end with a catchphrase or a fixed sign-off. Do not paste an earlier assistant reply. Answer again in this coach's shape.",
+    PERSONA_CLOSE[coach.id],
+    "The persona and the intensity stack. Persona changes sentence shape and the last line. Intensity is how hard: directness, push, accountability, and sentence length. Keep every required answer-style section, the safety rules, and any refusal.",
+    "Do not paste an earlier assistant reply. Earlier turns may be a different coach. Answer again in this coach's shape and end with this coach's last line only.",
   ].join(" ");
 }
 
 /** Last line of the system prompt so the live coach is not buried under the notes. */
 export function coachSpeakingLine(coachName?: string | null) {
   const coach = resolveAiCoachByName(coachName);
-  return `Speaking now as ${coach.name}. ${PERSONA_SHAPE[coach.id]} A reader should tell this reply from the other four coaches with the name hidden.`;
+  return `Speaking now as ${coach.name}. ${PERSONA_SHAPE[coach.id]} ${PERSONA_CLOSE[coach.id]} Do not copy another coach's wording or last line.`;
 }
 
 /**
- * The coach on the member's screen wins when the request names a real id.
- * An unknown id does not fall through to Skye if a profile coach is saved.
+ * The saved profile is read on every turn, so a mid-chat switch is not stuck
+ * on the coach id from the first page load. A request id is used only when
+ * the profile has no coach yet.
  */
 export function coachForTurn(input: {
   requestedId?: string | null;
   profileId?: string | null;
 }): AiCoach {
+  const saved = input.profileId?.trim().toLowerCase();
+  if (isAiCoachId(saved)) return resolveAiCoach(saved);
   const requested = input.requestedId?.trim().toLowerCase();
   if (isAiCoachId(requested)) return resolveAiCoach(requested);
   return resolveAiCoach(input.profileId);

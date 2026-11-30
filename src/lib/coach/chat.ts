@@ -65,6 +65,7 @@ async function replyWithCoach(input: {
     message: input.message,
     experienceLevel: input.experienceLevel,
     memberProfile,
+    history: input.history,
   });
   const reply = await collectCoachCompletion({
     system,

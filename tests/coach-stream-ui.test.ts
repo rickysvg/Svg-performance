@@ -32,5 +32,11 @@ describe("SVG Coach streaming UI", () => {
     expect(notepad).toContain("data-notepad-stop");
     expect(notepad).toContain("useCoachStream");
     expect(notepad).toContain("kind: \"note\"");
+    const shell = fs.readFileSync(
+      path.join(process.cwd(), "src/components/coach/CoachMessengerShell.tsx"),
+      "utf8",
+    );
+    expect(shell).toContain("max-[480px]:bottom-[calc(6.5rem+env(safe-area-inset-bottom)");
+    expect(thread).toContain("coachId");
   });
 });

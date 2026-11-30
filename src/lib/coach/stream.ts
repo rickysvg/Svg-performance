@@ -138,6 +138,7 @@ async function drainCoachTokens(
     message: input.message,
     experienceLevel: input.experienceLevel,
     memberProfile,
+    history: input.history,
   });
   const generator = streamCoachCompletion({
     system,

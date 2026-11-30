@@ -2,6 +2,7 @@ import { loadCoreKnowledge, retrieveCoachKnowledge } from "@/lib/coach/knowledge
 import type { OfflineMemberFacts } from "@/lib/coach/member-facts";
 import { offlineReply, type OfflineReplyOptions } from "@/lib/coach/offline";
 import type { CoachRoute } from "@/lib/coach/router";
+import { chatFactsFromHistory } from "@/lib/coach/chat-facts";
 import { coachSpeakingLine, coachingStyleVoice } from "@/lib/coaches";
 import { styleInstructions, STYLE_LIMITS } from "@/lib/coach/styles";
 import { coachMethodology } from "@/lib/coach/methodology";
@@ -91,6 +92,7 @@ export function buildCoachSystemPrompt(input: {
   message?: string;
   experienceLevel?: string;
   memberProfile?: string;
+  history?: Array<{ role: string; content: string }>;
 }) {
   const wantsPlan =
     input.route.primary === "programming" || input.route.secondary.includes("programming");
@@ -119,10 +121,24 @@ export function buildCoachSystemPrompt(input: {
     input.ownSummary,
     input.memberProfile?.trim() || "",
     planBlock,
+    chatFactsFromHistory(input.history ?? []),
     coachSpeakingLine(input.coachName),
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** The messages array sent to the model. The system string must already include the coach. */
+export function coachCompletionMessages(input: {
+  system: string;
+  history: CoachHistoryMessage[];
+  message: string;
+}) {
+  return [
+    { role: "system" as const, content: input.system },
+    ...input.history,
+    { role: "user" as const, content: input.message },
+  ];
 }
 
 export function coachThreadHistory(
@@ -234,11 +250,11 @@ export async function* streamCoachCompletion(input: {
         temperature: 0.4,
         max_tokens: input.maxTokens,
         stream: true,
-        messages: [
-          { role: "system", content: input.system },
-          ...input.history,
-          { role: "user", content: input.message },
-        ],
+        messages: coachCompletionMessages({
+          system: input.system,
+          history: input.history,
+          message: input.message,
+        }),
       }),
       signal,
     });

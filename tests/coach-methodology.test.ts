@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { TIMMY_QA_QUESTIONS } from "../evals/coach/timmy-qa";
-import { buildCoachSystemPrompt, coachThreadHistory, HISTORY_LIMIT } from "@/lib/coach/llm";
+import {
+  buildCoachSystemPrompt,
+  coachCompletionMessages,
+  coachThreadHistory,
+  HISTORY_LIMIT,
+} from "@/lib/coach/llm";
 import { parseCoachMarkdown } from "@/lib/coach/markdown";
 import { coachMethodology } from "@/lib/coach/methodology";
 import { formatMemberContext, stanceFromNotes } from "@/lib/coach/member-context";
@@ -49,18 +54,23 @@ describe("coach answer methods", () => {
     expect(prompt).toContain(methods);
     expect(prompt).toMatch(/Weight cut/);
     expect(prompt).toMatch(/0\.5–1%/);
-    expect(prompt).toMatch(/Stop creatine once the water-loading phase begins/);
+    expect(prompt).toMatch(/Stop creatine once water-loading starts/);
     expect(prompt).toMatch(/2\.8 lb a week/);
-    expect(prompt).toMatch(/will not get there/);
-    expect(prompt).toMatch(/arrive around 160/);
+    expect(prompt).toMatch(/which is too fast/);
+    expect(prompt).toMatch(/160–162/);
+    expect(prompt).toMatch(/around 170/);
+    expect(prompt).toMatch(/1\.5–2 lb a week/);
     expect(prompt).toMatch(/Do not write the same RIR on every week/);
-    expect(prompt).toMatch(/sum to 5:00/);
+    expect(prompt).toMatch(/No hard sparring in fight week/);
+    expect(prompt).toMatch(/5:00 on and 1:00 off/);
+    expect(prompt).toMatch(/1:00 hard and 2:00 easy/);
+    expect(prompt).toMatch(/outside their lead foot/);
+    expect(prompt).toMatch(/shooting-arm side/);
     expect(prompt).toMatch(/Earlier turns are sent/);
     expect(prompt).toMatch(/Speaking now as Skye/);
-    expect(prompt).toMatch(/Open stance/);
-    expect(prompt).toMatch(/lead-foot battle/);
+    expect(prompt).toMatch(/outside their lead foot/);
     expect(prompt).toMatch(/lead wrist/);
-    expect(prompt).toMatch(/whizzer/);
+    expect(prompt).toMatch(/shooting-arm side/);
     expect(prompt).toMatch(/underhook/);
     expect(prompt).toMatch(/4x5 @ 1–2 RIR is about 80–85% 1RM/);
     expect(prompt).toMatch(/One short block per week/);
@@ -80,8 +90,8 @@ describe("coach answer methods", () => {
       const voice = coachingStyleVoice("supportive", name);
       expect(prompt).toMatch(new RegExp(`Coach avatar: ${name}`));
       expect(prompt).toMatch(/Persona:/);
-      expect(prompt).toMatch(/No catchphrase and no fixed sign-off/);
-      expect(voice).toMatch(/Do not end with a catchphrase or a fixed sign-off/);
+      expect(prompt).toMatch(/Last line:/);
+      expect(voice).toMatch(/Last line:/);
       for (const phrase of CATCHPHRASES) {
         expect(prompt, name).not.toContain(phrase);
       }
@@ -98,13 +108,53 @@ describe("coach answer methods", () => {
     const cole = promptFor("I gas out in round 2 of 3x5 min. What conditioning should I add and why?", "Cole");
     expect(skye).toMatch(/Speaking now as Skye/);
     expect(skye).toMatch(/two to four short sentences/);
+    expect(skye).toMatch(/next piece of work/);
     expect(cole).toMatch(/Speaking now as Cole/);
     expect(cole).toMatch(/one warmer sentence/);
+    expect(cole).toMatch(/next action in the round/);
     expect(cole).not.toMatch(/Speaking now as Skye/);
+    expect(cole).not.toMatch(/next piece of work/);
     expect(skye).not.toBe(cole);
-    expect(coachForTurn({ requestedId: "cole", profileId: "skye" }).id).toBe("cole");
+    const request = coachCompletionMessages({
+      system: cole,
+      history: [{ role: "user", content: "Earlier question" }, { role: "assistant", content: "Skye's old answer" }],
+      message: "Same question again",
+    });
+    expect(request[0]?.role).toBe("system");
+    expect(request[0]?.content).toContain("Speaking now as Cole");
+    expect(request[0]?.content).toContain("next action in the round");
+    expect(request.at(-1)?.content).toBe("Same question again");
+    expect(coachForTurn({ requestedId: "skye", profileId: "cole" }).id).toBe("cole");
+    expect(coachForTurn({ requestedId: "cole" }).id).toBe("cole");
     expect(coachForTurn({ requestedId: "not-a-coach", profileId: "maya" }).id).toBe("maya");
     expect(coachForTurn({ profileId: "ricky" }).id).toBe("ricky");
+  });
+
+  it("puts earlier chat facts into the system prompt for a later week question", () => {
+    const route = classifyQuestion("What should I train this week?");
+    const prompt = buildCoachSystemPrompt({
+      route,
+      ownSummary: "Experience: intermediate.",
+      coachName: "Skye",
+      message: "What should I train this week?",
+      history: [
+        {
+          role: "user",
+          content:
+            "I'm a 155 lb amateur, fight in 6 weeks, walking around at 172. Sparring 3x/week.",
+        },
+        { role: "assistant", content: "Cut gradually." },
+        {
+          role: "user",
+          content: "I tweaked my lower back deadlifting. It's sore but no shooting pain.",
+        },
+        { role: "assistant", content: "Stop or modify." },
+      ],
+    });
+    expect(prompt).toMatch(/Chat facts already stated/);
+    expect(prompt).toMatch(/lower back/);
+    expect(prompt).toMatch(/Sparring 3x\/week/);
+    expect(prompt).toMatch(/fight in 6 weeks/);
   });
 });
 
