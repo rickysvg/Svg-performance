@@ -2,7 +2,7 @@ import { loadCoreKnowledge, retrieveCoachKnowledge } from "@/lib/coach/knowledge
 import type { OfflineMemberFacts } from "@/lib/coach/member-facts";
 import { offlineReply, type OfflineReplyOptions } from "@/lib/coach/offline";
 import type { CoachRoute } from "@/lib/coach/router";
-import { athleteReplySuffix, ensureRequiredSentences } from "@/lib/coach/chat-facts";
+import { athleteReplySuffix, ensureRequiredSentences, isCasualMessage } from "@/lib/coach/chat-facts";
 import { coachSpeakingLine, coachingStyleVoice, isAiCoachId, resolveAiCoachByName } from "@/lib/coaches";
 import { styleInstructions, STYLE_LIMITS } from "@/lib/coach/styles";
 import { coachMethodology } from "@/lib/coach/methodology";
@@ -113,7 +113,11 @@ export function buildCoachSystemPrompt(input: {
   return [
     safetyPreamble(),
     coachTopicContext(input.topic, input.art),
-    styleInstructions(input.route, { topic: input.topic, art: input.art }),
+    styleInstructions(input.route, {
+      topic: input.topic,
+      art: input.art,
+      casual: isCasualMessage(input.message ?? ""),
+    }),
     coachingStyleVoice(input.coachingStyle, input.coachName),
     coachMethodology(),
     "Core coaching guide (always on):",

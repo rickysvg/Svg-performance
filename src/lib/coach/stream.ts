@@ -198,13 +198,15 @@ function finishCoachReply(input: {
   message: string;
   prior?: Array<{ role: string; content: string }>;
 }) {
-  const text = finalizeContent(input.received, input.cutoff);
-  if (input.cutoff) return text;
-  return ensureRequiredSentences({
+  const base = finalizeContent(input.received, input.cutoff);
+  if (input.cutoff) return { content: base, extra: "" };
+  const content = ensureRequiredSentences({
     message: input.message,
     prior: input.prior,
-    content: text,
+    content: base,
   });
+  const extra = content.startsWith(base) ? content.slice(base.length) : "";
+  return { content, extra };
 }
 
 export async function runCoachChatStream(input: {
@@ -353,12 +355,14 @@ export async function runCoachChatStream(input: {
     }
   }
 
-  const content = finishCoachReply({
+  const finished = finishCoachReply({
     received,
     cutoff,
     message,
     prior: thread.messages,
   });
+  const content = finished.content;
+  if (finished.extra) emit({ type: "delta", text: finished.extra });
   const saved = await prisma.chatMessage.update({
     where: { id: draft.id },
     data: { content, offline },
@@ -541,7 +545,9 @@ export async function runCoachNoteStream(input: {
     }
   }
 
-  const content = finishCoachReply({ received, cutoff, message, prior: [] });
+  const finished = finishCoachReply({ received, cutoff, message, prior: [] });
+  const content = finished.content;
+  if (finished.extra) emit({ type: "delta", text: finished.extra });
   await prisma.exerciseNote.update({
     where: {
       userId_exerciseName_programDayId: {

@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TIMMY_QA_QUESTIONS } from "../evals/coach/timmy-qa";
 import {
@@ -10,6 +12,7 @@ import {
   openAiModel,
 } from "@/lib/coach/llm";
 import { parseCoachMarkdown } from "@/lib/coach/markdown";
+import { CoachMarkdown } from "@/components/coach/CoachMarkdown";
 import { coachMethodology } from "@/lib/coach/methodology";
 import { formatMemberContext, stanceFromNotes } from "@/lib/coach/member-context";
 import { classifyQuestion } from "@/lib/coach/router";
@@ -81,7 +84,7 @@ describe("coach answer methods", () => {
     expect(prompt).toMatch(/other hand frames or controls the wrist/);
     expect(prompt).toMatch(/circle off the cage/);
     expect(prompt).toMatch(/4x5 @ 1–2 RIR is about 80–85% 1RM/);
-    expect(prompt).toMatch(/List each camp week on its own line/);
+    expect(prompt).toMatch(/one item per week/);
     expect(prompt).toMatch(/Tue, Thu, and Sat/);
     expect(prompt).toMatch(/Bazooka Joe Valtellini/);
     expect(prompt).toMatch(/real entry/);
@@ -192,7 +195,9 @@ describe("coach answer methods", () => {
     expect(suffix).toMatch(/Mon through Sun/);
     expect(suffix).toMatch(/reference only/);
     expect(suffix).toMatch(/one line per day/);
+    expect(suffix).toMatch(/markdown list/);
     expect(suffix).toMatch(/Tue, Thu, and Sat/);
+    expect(suffix).toMatch(/pull day/);
     expect(suffix).toMatch(/one specific question/);
     expect(suffix).not.toMatch(/ready to adjust/i);
     expect(suffix).not.toMatch(/Dropping 17 lb/);
@@ -240,7 +245,12 @@ describe("coach answer methods", () => {
     ]) {
       const suffix = athleteReplySuffix({ prior, message });
       expect(suffix, message).not.toMatch(/Dropping 17 lb/);
-      expect(suffix, message).not.toMatch(/Include this sentence unchanged/);
+      expect(suffix, message).not.toMatch(/fighting at ~170/);
+      if (/\bcreatine\b/i.test(message)) {
+        expect(suffix, message).toMatch(/Stop creatine once water-loading starts/);
+      } else {
+        expect(suffix, message).not.toMatch(/Include this sentence unchanged/);
+      }
     }
   });
 
@@ -266,6 +276,41 @@ describe("coach answer methods", () => {
       message,
     });
     expect(clear).not.toContain(backHoldSentence());
+  });
+
+  it("keeps the cut sentence on the third ask and appends it when the stream drops fight at 170", () => {
+    const message = TIMMY_QA_QUESTIONS[0].message;
+    const prior = [
+      { role: "user", content: message },
+      { role: "assistant", content: "Aim for 160–162 by fight week plus a supervised water cut." },
+      { role: "user", content: message },
+      { role: "assistant", content: "Still 160–162 plus a supervised water cut. About 2.8 lb a week is aggressive." },
+    ];
+    const suffix = athleteReplySuffix({ prior, message });
+    expect(suffix).toContain("fighting at ~170");
+    const request = coachCompletionMessages({
+      system: "Answer methods.",
+      coachName: "Skye",
+      message,
+      history: prior.map((row) => ({ role: row.role as "user" | "assistant", content: row.content })),
+      athleteSuffix: suffix,
+    });
+    const assistants = request.filter((row) => row.role === "assistant");
+    expect(assistants).toHaveLength(2);
+    expect(assistants.every((row) => row.content.includes("omitted"))).toBe(true);
+    expect(request.at(-1)?.content).toContain("fighting at ~170");
+    const dropped = ensureRequiredSentences({
+      message,
+      prior,
+      content: "This is aggressive, about 2.8 lb a week. Reach 160–162 by fight week plus a supervised water cut.",
+    });
+    expect(dropped).toMatch(/fighting at ~170/);
+    const moved = ensureRequiredSentences({
+      message,
+      prior,
+      content: "Reach 160–162 by fight week plus a supervised water cut, or move up.",
+    });
+    expect(moved).not.toMatch(/fighting at ~170/);
   });
 
   it("appends both cut options when the reply drops fighting at 170", () => {
@@ -407,6 +452,38 @@ describe("coach chat memory and markdown", () => {
     const history = coachThreadHistory(messages);
     expect(history.length).toBeLessThanOrEqual(HISTORY_LIMIT);
     expect(history.map((row) => row.content).join(" ")).toContain("lower back is sore");
+  });
+
+  it("renders a camp or week as a list instead of one paragraph", () => {
+    const days = parseCoachMarkdown("Mon: lift\nTue: spar\nWed: rest");
+    expect(days).toHaveLength(1);
+    expect(days[0]).toMatchObject({ type: "list", ordered: false });
+    if (days[0]?.type === "list") expect(days[0].items).toHaveLength(3);
+
+    const dense = parseCoachMarkdown("Week 1: base. Week 2: build. Week 3: peak.");
+    expect(dense.filter((block) => block.type === "list").flatMap((block) => (block.type === "list" ? block.items : []))).toHaveLength(3);
+
+    const html = renderToStaticMarkup(
+      createElement(CoachMarkdown, { text: "Mon: lift\nTue: sparring\nWed: recovery" }),
+    );
+    expect(html.match(/<li/g)?.length).toBe(3);
+    expect(html).not.toContain("Mon: lift Tue:");
+    expect(html).not.toContain("- Mon");
+    expect(parseCoachMarkdown("First line.\nSecond line.")).toHaveLength(2);
+  });
+
+  it("keeps creatine off the back and answers a short note without the technique template", () => {
+    const suffix = athleteReplySuffix({
+      prior: [{ role: "user", content: "I tweaked my lower back." }],
+      message: "Should I take creatine during a weight cut?",
+    });
+    expect(suffix).toMatch(/Stop creatine once water-loading starts/);
+    expect(suffix).toMatch(/Do not mention the back/);
+    expect(suffix).not.toContain(backHoldSentence());
+    expect(suffix).not.toMatch(/fighting at ~170/);
+    expect(promptFor("thanks")).toMatch(/one or two sentences/);
+    expect(promptFor("thanks")).not.toMatch(/Use these section names/);
+    expect(promptFor("How do I throw a jab?")).toMatch(/Position/);
   });
 
   it("renders hash headings instead of showing the marks", () => {

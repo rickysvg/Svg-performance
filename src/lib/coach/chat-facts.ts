@@ -48,11 +48,27 @@ export function isWeekPlanQuestion(message: string) {
   return /\b(this week|what should i train)\b/i.test(message);
 }
 
-/** The current message, not an earlier turn that mentioned a cut. */
+/** The current message, not an earlier turn that mentioned a cut. Creatine questions stay on the creatine rule. */
 export function isWeightCutQuestion(message: string) {
+  if (/\bcreatine\b/i.test(message)) return false;
   return /\b(weight cut|cut(?:ting)? weight|make weight|making weight|weigh-?in|how should i cut|how do i cut)\b/i.test(
     message,
   );
+}
+
+export function creatineCutSentence() {
+  return "Keep creatine through the gradual fat-loss cut. Stop creatine once water-loading starts, before the water cut.";
+}
+
+/** Hey, thanks, and other short notes. Not a technique or camp question. */
+export function isCasualMessage(message: string) {
+  const text = message.trim();
+  if (!text) return false;
+  if (/^(hey|hi|hello|thanks|thank you|ok|okay|cool|got it|bet|lol|yep|yeah|nah|sup|what's up|whats up)\b[.!?\s]*$/i.test(text)) {
+    return true;
+  }
+  const words = text.split(/\s+/);
+  return words.length <= 6 && !/[?]/.test(text) && !/\b(cut|camp|spar|deadlift|trap|week|round|drill|bag|creatine|weight|fight|hinge)\b/i.test(text);
 }
 
 /** Rules and definitions. Advice, camps, and cuts still get one question. */
@@ -138,7 +154,7 @@ export function athleteReplySuffix(input: {
   }
   if (/\b(week by week|fight camp|structure the|camp)\b/i.test(input.message)) {
     rules.push(
-      "List each camp week on its own line. Every strength week includes a med-ball rotational throw or a landmine with an RIR.",
+      'Use a markdown list, one item per week, each item starting with "- Week". Every strength week includes a med-ball rotational throw or a landmine with an RIR.',
     );
   }
   if (isWeekPlanQuestion(input.message)) {
@@ -149,13 +165,27 @@ export function athleteReplySuffix(input: {
           ? `Name the ${sparCount} days.`
           : "Name the sparring days.";
     rules.push(
-      `Write Mon through Sun as one line per day. Each day is already one slot: lift, conditioning, sparring, or recovery. ${named}`,
+      `Use a markdown list, one line per day, each item starting with "- ". Write Mon through Sun. Each day is already one slot: lift, conditioning, sparring, or recovery. ${named} Do not put sparring on a pull day unless the line says they share that day.`,
     );
   }
   if (/\bbag\b/i.test(input.message)) {
     rules.push(
-      "Bag rounds are Bazooka Joe Valtellini themed focus rounds: jab, hooks, level changes, combo flow, and body work. Give the cue for the theme.",
+      "Name the approach as Bazooka Joe Valtellini themed focus rounds: jab, hooks, level changes, combo flow, and body work. Give the cue for the theme.",
     );
+  }
+  if (/\bcreatine\b/i.test(input.message)) {
+    rules.push(`Include this sentence unchanged: ${creatineCutSentence()}`);
+  }
+  if (
+    facts.injury?.includes("lower back") &&
+    !isPlanQuestion(input.message) &&
+    !isHingeQuestion(input.message) &&
+    !/\b(back|spar|train|workout|drill|condition|gas|bag|lift)\b/i.test(input.message)
+  ) {
+    rules.push("Do not mention the back.");
+  }
+  if (isCasualMessage(input.message)) {
+    rules.push("Reply in one or two sentences. No Position or Mechanics template.");
   }
   if (lines.length && isPlanQuestion(input.message)) {
     rules.push("The logged week is reference only.");
@@ -195,8 +225,13 @@ export function requiredCutSentence(
   return aggressiveCutSentence(pace.gap, pace.weeks);
 }
 
+/** The option has to be the actual phrase, not a stray 170. "Move up" counts. */
+export function hasFightUpOption(text: string) {
+  return /fight(?:ing)? at (?:about\s+|~)?170\b/i.test(text) || /\bmov(?:e|ing) up\b/i.test(text);
+}
+
 function hasBothCutOptions(text: string) {
-  return /160/.test(text) && /170/.test(text) && /water cut/i.test(text);
+  return /16[0-2]/.test(text) && /water cut/i.test(text) && hasFightUpOption(text);
 }
 
 function hasBackHold(text: string) {

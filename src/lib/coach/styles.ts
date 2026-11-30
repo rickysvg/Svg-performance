@@ -170,8 +170,11 @@ export function offlinePersonaCue(coachName?: string, coachingStyle?: string): O
 
 export function styleInstructions(
   route: CoachRoute,
-  lane: { topic?: string; art?: string } = {},
+  lane: { topic?: string; art?: string; casual?: boolean } = {},
 ): string {
+  if (lane.casual) {
+    return "Answer in one or two sentences. Do not use a Position, Mechanics, Common mistakes, or Drill template.";
+  }
   const primary = BLOCKS[route.primary](route, lane.art);
   const extra = route.secondary
     .filter((type) => type !== route.primary)
