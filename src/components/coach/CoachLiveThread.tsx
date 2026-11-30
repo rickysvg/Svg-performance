@@ -199,8 +199,20 @@ export function CoachLiveThread({
   const [consentOpen, setConsentOpen] = useState(needsConsent);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const { streaming, partial, error, offline, fallbackReason, paywall, setPaywall, start, stop, setPartial } =
-    useCoachStream();
+  const {
+    streaming,
+    partial,
+    error,
+    offline,
+    fallbackReason,
+    paywall,
+    paywallMessage,
+    accepted,
+    setPaywall,
+    start,
+    stop,
+    setPartial,
+  } = useCoachStream();
   const chatEpoch = useRef(0);
   const empty = messages.length === 0 && (!streaming || freshChat);
 
@@ -448,7 +460,7 @@ export function CoachLiveThread({
           })
         )}
 
-        {streaming && !freshChat ? (
+        {accepted && streaming && !freshChat ? (
           <article data-coach-stream className="flex justify-start">
             <div className="max-w-[82%] rounded-2xl rounded-bl-md bg-[#101216] px-3 py-2 text-sm text-white ring-1 ring-white/10">
               <p className="sr-only" data-coach-speaker={coachName}>
@@ -498,7 +510,9 @@ export function CoachLiveThread({
         ) : null}
         <AiCoachConsent open={consentOpen} onClose={() => setConsentOpen(false)} />
         <StatusBanner error={error || chatError} />
-        {paywall ? <AiPaywallPrompt reason={paywall} onDismiss={() => setPaywall(null)} /> : null}
+        {paywall ? (
+          <AiPaywallPrompt reason={paywall} message={paywallMessage} onDismiss={() => setPaywall(null)} />
+        ) : null}
         <div className="flex items-end gap-2">
           <label className="sr-only" htmlFor="coach-message">
             Message

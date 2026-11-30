@@ -217,20 +217,26 @@ export async function runCoachChatStream(input: {
   onEvent?: (event: CoachStreamEvent) => void;
   chunkSize?: number;
   delayMs?: number;
+  /** The HTTP handler already charged this chat send and refused a cap before streaming. */
+  chatCharged?: boolean;
 }) {
   const user = input.user;
   if (!user) {
     throw new AuthError("Sign in to talk to SVG Coach.");
   }
-  if (!(await canUseCoachChat(user))) {
-    throw new AiCapError("locked", COACH_CHAT_LOCKED);
+  if (!input.chatCharged) {
+    if (!(await canUseCoachChat(user))) {
+      throw new AiCapError("locked", COACH_CHAT_LOCKED);
+    }
+    await assertAiCoachConsent(user.id);
   }
-  await assertAiCoachConsent(user.id);
   const message = String(input.body.message ?? "").trim().slice(0, 2000);
   if (!message) {
     throw new AppError("VALIDATION", "Type a message first.");
   }
-  await consumeAiUse({ userId: user.id, kind: "message", surface: "chat" });
+  if (!input.chatCharged) {
+    await consumeAiUse({ userId: user.id, kind: "message", surface: "chat" });
+  }
   const requestedTopic = String(input.body.topic ?? "");
   const art = requestedTopic === "martial_art" ? String(input.body.art ?? "") : "";
   const thread = input.body.threadId
@@ -582,6 +588,7 @@ export async function handleCoachStreamRequest(input: {
   body: CoachStreamRequest;
   signal?: AbortSignal;
   onEvent?: (event: CoachStreamEvent) => void;
+  chatCharged?: boolean;
 }) {
   const kind = input.body.kind === "note" ? "note" : "chat";
   if (kind === "note") {
@@ -607,6 +614,17 @@ export async function coachStreamResponse(
   } catch {
     return Response.json({ error: AI_CONSENT_REQUIRED, code: AI_CONSENT_CODE }, { status: 403 });
   }
+  // Refuse a cap before any SSE byte. A 200 stream would show a reply, then replace it.
+  if (kind === "chat") {
+    try {
+      await consumeAiUse({ userId: user.id, kind: "message", surface: "chat" });
+    } catch (error) {
+      if (error instanceof AiCapError) {
+        return Response.json({ error: error.message, paywall: error.reason }, { status: 402 });
+      }
+      throw error;
+    }
+  }
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -615,6 +633,7 @@ export async function coachStreamResponse(
           user,
           body,
           signal,
+          chatCharged: kind === "chat",
           onEvent: (event) => {
             controller.enqueue(encoder.encode(encodeSse(event)));
           },
