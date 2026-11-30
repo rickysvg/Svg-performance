@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { TIMMY_QA_QUESTIONS } from "../evals/coach/timmy-qa";
 import {
   buildCoachSystemPrompt,
+  coachCompletionBody,
   coachCompletionMessages,
   coachThreadHistory,
   HISTORY_LIMIT,
@@ -56,9 +57,12 @@ describe("coach answer methods", () => {
     expect(prompt).toMatch(/0\.5–1%/);
     expect(prompt).toMatch(/Stop creatine once water-loading starts/);
     expect(prompt).toMatch(/2\.8 lb a week/);
-    expect(prompt).toMatch(/which is too fast/);
+    expect(prompt).toMatch(/17 lb in 6 weeks is aggressive/);
     expect(prompt).toMatch(/160–162/);
-    expect(prompt).toMatch(/around 170/);
+    expect(prompt).toMatch(/fight at about 170/);
+    expect(prompt).toMatch(/1–2 light technical sessions/);
+    expect(prompt).toMatch(/No shared rallying closer/);
+    expect(prompt).not.toMatch(/Keep pushing forward/);
     expect(prompt).toMatch(/1\.5–2 lb a week/);
     expect(prompt).toMatch(/Do not write the same RIR on every week/);
     expect(prompt).toMatch(/No hard sparring in fight week/);
@@ -124,6 +128,33 @@ describe("coach answer methods", () => {
     expect(request[0]?.content).toContain("Speaking now as Cole");
     expect(request[0]?.content).toContain("next action in the round");
     expect(request.at(-1)?.content).toBe("Same question again");
+    const repeated = "What should I train this week?";
+    const switched = coachCompletionMessages({
+      system: cole,
+      coachName: "Cole",
+      message: repeated,
+      history: [
+        { role: "user", content: repeated },
+        {
+          role: "assistant",
+          content: "Skye's full week, word for word.",
+          authorCoachId: "skye",
+        },
+      ],
+    });
+    expect(switched[1]?.content).toBe(repeated);
+    expect(switched[2]?.content).toMatch(/Earlier coach reply omitted/);
+    expect(switched[2]?.content).not.toMatch(/word for word/);
+    const body = coachCompletionBody({
+      system: cole,
+      coachName: "Cole",
+      message: repeated,
+      history: [],
+      maxTokens: 400,
+    });
+    expect(body.temperature).toBe(0.4);
+    expect(body).not.toHaveProperty("seed");
+    expect(body.messages[0]?.content).toContain("Speaking now as Cole");
     expect(coachForTurn({ requestedId: "skye", profileId: "cole" }).id).toBe("cole");
     expect(coachForTurn({ requestedId: "cole" }).id).toBe("cole");
     expect(coachForTurn({ requestedId: "not-a-coach", profileId: "maya" }).id).toBe("maya");

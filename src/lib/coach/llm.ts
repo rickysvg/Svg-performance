@@ -3,7 +3,7 @@ import type { OfflineMemberFacts } from "@/lib/coach/member-facts";
 import { offlineReply, type OfflineReplyOptions } from "@/lib/coach/offline";
 import type { CoachRoute } from "@/lib/coach/router";
 import { chatFactsFromHistory } from "@/lib/coach/chat-facts";
-import { coachSpeakingLine, coachingStyleVoice } from "@/lib/coaches";
+import { coachSpeakingLine, coachingStyleVoice, isAiCoachId, resolveAiCoachByName } from "@/lib/coaches";
 import { styleInstructions, STYLE_LIMITS } from "@/lib/coach/styles";
 import { coachMethodology } from "@/lib/coach/methodology";
 import { safetyPreamble } from "@/lib/coach/safety";
@@ -27,6 +27,8 @@ export const HISTORY_CAP = 900;
 export type CoachHistoryMessage = {
   role: "user" | "assistant";
   content: string;
+  /** Stored on assistant rows. Not sent to the model. */
+  authorCoachId?: string | null;
 };
 
 export type CoachCompletionResult = {
@@ -128,21 +130,90 @@ export function buildCoachSystemPrompt(input: {
     .join("\n\n");
 }
 
-/** The messages array sent to the model. The system string must already include the coach. */
+const OMITTED_REPLY =
+  "Earlier coach reply omitted. Use the member's facts and answer again. Do not reuse that wording.";
+
+function sameQuestion(left: string, right: string) {
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const a = normalize(left);
+  const b = normalize(right);
+  return a.length > 12 && a === b;
+}
+
+/**
+ * Messages actually posted to the model.
+ * A previous coach's full answer, or the answer to this same question,
+ * is not sent back. That replay was coming out word for word on a persona switch.
+ */
 export function coachCompletionMessages(input: {
   system: string;
   history: CoachHistoryMessage[];
   message: string;
+  coachName?: string | null;
 }) {
+  const current = resolveAiCoachByName(input.coachName).id;
+  const history = input.history.map((row, index, all) => {
+    if (row.role !== "assistant") return { role: row.role, content: row.content };
+    const author = row.authorCoachId?.trim().toLowerCase();
+    const otherCoach = Boolean(author && isAiCoachId(author) && author !== current);
+    const previousUser = [...all.slice(0, index)].reverse().find((item) => item.role === "user");
+    const repeat = Boolean(previousUser && sameQuestion(previousUser.content, input.message));
+    if (otherCoach || repeat) return { role: "assistant" as const, content: OMITTED_REPLY };
+    return { role: "assistant" as const, content: row.content };
+  });
   return [
     { role: "system" as const, content: input.system },
-    ...input.history,
+    ...history,
     { role: "user" as const, content: input.message },
   ];
 }
 
+/** JSON body for the chat completion. No seed. Temperature stays off zero so coaches can differ. */
+export function coachCompletionBody(input: {
+  system: string;
+  history: CoachHistoryMessage[];
+  message: string;
+  coachName?: string | null;
+  maxTokens: number;
+}) {
+  return {
+    model: openAiModel(),
+    temperature: 0.4,
+    max_tokens: input.maxTokens,
+    stream: true as const,
+    messages: coachCompletionMessages(input),
+  };
+}
+
+export function coachPayloadDebug(input: {
+  coachName?: string | null;
+  system: string;
+  history: CoachHistoryMessage[];
+  message: string;
+  maxTokens: number;
+}) {
+  const body = coachCompletionBody(input);
+  const system = body.messages[0]?.content ?? "";
+  const replaced = body.messages.filter(
+    (row) => row.role === "assistant" && row.content === OMITTED_REPLY,
+  ).length;
+  return {
+    model: body.model,
+    temperature: body.temperature,
+    seed: null,
+    maxTokens: body.max_tokens,
+    coachName: resolveAiCoachByName(input.coachName).name,
+    systemHasPersona: system.includes("Speaking now as"),
+    systemHasFacts: system.includes("Chat facts already stated"),
+    systemHasMethods: system.includes("Answer methods"),
+    historyCount: input.history.length,
+    historyRoles: input.history.map((row) => row.role),
+    replacedOtherCoachCount: replaced,
+  };
+}
+
 export function coachThreadHistory(
-  messages: Array<{ role: string; content: string; refused?: boolean }>,
+  messages: Array<{ role: string; content: string; refused?: boolean; coachId?: string | null }>,
 ): CoachHistoryMessage[] {
   const usable = messages.filter((row) => {
     if (row.refused) return false;
@@ -152,6 +223,7 @@ export function coachThreadHistory(
   return usable.slice(-HISTORY_LIMIT).map((row) => ({
     role: row.role as "user" | "assistant",
     content: row.content.slice(0, HISTORY_CAP),
+    ...(row.role === "assistant" && row.coachId ? { authorCoachId: row.coachId } : {}),
   }));
 }
 
@@ -239,23 +311,24 @@ export async function* streamCoachCompletion(input: {
 
   let response: Response | null = null;
   try {
+    const completion = coachCompletionBody({
+      system: input.system,
+      history: input.history,
+      message: input.message,
+      coachName: input.coachName,
+      maxTokens: input.maxTokens,
+    });
+    if (process.env.VERCEL_ENV === "preview" || process.env.COACH_LOG_PAYLOAD === "1") {
+      console.info("[coach] completion payload", coachPayloadDebug(input));
+    }
     response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
+      cache: "no-store",
       headers: {
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        model: openAiModel(),
-        temperature: 0.4,
-        max_tokens: input.maxTokens,
-        stream: true,
-        messages: coachCompletionMessages({
-          system: input.system,
-          history: input.history,
-          message: input.message,
-        }),
-      }),
+      body: JSON.stringify(completion),
       signal,
     });
   } catch (error) {
