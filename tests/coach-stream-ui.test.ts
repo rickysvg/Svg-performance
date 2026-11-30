@@ -16,6 +16,9 @@ describe("SVG Coach streaming UI", () => {
       path.join(process.cwd(), "src/components/coach/useCoachStream.ts"),
       "utf8",
     );
+    expect(thread).toContain("data-coach-new-chat");
+    expect(thread).toContain("New chat");
+    expect(thread).toContain("data-coach-delete-chat");
     expect(thread).toContain("data-coach-stop");
     expect(thread).toContain("Stop");
     expect(thread).toContain("data-coach-typing");

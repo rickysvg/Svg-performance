@@ -4,7 +4,7 @@ import { freeCoachChatLabel, getCoachChatAccess } from "@/lib/coach-access";
 import { UpgradePreview } from "@/components/upgrade/UpgradePreview";
 import { getTrialState } from "@/lib/trial";
 import { aiRemainingLabel, getAiAllowance } from "@/lib/ai-usage";
-import { getMemberCoachThread } from "@/lib/coach/chat";
+import { getMemberCoachThread, listMemberCoachThreads, toCoachThreadMessage } from "@/lib/coach/chat";
 import { CoachLiveThread } from "@/components/coach/CoachLiveThread";
 import { CoachMessengerShell } from "@/components/coach/CoachMessengerShell";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
@@ -46,7 +46,10 @@ export default async function CoachPage() {
   const style = resolveCoachingStyle(profile?.coachingStyle);
   const planId = await getEffectivePlanId(user.id);
   const showVipCoaching = planId === "coaching";
-  const thread = await getMemberCoachThread(user.id);
+  const [thread, chats] = await Promise.all([
+    getMemberCoachThread(user.id),
+    listMemberCoachThreads(user.id),
+  ]);
   const remainingLabel = aiRemainingLabel(await getAiAllowance(user.id));
 
   return (
@@ -104,6 +107,7 @@ export default async function CoachPage() {
       ) : null}
       <CoachLiveThread
         threadId={thread.id}
+        chats={chats}
         viewerRole={user.role}
         coachName={coach.name}
         coachId={coach.id}
@@ -111,15 +115,7 @@ export default async function CoachPage() {
         coachThumb={coach.thumb}
         timeZone={tz}
         remainingLabel={remainingLabel}
-        initialMessages={thread.messages.map((message) => ({
-          id: message.id,
-          role: message.role,
-          content: message.content,
-          createdAt: message.createdAt.toISOString(),
-          refused: message.refused,
-          offline: message.offline,
-          authorCoachId: message.coachId || undefined,
-        }))}
+        initialMessages={thread.messages.map(toCoachThreadMessage)}
       />
     </CoachMessengerShell>
   );

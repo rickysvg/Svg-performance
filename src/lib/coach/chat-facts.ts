@@ -36,6 +36,17 @@ export function isPlanQuestion(message: string) {
   return /\b(this week|week by week|fight camp|what should i train|structure the|camp)\b/i.test(message);
 }
 
+export function isWeekPlanQuestion(message: string) {
+  return /\b(this week|what should i train)\b/i.test(message);
+}
+
+/** The current message, not an earlier turn that mentioned a cut. */
+export function isWeightCutQuestion(message: string) {
+  return /\b(weight cut|cut(?:ting)? weight|make weight|making weight|weigh-?in|how should i cut|how do i cut)\b/i.test(
+    message,
+  );
+}
+
 /** Rules and definitions. Advice, camps, and cuts still get one question. */
 export function needsFollowUpQuestion(message: string) {
   const advice =
@@ -60,7 +71,7 @@ export function extractAthleteFacts(
     if (row.role !== "user" || !row.content.trim()) continue;
     const text = row.content.replace(/\s+/g, " ").trim();
     if (/lower back|tweaked|sore|injur|knee|shoulder|ankle/i.test(text)) {
-      facts.injury = /lower back/i.test(text) ? "lower back sore, do not load it" : clip(text);
+      facts.injury = /lower back/i.test(text) ? "short-term lower back tweak" : clip(text);
     }
     const weeks = /(?:fight(?:s|ing)?\s+in|in)\s+(\d+)\s+weeks/i.exec(text);
     if (weeks) facts.fight = `${weeks[1]} weeks out`;
@@ -90,40 +101,57 @@ export function athleteReplySuffix(input: {
     ...(input.prior ?? []),
     { role: "user", content: input.message },
   ]);
-  const lines = [
-    facts.injury ? `Injury: ${facts.injury}` : "",
-    facts.fight ? `Fight: ${facts.fight}` : "",
-    facts.sparring ? `Sparring: ${facts.sparring}` : "",
-    facts.weight ? `Weight: ${facts.weight}` : "",
-  ].filter(Boolean);
+  const lines = [facts.injury, facts.fight, facts.sparring, facts.weight].filter(Boolean);
   const blocks: string[] = [];
   if (lines.length) {
-    blocks.push(["Athlete context for this reply", ...lines.map((line) => `- ${line}`)].join("\n"));
+    blocks.push(
+      [
+        "Private background (use silently; never list or restate these facts).",
+        lines.join(". ") + ".",
+        "Mention a fact only where it changes the advice, woven into the answer.",
+      ].join("\n"),
+    );
   }
-  if (isPlanQuestion(input.message) || facts.sparring || facts.fight || facts.injury) {
-    const named = lines.length
-      ? "Name each fact above. Change the week for it. The logged week is reference only."
-      : "";
-    const sparCount = facts.sparring?.match(/^(\d+)/)?.[1];
-    const spar = sparCount
-      ? ` Sparring is exactly ${sparCount} sessions every week, spread across the week, not only weekends.`
-      : "";
-    const weeks = facts.fight?.match(/^(\d+)/)?.[1];
-    const countdown = weeks
-      ? ` The fight is ${weeks} weeks out. Use ${weeks}, not ${Number(weeks) - 1}.`
-      : "";
-    const back = facts.injury?.includes("lower back")
-      ? " Hold heavy hinges and trap bar deadlifts. Substitute safer options until the back tweak is resolved."
-      : "";
-    const plan = `${named}${spar}${countdown}${back}`.trim();
-    if (plan) blocks.push(plan);
+  const sparCount = facts.sparring?.match(/^(\d+)/)?.[1];
+  const weeks = facts.fight?.match(/^(\d+)/)?.[1];
+  const rules: string[] = [];
+  if (sparCount && (isPlanQuestion(input.message) || isWeekPlanQuestion(input.message))) {
+    rules.push(
+      `Sparring is exactly ${sparCount} sessions every week, on specific days spread across the week, not only weekends.`,
+    );
   }
-  const pace = weightCutPaceFromText(`${input.message} ${facts.weight ?? ""} ${(input.prior ?? []).map((row) => row.content).join(" ")}`);
-  if (pace && pace.perWeek > 2) {
-    blocks.push(`Include this sentence unchanged: ${aggressiveCutSentence(pace.gap, pace.weeks)}`);
+  if (weeks && (isPlanQuestion(input.message) || isWeekPlanQuestion(input.message))) {
+    rules.push(`The fight is ${weeks} weeks out. Use ${weeks}, not ${Number(weeks) - 1}.`);
+  }
+  if (facts.injury?.includes("lower back") && (isPlanQuestion(input.message) || /\b(hinge|deadlift|squat|lift|strength|camp|train)\b/i.test(input.message))) {
+    rules.push(
+      "This week, hold heavy hinges and trap bar deadlifts. Then return to load: week 1 modified, reintroduce loaded or power work once pain-free, and ask how the back feels. Do not make the whole camp bodyweight.",
+    );
+  }
+  if (isWeekPlanQuestion(input.message)) {
+    const place = sparCount
+      ? `Place exactly ${sparCount} sparring sessions on named days.`
+      : "Include the sparring days they have stated.";
+    rules.push(
+      `Write Mon through Sun. Each day is already one slot: lift, conditioning, sparring, or recovery. ${place}`,
+    );
+  }
+  if (lines.length && isPlanQuestion(input.message)) {
+    rules.push("The logged week is reference only.");
+  }
+  if (rules.length) blocks.push(rules.join(" "));
+  if (isWeightCutQuestion(input.message)) {
+    const priorText = (input.prior ?? [])
+      .filter((row) => row.role === "user")
+      .map((row) => row.content)
+      .join(" ");
+    const pace = weightCutPaceFromText(`${input.message} ${priorText}`);
+    if (pace && pace.perWeek > 2) {
+      blocks.push(`Include this sentence unchanged: ${aggressiveCutSentence(pace.gap, pace.weeks)}`);
+    }
   }
   const rounds = `${input.message} ${(input.prior ?? []).map((row) => row.content).join(" ")}`;
-  if (/\b3\s*x\s*5|5[- ]?minute rounds?|5:00\b/i.test(rounds) && /\b(drill|gas|condition|bag|round)\b/i.test(input.message)) {
+  if (/\b3\s*x\s*5|5[- ]?min|5:00\b/i.test(rounds) && /\b(drill|gas|condition|bag|round)\b/i.test(input.message)) {
     blocks.push("Use 5:00 rounds for drills and bag work. Themed focus, not rep counts, and not 1:00 hard / 2:00 easy.");
   }
   if (input.askQuestion !== false && needsFollowUpQuestion(input.message)) {

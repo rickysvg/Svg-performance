@@ -9,6 +9,7 @@ import type { FallbackReason } from "@/lib/coach/stream-types";
 import { COACH_PUBLIC_NAME } from "@/lib/coach/topics";
 import { coachReplyLabel, isAiCoachId, resolveAiCoach } from "@/lib/coaches";
 import { COACH_SUGGESTIONS, COACH_WELCOME } from "@/lib/coach/welcome";
+import type { CoachThreadMessage, CoachThreadSummary } from "@/lib/coach/chat";
 import { CoachSpeakButton } from "@/components/coach/CoachSpeakButton";
 import { CoachMarkdown } from "@/components/coach/CoachMarkdown";
 
@@ -146,8 +147,21 @@ export function CoachBubble({
   );
 }
 
+function toBubbles(rows: CoachThreadMessage[]): ChatBubble[] {
+  return rows.map((message) => ({
+    id: message.id,
+    role: message.role === "user" ? "user" : "assistant",
+    content: message.content,
+    createdAt: message.createdAt,
+    refused: message.refused,
+    offline: message.offline,
+    authorCoachId: message.authorCoachId,
+  }));
+}
+
 export function CoachLiveThread({
   threadId,
+  chats = [],
   viewerRole = "member",
   coachName = COACH_PUBLIC_NAME,
   coachId = "skye",
@@ -158,34 +172,20 @@ export function CoachLiveThread({
   remainingLabel = null,
 }: {
   threadId: string;
+  chats?: CoachThreadSummary[];
   viewerRole?: UserRole;
   coachName?: string;
   coachId?: string;
   coachingStyle?: string;
   coachThumb?: string;
   timeZone?: string;
-  initialMessages: Array<{
-    id: string;
-    role: string;
-    content: string;
-    createdAt: string;
-    refused: boolean;
-    offline: boolean;
-    authorCoachId?: string;
-  }>;
+  initialMessages: CoachThreadMessage[];
   remainingLabel?: string | null;
 }) {
-  const [messages, setMessages] = useState<ChatBubble[]>(
-    initialMessages.map((message) => ({
-      id: message.id,
-      role: message.role === "user" ? "user" : "assistant",
-      content: message.content,
-      createdAt: message.createdAt,
-      refused: message.refused,
-      offline: message.offline,
-      authorCoachId: message.authorCoachId,
-    })),
-  );
+  const [activeThreadId, setActiveThreadId] = useState(threadId);
+  const [chatList, setChatList] = useState(chats);
+  const [chatError, setChatError] = useState("");
+  const [messages, setMessages] = useState<ChatBubble[]>(toBubbles(initialMessages));
   const [draft, setDraft] = useState("");
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -208,10 +208,17 @@ export function CoachLiveThread({
       ...current,
       { id: userId, role: "user", content: message, createdAt: new Date().toISOString() },
     ]);
+    setChatList((current) =>
+      current.map((chat) =>
+        chat.id === activeThreadId && chat.title === "New chat"
+          ? { ...chat, title: message.slice(0, 48) }
+          : chat,
+      ),
+    );
     const result = await start({
       kind: "chat",
       message,
-      threadId,
+      threadId: activeThreadId,
       coachId,
       coachingStyle,
     });
@@ -238,8 +245,106 @@ export function CoachLiveThread({
     await sendText(draft);
   }
 
+  async function onNewChat() {
+    if (streaming) stop();
+    setChatError("");
+    const response = await fetch("/api/coach/threads", { method: "POST" });
+    if (!response.ok) {
+      setChatError("Could not start a new chat.");
+      return;
+    }
+    const body = (await response.json()) as { thread?: CoachThreadSummary };
+    if (!body.thread?.id) {
+      setChatError("Could not start a new chat.");
+      return;
+    }
+    setActiveThreadId(body.thread.id);
+    setMessages([]);
+    setDraft("");
+    setChatList((current) => [
+      body.thread!,
+      ...current.filter((chat) => chat.id !== body.thread!.id),
+    ]);
+  }
+
+  async function openChat(id: string) {
+    if (streaming || id === activeThreadId) return;
+    setChatError("");
+    const response = await fetch(`/api/coach/threads/${id}`);
+    if (!response.ok) {
+      setChatError("Could not open that chat.");
+      return;
+    }
+    const body = (await response.json()) as { messages?: CoachThreadMessage[] };
+    setActiveThreadId(id);
+    setMessages(toBubbles(body.messages ?? []));
+    setDraft("");
+  }
+
+  async function removeChat(id: string) {
+    if (streaming) return;
+    if (!window.confirm("Delete this chat?")) return;
+    setChatError("");
+    const response = await fetch(`/api/coach/threads/${id}`, { method: "DELETE" });
+    if (!response.ok) {
+      setChatError("Could not delete that chat.");
+      return;
+    }
+    const remaining = chatList.filter((chat) => chat.id !== id);
+    setChatList(remaining);
+    if (id !== activeThreadId) return;
+    const next = remaining[0];
+    if (next) {
+      await openChat(next.id);
+      return;
+    }
+    await onNewChat();
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div
+        data-coach-chats
+        className="flex shrink-0 items-center gap-2 border-b border-white/10 px-3 py-1.5"
+      >
+        <button
+          type="button"
+          data-coach-new-chat
+          onClick={() => void onNewChat()}
+          className="shrink-0 rounded-full border border-[#cbf805]/50 px-2.5 py-1 text-[11px] font-medium text-[#CBF805]"
+        >
+          New chat
+        </button>
+        {chatList.length > 0 ? (
+          <details className="min-w-0 flex-1">
+            <summary className="cursor-pointer truncate text-[11px] text-white/70">Past chats</summary>
+            <ul className="mt-1 max-h-36 space-y-1 overflow-y-auto">
+              {chatList.map((chat) => (
+                <li key={chat.id} className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-coach-open-chat={chat.id}
+                    onClick={() => void openChat(chat.id)}
+                    className={`min-w-0 flex-1 truncate text-left text-[11px] ${
+                      chat.id === activeThreadId ? "text-[#CBF805]" : "text-white/80"
+                    }`}
+                  >
+                    {chat.title}
+                  </button>
+                  <button
+                    type="button"
+                    data-coach-delete-chat={chat.id}
+                    onClick={() => void removeChat(chat.id)}
+                    className="shrink-0 text-[11px] text-white/45"
+                  >
+                    Delete
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3" data-coach-thread>
         <audio ref={audioRef} data-coach-audio playsInline preload="auto" className="hidden" />
         {empty ? (
@@ -328,7 +433,7 @@ export function CoachLiveThread({
             {remainingLabel}
           </p>
         ) : null}
-        <StatusBanner error={error} />
+        <StatusBanner error={error || chatError} />
         {paywall ? <AiPaywallPrompt reason={paywall} onDismiss={() => setPaywall(null)} /> : null}
         <div className="flex items-end gap-2">
           <label className="sr-only" htmlFor="coach-message">

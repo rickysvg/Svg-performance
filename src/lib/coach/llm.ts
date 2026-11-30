@@ -123,7 +123,7 @@ export function buildCoachSystemPrompt(input: {
     input.ownSummary,
     input.memberProfile?.trim() || "",
     planBlock,
-    "Athlete facts for this turn, when any exist, are on the latest user message under Athlete context. Obey that block. The logged week is reference only.",
+    "Athlete facts for this turn, when any exist, are private background on the latest user message. Use them silently. Never list or restate them.",
     coachSpeakingLine(input.coachName, input.message),
   ]
     .filter(Boolean)
@@ -212,7 +212,7 @@ export function coachPayloadDebug(input: {
     coachName: resolveAiCoachByName(input.coachName).name,
     systemHasPersona: system.includes("Speaking now as"),
     systemHasFacts: system.includes("Athlete context for this reply"),
-    lastUserHasFacts: latest.includes("Athlete context for this reply"),
+    lastUserHasFacts: latest.includes("use silently"),
     systemHasMethods: system.includes("Answer methods"),
     historyCount: input.history.length,
     historyRoles: input.history.map((row) => row.role),

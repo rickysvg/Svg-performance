@@ -176,7 +176,10 @@ describe("coach answer methods", () => {
     }));
     const message = "What should I train this week?";
     const suffix = athleteReplySuffix({ prior: [early, ...filler], message });
-    expect(suffix).toMatch(/Athlete context for this reply/);
+    expect(suffix).toMatch(/use silently; never list or restate these facts/);
+    expect(suffix).toMatch(/Mention a fact only where it changes the advice/);
+    expect(suffix).not.toMatch(/Name each fact/);
+    expect(suffix).not.toMatch(/Injury:/);
     expect(suffix).toMatch(/lower back/);
     expect(suffix).toMatch(/6 weeks out/);
     expect(suffix).toMatch(/3x\/week/);
@@ -184,9 +187,12 @@ describe("coach answer methods", () => {
     expect(suffix).toMatch(/not only weekends/);
     expect(suffix).toMatch(/Use 6, not 5/);
     expect(suffix).toMatch(/trap bar deadlifts/);
-    expect(suffix).toMatch(/Logged week is reference only|reference only/);
+    expect(suffix).toMatch(/pain-free/);
+    expect(suffix).toMatch(/Mon through Sun/);
+    expect(suffix).toMatch(/reference only/);
     expect(suffix).toMatch(/one specific question/);
     expect(suffix).not.toMatch(/ready to adjust/i);
+    expect(suffix).not.toMatch(/Dropping 17 lb/);
     const windowed = filler.slice(-16);
     expect(windowed.some((row) => row.content.includes("lower back"))).toBe(false);
     const request = coachCompletionMessages({
@@ -200,7 +206,7 @@ describe("coach answer methods", () => {
     });
     const latest = request.at(-1)?.content ?? "";
     expect(latest.startsWith(message)).toBe(true);
-    expect(latest).toContain("Athlete context for this reply");
+    expect(latest).toContain("use silently");
     expect(latest).toContain("lower back");
     expect(request[0]?.content).not.toContain("lower back");
   });
@@ -212,6 +218,27 @@ describe("coach answer methods", () => {
     });
     expect(suffix).toMatch(/5:00 rounds/);
     expect(suffix).toMatch(/not 1:00 hard/);
+  });
+
+  it("omits the aggressive cut sentence on questions that are not about the cut", () => {
+    const prior = [
+      {
+        role: "user",
+        content:
+          "I'm a 155 lb amateur, fight in 6 weeks, walking around at 172. Sparring 3x/week. I tweaked my lower back.",
+      },
+    ];
+    for (const message of [
+      "What should I train this week?",
+      "How do I stop a double leg in wrestling?",
+      "Give me bag rounds for a 5 minute fight.",
+      "Should I keep creatine during a cut?",
+      "I gas out in round 2 of 3x5 min rounds. What drills should I do?",
+    ]) {
+      const suffix = athleteReplySuffix({ prior, message });
+      expect(suffix, message).not.toMatch(/Dropping 17 lb/);
+      expect(suffix, message).not.toMatch(/Include this sentence unchanged/);
+    }
   });
 
   it("requires the fixed aggressive sentence when the cut is faster than 2 lb a week", () => {

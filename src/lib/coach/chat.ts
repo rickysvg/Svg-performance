@@ -88,6 +88,90 @@ async function replyWithCoach(input: {
   };
 }
 
+export type CoachThreadSummary = {
+  id: string;
+  updatedAt: string;
+  title: string;
+};
+
+export type CoachThreadMessage = {
+  id: string;
+  role: string;
+  content: string;
+  createdAt: string;
+  refused: boolean;
+  offline: boolean;
+  authorCoachId?: string;
+};
+
+function threadTitle(content: string | undefined) {
+  const title = (content ?? "").replace(/\s+/g, " ").trim();
+  return title ? title.slice(0, 48) : "New chat";
+}
+
+export function toCoachThreadMessage(message: {
+  id: string;
+  role: string;
+  content: string;
+  createdAt: Date;
+  refused: boolean;
+  offline: boolean;
+  coachId?: string | null;
+}): CoachThreadMessage {
+  return {
+    id: message.id,
+    role: message.role,
+    content: message.content,
+    createdAt: message.createdAt.toISOString(),
+    refused: message.refused,
+    offline: message.offline,
+    ...(message.coachId ? { authorCoachId: message.coachId } : {}),
+  };
+}
+
+/** Recent chats for the switcher. Titles are the first thing the member typed. */
+export async function listMemberCoachThreads(userId: string): Promise<CoachThreadSummary[]> {
+  const threads = await prisma.chatThread.findMany({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    take: 20,
+    include: {
+      messages: {
+        where: { role: "user" },
+        orderBy: { createdAt: "asc" },
+        take: 1,
+        select: { content: true },
+      },
+    },
+  });
+  return threads.map((thread) => ({
+    id: thread.id,
+    updatedAt: thread.updatedAt.toISOString(),
+    title: threadTitle(thread.messages[0]?.content),
+  }));
+}
+
+/**
+ * A fresh thread. An empty latest thread is reused so New chat does not
+ * stack blank conversations. Old messages stay on the previous thread.
+ */
+export async function startMemberCoachThread(userId: string) {
+  const latest = await prisma.chatThread.findFirst({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    include: { _count: { select: { messages: true } } },
+  });
+  if (latest && latest._count.messages === 0) return latest;
+  return prisma.chatThread.create({
+    data: { userId, topic: "", art: "" },
+  });
+}
+
+export async function deleteMemberCoachThread(userId: string, threadId: string) {
+  const thread = await getThreadForUser(threadId, userId);
+  await prisma.chatThread.delete({ where: { id: thread.id } });
+}
+
 /** The member's one coach thread: the latest conversation, or a new general thread. */
 export async function getMemberCoachThread(userId: string) {
   const existing = await prisma.chatThread.findFirst({
