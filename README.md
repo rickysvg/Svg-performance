@@ -78,7 +78,7 @@ See `.env.example`. Names only — put real values in your private `.env`:
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASS` `SMTP_FROM` | Optional mail. Empty in production turns off self-serve password reset (same message for every email, no link on screen). Local development can still show a one-time link. Reminders stay **in-app on Home only** until SMTP is set |
 | `ADMIN_BOOTSTRAP_EMAIL` | Optional. Seed promotes this existing account to admin |
 | `ADMIN_EMAILS` | Optional. Comma-separated emails that can open the form-check review queue, along with any account whose role is already admin |
-| `OPENAI_API_KEY` `COACH_MODEL` `OPENAI_MODEL` | Required for live SVG Coach. Empty key means members get short built-in answers only. `COACH_MODEL` overrides `OPENAI_MODEL`. Default model is `gpt-4o-mini` |
+| `OPENAI_API_KEY` `COACH_MODEL` | Required for live SVG Coach. Empty key means members get short built-in answers only. Default model is `gpt-4.1-mini`. `COACH_MODEL` overrides it. |
 | `COACH_LLM_TIMEOUT_MS` | Optional. First-byte timeout for the live coach call, in milliseconds. Default `20000` |
 | `STRIPE_SECRET_KEY` | Stripe secret. Test keys (`sk_test_` / `rk_test_`) everywhere except production. Live keys (`sk_live_` / `rk_live_`) work only when `VERCEL_ENV=production` |
 | `STRIPE_WEBHOOK_SECRET` | Optional. Needed to verify webhooks |

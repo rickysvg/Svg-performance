@@ -11,6 +11,11 @@ export type AthleteChatFacts = {
   weight?: string;
 };
 
+export function aggressiveCutSentence(gap: number, weeks: number) {
+  const pounds = Number.isInteger(gap) ? String(gap) : String(gap);
+  return `Dropping ${pounds} lb in ${weeks} weeks is aggressive; the safer options are reaching ~160–162 by fight week plus a supervised water cut, or fighting at ~170.`;
+}
+
 export function weightCutPace(current: number, target: number, weeks: number) {
   if (!Number.isFinite(current) || !Number.isFinite(target) || !Number.isFinite(weeks)) return null;
   if (weeks <= 0 || current <= target) return null;
@@ -95,26 +100,36 @@ export function athleteReplySuffix(input: {
   if (lines.length) {
     blocks.push(["Athlete context for this reply", ...lines.map((line) => `- ${line}`)].join("\n"));
   }
-  if (isPlanQuestion(input.message)) {
+  if (isPlanQuestion(input.message) || facts.sparring || facts.fight || facts.injury) {
     const named = lines.length
-      ? "Name each fact above in the plan and change the week for it."
-      : "Ask one short question for any missing injury, fight date, or sparring count.";
-    const spar =
-      facts.sparring === "3x/week"
-        ? " Every camp week includes 3 sparring sessions."
-        : facts.sparring
-          ? ` Every camp week includes ${facts.sparring} sparring.`
-          : "";
-    blocks.push(`Logged week is reference only. ${named}${spar}`);
+      ? "Name each fact above. Change the week for it. The logged week is reference only."
+      : "";
+    const sparCount = facts.sparring?.match(/^(\d+)/)?.[1];
+    const spar = sparCount
+      ? ` Sparring is exactly ${sparCount} sessions every week, spread across the week, not only weekends.`
+      : "";
+    const weeks = facts.fight?.match(/^(\d+)/)?.[1];
+    const countdown = weeks
+      ? ` The fight is ${weeks} weeks out. Use ${weeks}, not ${Number(weeks) - 1}.`
+      : "";
+    const back = facts.injury?.includes("lower back")
+      ? " Hold heavy hinges and trap bar deadlifts. Substitute safer options until the back tweak is resolved."
+      : "";
+    const plan = `${named}${spar}${countdown}${back}`.trim();
+    if (plan) blocks.push(plan);
   }
-  const pace = weightCutPaceFromText(`${input.message} ${facts.weight ?? ""}`);
+  const pace = weightCutPaceFromText(`${input.message} ${facts.weight ?? ""} ${(input.prior ?? []).map((row) => row.content).join(" ")}`);
   if (pace && pace.perWeek > 2) {
-    blocks.push(
-      `${pace.gap} lb in ${pace.weeks} weeks is aggressive (about ${pace.perWeek} lb/week). Offer fighting at about 170.`,
-    );
+    blocks.push(`Include this sentence unchanged: ${aggressiveCutSentence(pace.gap, pace.weeks)}`);
+  }
+  const rounds = `${input.message} ${(input.prior ?? []).map((row) => row.content).join(" ")}`;
+  if (/\b3\s*x\s*5|5[- ]?minute rounds?|5:00\b/i.test(rounds) && /\b(drill|gas|condition|bag|round)\b/i.test(input.message)) {
+    blocks.push("Use 5:00 rounds for drills and bag work. Themed focus, not rep counts, and not 1:00 hard / 2:00 easy.");
   }
   if (input.askQuestion !== false && needsFollowUpQuestion(input.message)) {
-    blocks.push("End with exactly one short question.");
+    blocks.push(
+      "End with exactly one specific question about this reply.",
+    );
   }
   return blocks.join("\n\n");
 }

@@ -42,7 +42,7 @@ export function openAiApiKey() {
 }
 
 export function openAiModel() {
-  return process.env.COACH_MODEL?.trim() || process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
+  return process.env.COACH_MODEL?.trim() || "gpt-4.1-mini";
 }
 
 export function isOpenAiConfigured() {
@@ -211,7 +211,8 @@ export function coachPayloadDebug(input: {
     maxTokens: body.max_tokens,
     coachName: resolveAiCoachByName(input.coachName).name,
     systemHasPersona: system.includes("Speaking now as"),
-    systemHasFacts: latest.includes("Athlete context for this reply"),
+    systemHasFacts: system.includes("Athlete context for this reply"),
+    lastUserHasFacts: latest.includes("Athlete context for this reply"),
     systemHasMethods: system.includes("Answer methods"),
     historyCount: input.history.length,
     historyRoles: input.history.map((row) => row.role),
@@ -335,7 +336,17 @@ export async function* streamCoachCompletion(input: {
       athleteSuffix,
     });
     if (process.env.VERCEL_ENV === "preview" || process.env.COACH_LOG_PAYLOAD === "1") {
-      console.info("[coach] completion payload", coachPayloadDebug(input));
+      console.info(
+        "[coach] completion payload",
+        coachPayloadDebug({
+          coachName: input.coachName,
+          system: input.system,
+          history: input.history,
+          message: input.message,
+          maxTokens: input.maxTokens,
+          athleteSuffix,
+        }),
+      );
     }
     response = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",

@@ -71,7 +71,9 @@ export default async function CoachPage() {
             <span className="h-2 w-2 shrink-0 rounded-full bg-[#CBF805]" aria-hidden />
             <span className="sr-only">Online</span>
           </div>
-          <p className="mt-0.5 truncate text-[11px] text-white/70">{style.label} style</p>
+          <p className="mt-0.5 truncate text-[11px] text-white/70" data-coach-header-style>
+            {coach.vibe.split(".")[0]}
+          </p>
         </div>
         {showVipCoaching ? (
           <Link

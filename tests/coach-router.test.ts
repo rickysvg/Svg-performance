@@ -182,7 +182,7 @@ describe("coach live and offline paths", () => {
     expect(system).not.toMatch(/Give one or two technical cues/);
     expect(payload.messages.at(-1)?.role).toBe("user");
     expect(payload.messages.at(-1)?.content.startsWith(CAGE_Q)).toBe(true);
-    expect(payload.messages.at(-1)?.content).toMatch(/End with exactly one short question/);
+    expect(payload.messages.at(-1)?.content).toMatch(/End with exactly one specific question/);
   });
 
   it("answers the incident question offline without the canned line when the key is missing", async () => {

@@ -4,6 +4,7 @@ import {
   buildCoachSystemPrompt,
   coachCompletionBody,
   coachCompletionMessages,
+  coachPayloadDebug,
   coachThreadHistory,
   HISTORY_LIMIT,
   openAiModel,
@@ -179,9 +180,13 @@ describe("coach answer methods", () => {
     expect(suffix).toMatch(/lower back/);
     expect(suffix).toMatch(/6 weeks out/);
     expect(suffix).toMatch(/3x\/week/);
-    expect(suffix).toMatch(/3 sparring sessions/);
-    expect(suffix).toMatch(/Logged week is reference only/);
-    expect(suffix).toMatch(/End with exactly one short question/);
+    expect(suffix).toMatch(/exactly 3 sessions every week/);
+    expect(suffix).toMatch(/not only weekends/);
+    expect(suffix).toMatch(/Use 6, not 5/);
+    expect(suffix).toMatch(/trap bar deadlifts/);
+    expect(suffix).toMatch(/Logged week is reference only|reference only/);
+    expect(suffix).toMatch(/one specific question/);
+    expect(suffix).not.toMatch(/ready to adjust/i);
     const windowed = filler.slice(-16);
     expect(windowed.some((row) => row.content.includes("lower back"))).toBe(false);
     const request = coachCompletionMessages({
@@ -200,13 +205,22 @@ describe("coach answer methods", () => {
     expect(request[0]?.content).not.toContain("lower back");
   });
 
-  it("requires aggressive and a class around 170 when the cut is faster than 2 lb a week", () => {
+  it("requires 5:00 rounds when the fighter competes in 5-minute rounds", () => {
+    const suffix = athleteReplySuffix({
+      prior: [],
+      message: "I gas out in round 2 of 3x5 min rounds. What drills should I do?",
+    });
+    expect(suffix).toMatch(/5:00 rounds/);
+    expect(suffix).toMatch(/not 1:00 hard/);
+  });
+
+  it("requires the fixed aggressive sentence when the cut is faster than 2 lb a week", () => {
     const message =
       "I'm a 155 lb amateur MMA fighter, fight in 6 weeks, walking around at 172. How should I cut weight safely?";
     const suffix = athleteReplySuffix({ prior: [], message });
-    expect(suffix).toMatch(/aggressive/i);
-    expect(suffix).toMatch(/about 170/);
-    expect(suffix).toMatch(/End with exactly one short question/);
+    expect(suffix).toContain(
+      "Include this sentence unchanged: Dropping 17 lb in 6 weeks is aggressive; the safer options are reaching ~160–162 by fight week plus a supervised water cut, or fighting at ~170.",
+    );
   });
 
   it("skips the follow-up question on a simple rule question", () => {
@@ -217,15 +231,38 @@ describe("coach answer methods", () => {
     expect(suffix).not.toMatch(/End with exactly one short question/);
   });
 
-  it("varies Skye's closer and reads COACH_MODEL", () => {
+  it("varies Skye's closer and defaults to gpt-4.1-mini", () => {
     expect(skyeCloseFor("jab rounds")).not.toBe(skyeCloseFor("camp taper and sparring"));
     const previous = process.env.COACH_MODEL;
+    delete process.env.COACH_MODEL;
+    expect(openAiModel()).toBe("gpt-4.1-mini");
     process.env.COACH_MODEL = "gpt-4o-mini";
     expect(openAiModel()).toBe("gpt-4o-mini");
-    process.env.COACH_MODEL = "gpt-4.1-mini";
-    expect(openAiModel()).toBe("gpt-4.1-mini");
     if (previous === undefined) delete process.env.COACH_MODEL;
     else process.env.COACH_MODEL = previous;
+  });
+
+  it("logs facts on the user message separately from the system prompt", () => {
+    const suffix = athleteReplySuffix({
+      prior: [
+        {
+          role: "user",
+          content: "Fight in 6 weeks. Sparring 3x/week. Walking around at 172. I'm a 155 lb amateur.",
+        },
+      ],
+      message: "What should I train this week?",
+    });
+    const debug = coachPayloadDebug({
+      system: "Answer methods. Speaking now as Skye.",
+      history: [],
+      message: "What should I train this week?",
+      coachName: "Skye",
+      maxTokens: 400,
+      athleteSuffix: suffix,
+    });
+    expect(debug.systemHasFacts).toBe(false);
+    expect(debug.lastUserHasFacts).toBe(true);
+    expect(debug.model).toBe(openAiModel());
   });
 });
 
