@@ -17,7 +17,13 @@ import { coachMethodology } from "@/lib/coach/methodology";
 import { formatMemberContext, stanceFromNotes } from "@/lib/coach/member-context";
 import { classifyQuestion } from "@/lib/coach/router";
 import { detectSafetyRefusal } from "@/lib/coach/safety";
-import { athleteReplySuffix, backHoldSentence, ensureRequiredSentences } from "@/lib/coach/chat-facts";
+import {
+  athleteReplySuffix,
+  backHoldSentence,
+  ensureRequiredSentences,
+  isWeightCutQuestion,
+  requiredCutSentence,
+} from "@/lib/coach/chat-facts";
 import { coachForTurn, coachingStyleVoice, skyeCloseFor } from "@/lib/coaches";
 
 const CATCHPHRASES = [
@@ -190,7 +196,8 @@ describe("coach answer methods", () => {
     expect(suffix).toMatch(/exactly 3 sessions every week/);
     expect(suffix).toMatch(/not only weekends/);
     expect(suffix).toMatch(/Use 6, not 5/);
-    expect(suffix).toMatch(/Hold the trap bar/);
+    expect(suffix).toMatch(/do not prescribe hinges/);
+    expect(suffix).not.toMatch(/The % and RIR are for later/);
     expect(suffix).toMatch(/pain-free/);
     expect(suffix).toMatch(/Mon through Sun/);
     expect(suffix).toMatch(/reference only/);
@@ -245,7 +252,7 @@ describe("coach answer methods", () => {
     ]) {
       const suffix = athleteReplySuffix({ prior, message });
       expect(suffix, message).not.toMatch(/Dropping 17 lb/);
-      expect(suffix, message).not.toMatch(/fighting at ~170/);
+      expect(suffix, message).not.toMatch(/fighting at about 170/);
       if (/\bcreatine\b/i.test(message)) {
         expect(suffix, message).toMatch(/Stop creatine once water-loading starts/);
       } else {
@@ -295,9 +302,46 @@ describe("coach answer methods", () => {
         "Reach 160–162 by fight week plus a water cut. Avoid dehydration methods like saunas or water loading.",
     });
     expect(cut.startsWith("Dropping 17 lb")).toBe(true);
-    expect(cut).toMatch(/fighting at ~170/);
+    expect(cut).toMatch(/fighting at about 170/);
     expect(cut).toMatch(/Any water cut should be supervised/);
     expect(cut).not.toMatch(/avoid dehydration methods like saunas or water loading/i);
+  });
+
+  it("matches Timmy's fight-at wording and does not use tildes", () => {
+    const message =
+      "I fight at 155 and I'm walking around at 172. Fight is 6 weeks out. How should I cut weight safely and when should I start the water cut?";
+    expect(isWeightCutQuestion(message)).toBe(true);
+    const sentence = requiredCutSentence(message, []);
+    expect(sentence).toMatch(/fighting at about 170/);
+    expect(sentence).toMatch(/around 160-162/);
+    expect(sentence).not.toMatch(/~/);
+    const out = ensureRequiredSentences({
+      message,
+      prior: [],
+      content: "Reach around 160-162 by fight week plus a supervised water cut.",
+    });
+    expect(out.startsWith("Dropping 17 lb")).toBe(true);
+    expect(out).toMatch(/fighting at about 170/);
+  });
+
+  it("replaces a whole hinge line and does not paste the trap-bar paragraph onto a week plan", () => {
+    const prior = [{ role: "user", content: "I tweaked my lower back. Sparring 3x/week." }];
+    const plan = ensureRequiredSentences({
+      message: "What should I train this week?",
+      prior,
+      content:
+        "Keep the deadlifts and heavy hinges off until your back feels pain-free. Thu: kettlebell swings.",
+    });
+    expect(plan).toContain("Keep the deadlifts and heavy hinges off");
+    expect(plan).not.toMatch(/a carry or a row and heavy hinges/);
+    expect(plan).toMatch(/Thu: a carry or a row/);
+    expect(plan).not.toMatch(/The % and RIR are for later/);
+    const load = ensureRequiredSentences({
+      message: "How heavy should my trap bar deadlift be if my 1RM is 405?",
+      prior,
+      content: "325-345, keep it lighter.",
+    });
+    expect(load).toContain(backHoldSentence());
   });
 
   it("holds the trap bar this week when a back tweak is active", () => {
@@ -333,7 +377,7 @@ describe("coach answer methods", () => {
       { role: "assistant", content: "Still 160–162 plus a supervised water cut. About 2.8 lb a week is aggressive." },
     ];
     const suffix = athleteReplySuffix({ prior, message });
-    expect(suffix).toContain("fighting at ~170");
+    expect(suffix).toContain("fighting at about 170");
     const request = coachCompletionMessages({
       system: "Answer methods.",
       coachName: "Skye",
@@ -344,20 +388,20 @@ describe("coach answer methods", () => {
     const assistants = request.filter((row) => row.role === "assistant");
     expect(assistants).toHaveLength(2);
     expect(assistants.every((row) => row.content.includes("omitted"))).toBe(true);
-    expect(request.at(-1)?.content).toContain("fighting at ~170");
+    expect(request.at(-1)?.content).toContain("fighting at about 170");
     const dropped = ensureRequiredSentences({
       message,
       prior,
       content: "This is aggressive, about 2.8 lb a week. Reach 160–162 by fight week plus a supervised water cut.",
     });
-    expect(dropped).toMatch(/fighting at ~170/);
+    expect(dropped).toMatch(/fighting at about 170/);
     const moved = ensureRequiredSentences({
       message,
       prior,
       content: "Reach 160–162 by fight week plus a supervised water cut, or move up.",
     });
-    expect(moved).toMatch(/fighting at ~170/);
-    expect(moved.indexOf("fighting at ~170")).toBeLessThan(moved.indexOf("move up"));
+    expect(moved).toMatch(/fighting at about 170/);
+    expect(moved.indexOf("fighting at about 170")).toBeLessThan(moved.indexOf("move up"));
   });
 
   it("appends both cut options when the reply drops fighting at 170", () => {
@@ -368,10 +412,10 @@ describe("coach answer methods", () => {
       prior: [],
       content: "Get to about 160–162 by fight week, then a supervised water cut.",
     });
-    expect(dropped).toContain("reaching ~160–162 by fight week plus a supervised water cut");
-    expect(dropped).toContain("fighting at ~170");
+    expect(dropped).toContain("reaching around 160-162 by fight week plus a supervised water cut");
+    expect(dropped).toContain("fighting at about 170");
     const full =
-      "Dropping 17 lb in 6 weeks is aggressive; the safer options are reaching ~160–162 by fight week plus a supervised water cut, or fighting at ~170.";
+      "Dropping 17 lb in 6 weeks is aggressive; the safer options are reaching around 160-162 by fight week plus a supervised water cut, or fighting at about 170.";
     expect(ensureRequiredSentences({ message, prior: [], content: full })).toBe(full);
   });
 
@@ -380,7 +424,7 @@ describe("coach answer methods", () => {
       "I'm a 155 lb amateur MMA fighter, fight in 6 weeks, walking around at 172. How should I cut weight safely?";
     const suffix = athleteReplySuffix({ prior: [], message });
     expect(suffix).toContain(
-      "Include this sentence unchanged: Dropping 17 lb in 6 weeks is aggressive; the safer options are reaching ~160–162 by fight week plus a supervised water cut, or fighting at ~170.",
+      "Include this sentence unchanged: Dropping 17 lb in 6 weeks is aggressive; the safer options are reaching around 160-162 by fight week plus a supervised water cut, or fighting at about 170.",
     );
   });
 
@@ -527,7 +571,7 @@ describe("coach chat memory and markdown", () => {
     expect(suffix).toMatch(/Stop creatine once water-loading starts/);
     expect(suffix).toMatch(/Do not mention the back/);
     expect(suffix).not.toContain(backHoldSentence());
-    expect(suffix).not.toMatch(/fighting at ~170/);
+    expect(suffix).not.toMatch(/fighting at about 170/);
     expect(promptFor("thanks")).toMatch(/one or two sentences/);
     expect(promptFor("thanks")).not.toMatch(/Use these section names/);
     expect(promptFor("How do I throw a jab?")).toMatch(/Position/);

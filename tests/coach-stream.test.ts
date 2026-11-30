@@ -11,7 +11,6 @@ import {
 } from "@/lib/coach/stream";
 import { coachStreamForTest } from "@/app/api/coach/stream/route";
 import { startTrialForUser } from "@/lib/trial";
-import { TIMMY_QA_QUESTIONS } from "../evals/coach/timmy-qa";
 
 async function makeCoachUser(email: string) {
   const user = await makeUser(email);
@@ -53,7 +52,8 @@ describe("SVG Coach streaming", () => {
     const previousKey = process.env.OPENAI_API_KEY;
     delete process.env.OPENAI_API_KEY;
     const user = await makeCoachUser("stream-cut@example.com");
-    const message = TIMMY_QA_QUESTIONS[0].message;
+    const message =
+      "I fight at 155 and I'm walking around at 172. Fight is 6 weeks out. How should I cut weight safely and when should I start the water cut?";
     const events: string[] = [];
     const result = await runCoachChatStream({
       user,
@@ -64,14 +64,14 @@ describe("SVG Coach streaming", () => {
       },
     });
     expect(result.content.startsWith("Dropping 17 lb in 6 weeks is aggressive")).toBe(true);
-    expect(result.content).toMatch(/fighting at ~170/);
+    expect(result.content).toMatch(/fighting at about 170/);
     expect(result.content).toMatch(/supervised water cut/);
-    expect(events.join("")).toMatch(/fighting at ~170/);
+    expect(events.join("")).toMatch(/fighting at about 170/);
     const stored = await prisma.chatMessage.findUnique({ where: { id: result.messageId } });
     expect(stored?.content).toBe(result.content);
     const response = await coachStreamResponse(user, { kind: "chat", message });
     const raw = await response.text();
-    expect(raw).toMatch(/fighting at ~170/);
+    expect(raw).toMatch(/fighting at about 170/);
     expect(raw).toContain("\"type\":\"delta\"");
     if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
     else process.env.OPENAI_API_KEY = previousKey;

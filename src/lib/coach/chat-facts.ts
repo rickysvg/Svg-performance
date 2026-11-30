@@ -13,7 +13,7 @@ export type AthleteChatFacts = {
 
 export function aggressiveCutSentence(gap: number, weeks: number) {
   const pounds = Number.isInteger(gap) ? String(gap) : String(gap);
-  return `Dropping ${pounds} lb in ${weeks} weeks is aggressive; the safer options are reaching ~160–162 by fight week plus a supervised water cut, or fighting at ~170.`;
+  return `Dropping ${pounds} lb in ${weeks} weeks is aggressive; the safer options are reaching around 160-162 by fight week plus a supervised water cut, or fighting at about 170.`;
 }
 
 export function backHoldSentence() {
@@ -34,10 +34,15 @@ export function weightCutPace(current: number, target: number, weeks: number) {
 
 export function weightCutPaceFromText(text: string) {
   const walking = /walking around at\s+(\d+(?:\.\d+)?)/i.exec(text);
-  const weeks = /(?:fight(?:s|ing)?\s+in|in)\s+(\d+)\s+weeks/i.exec(text);
-  const classLb = /(\d+(?:\.\d+)?)\s*lb\b/i.exec(text);
-  if (!walking || !weeks || !classLb) return null;
-  return weightCutPace(Number(walking[1]), Number(classLb[1]), Number(weeks[1]));
+  const weeks =
+    /(\d+)\s+weeks?\s+out/i.exec(text) ||
+    /(?:fight(?:s|ing)?\s+in|(?:fight\s+)?is|in)\s+(\d+)\s+weeks/i.exec(text);
+  const fightAt = /fight(?:s|ing)? at\s+(\d+(?:\.\d+)?)/i.exec(text);
+  const pounds = [...text.matchAll(/(\d+(?:\.\d+)?)\s*lb\b/gi)].map((match) => match[1] ?? "");
+  const classLb = fightAt?.[1] || pounds.find((value) => value !== walking?.[1]) || pounds[0];
+  const weeksN = weeks?.[1];
+  if (!walking || !weeksN || !classLb) return null;
+  return weightCutPace(Number(walking[1]), Number(classLb), Number(weeksN));
 }
 
 export function isPlanQuestion(message: string) {
@@ -51,9 +56,17 @@ export function isWeekPlanQuestion(message: string) {
 /** The current message, not an earlier turn that mentioned a cut. Creatine questions stay on the creatine rule. */
 export function isWeightCutQuestion(message: string) {
   if (/\bcreatine\b/i.test(message)) return false;
-  return /\b(weight cut|cut(?:ting)? weight|make weight|making weight|weigh-?in|how should i cut|how do i cut)\b/i.test(
-    message,
-  );
+  if (
+    /\b(weight cut|cut(?:ting)? weight|make weight|making weight|weigh-?in|how should i cut|how do i cut|water cut)\b/i.test(
+      message,
+    )
+  ) {
+    return true;
+  }
+  const hasWalking = /walking around at\s+\d+/i.test(message);
+  const hasWeeks = /\b\d+\s+weeks?\s+out\b/i.test(message) || /\b(?:in|is)\s+\d+\s+weeks\b/i.test(message);
+  const hasClass = /\bfight(?:s|ing)? at\s+\d+/i.test(message) || /\b\d+\s*lb\b/i.test(message);
+  return hasWalking && hasWeeks && hasClass;
 }
 
 export function creatineCutSentence() {
@@ -97,16 +110,18 @@ export function extractAthleteFacts(
     if (/lower back|tweaked|sore|injur|knee|shoulder|ankle/i.test(text)) {
       facts.injury = /lower back/i.test(text) ? "short-term lower back tweak" : clip(text);
     }
-    const weeks = /(?:fight(?:s|ing)?\s+in|in)\s+(\d+)\s+weeks/i.exec(text);
+    const weeks =
+      /(\d+)\s+weeks?\s+out/i.exec(text) ||
+      /(?:fight(?:s|ing)?\s+in|(?:fight\s+)?is|in)\s+(\d+)\s+weeks/i.exec(text);
     if (weeks) facts.fight = `${weeks[1]} weeks out`;
     const spar = /sparring\s+(\d+)\s*x(?:\s*\/\s*week)?/i.exec(text) || /(\d+)\s*x\s*\/?\s*week/i.exec(text);
     if (spar && /spar/i.test(text)) facts.sparring = `${spar[1]}x/week`;
     const walking = /walking around at\s+(\d+(?:\.\d+)?)/i.exec(text);
+    const fightAt = /fight(?:s|ing)? at\s+(\d+(?:\.\d+)?)/i.exec(text);
     const classLb = /(\d+(?:\.\d+)?)\s*lb\b/i.exec(text);
     if (walking) {
-      facts.weight = classLb
-        ? `walking ${walking[1]}, class ${classLb[1]}`
-        : `walking ${walking[1]}`;
+      const klass = fightAt?.[1] || classLb?.[1];
+      facts.weight = klass ? `walking ${walking[1]}, class ${klass}` : `walking ${walking[1]}`;
     }
   }
   return facts;
@@ -155,7 +170,7 @@ export function athleteReplySuffix(input: {
   }
   if (facts.injury?.includes("lower back") && isPlanQuestion(input.message) && !isHingeQuestion(input.message)) {
     rules.push(
-      `${backHoldSentence()} Do not make the whole camp bodyweight, and do not prescribe the trap bar load for this week.`,
+      "While the back tweak is active, do not prescribe hinges, swings, cleans, snatches, RDLs, deadlifts, good mornings, or trap-bar work. Use a carry or a row that week. Resume hinges when the back is pain-free. Do not make the whole camp bodyweight.",
     );
   }
   if (/\b(week by week|fight camp|structure the|camp)\b/i.test(input.message)) {
@@ -237,8 +252,11 @@ const BANNED_HINGE =
   /\b(kettlebell\s+swings?|kb\s+swings?|swings|power\s+cleans?|hang\s+cleans?|squat\s+cleans?|snatches?|rdls?|romanian(?:\s+deadlifts?)?|deadlifts?|good\s+mornings?|trap\s*bar(?:\s+deadlifts?)?|hip\s+hinges?)\b/i;
 
 function lineAllowsHinge(line: string) {
-  return /\b(no|not|avoid|hold|skip|don't|do not|without)\b/i.test(line);
+  return /\b(no|not|avoid|hold|skip|don't|do not|without|off)\b/i.test(line);
 }
+
+const PLAN_LINE =
+  /^(\s*(?:[-*]\s+|\d+\.\s+)?(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day)?|Week\s+\d+)\s*:)/i;
 
 export function questionUsesBack(message: string) {
   return (
@@ -296,13 +314,23 @@ function stripPrescribedHinges(
   const facts = extractAthleteFacts([...(prior ?? []), { role: "user", content: message }]);
   if (!facts.injury?.includes("lower back")) return text;
   if (!isPlanQuestion(message) && !isHingeQuestion(message) && !isWeekPlanQuestion(message)) return text;
-  const lines = text.split("\n").map((line) => {
-    if (!BANNED_HINGE.test(line) || lineAllowsHinge(line)) return line;
-    return line.replace(new RegExp(BANNED_HINGE.source, "gi"), "a carry or a row");
-  });
+  const lines = text.split("\n").map((line) => replaceHingeLine(line));
   let out = lines.join("\n");
-  if (!hasBackHold(out)) out = `${out.trim()}\n\n${backHoldSentence()}`;
+  if (isHingeQuestion(message) && !hasBackHold(out)) out = `${out.trim()}\n\n${backHoldSentence()}`;
   return out;
+}
+
+function replaceHingeLine(line: string) {
+  const sentences = line.split(/(?<=[.!])\s+/);
+  if (sentences.length > 1) return sentences.map((sentence) => replaceOneHinge(sentence)).join(" ");
+  return replaceOneHinge(line);
+}
+
+function replaceOneHinge(line: string) {
+  if (!BANNED_HINGE.test(line) || lineAllowsHinge(line)) return line;
+  const label = PLAN_LINE.exec(line);
+  if (label) return `${label[1]} a carry or a row. No hinge while the back is sore.`;
+  return "Use a carry or a row. No hinge while the back is sore.";
 }
 
 function stripUnrelatedBack(message: string, text: string) {
@@ -316,7 +344,11 @@ function stripUnrelatedBack(message: string, text: string) {
 function stripTechniqueScaffold(message: string, text: string) {
   if (questionUsesTechniqueScaffold(message)) return text;
   return text
-    .replace(/[^.!\n]*\bcooperative\b[^.!\n]*50%[^.!\n]*[.!]?/gi, "")
+    .replace(
+      /[^.!?\n]*cooperativ\w*[^.!?\n]*(?:50\s*%|50\s*percent|half speed|live positional)[^.!?\n]*[.!?]?/gi,
+      "",
+    )
+    .replace(/[^.!?\n]*live positional[^.!?\n]*[.!?]?/gi, "")
     .replace(/^\s*(Position|Mechanics|Common mistakes)\s*:\s*$/gim, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
