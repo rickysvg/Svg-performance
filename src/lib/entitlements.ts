@@ -1,5 +1,5 @@
 import { userIsDashboardAdmin } from "@/lib/admin-emails";
-import { getLatestSubscription } from "@/lib/access";
+import { getEffectiveSubscription } from "@/lib/access";
 import {
   type CatalogPlanId,
   type FeatureId,
@@ -21,7 +21,7 @@ export async function getEffectivePlanId(userId: string, now = new Date()): Prom
   // Role admins and ADMIN_EMAILS stay on VIP Coaching. One role/email read, then stop.
   // Plus-aliases are not admins here, so QA accounts still hit the paywall.
   if (await userIsDashboardAdmin(userId)) return "coaching";
-  const subscription = await getLatestSubscription(userId);
+  const subscription = await getEffectiveSubscription(userId, now);
   if (subscription && subscriptionGrantsAccess(subscription.status, subscription.currentPeriodEnd, now)) {
     const plan = normalizePlanId(subscription.plan);
     if (plan !== "member_access" && plan !== "academy") return plan;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NativePricingCta } from "@/components/native/NativePricingCta";
 import type { AppTier } from "@/lib/entitlements";
 import { memberProCopy, memberProRecap, memberProStage } from "@/lib/member-pro-reminders";
 import { memberProDay, memberProGrantDays } from "@/lib/trial";
@@ -39,12 +40,14 @@ export async function MemberProReminderBanner({
       <p className="font-display text-xs uppercase tracking-[0.06em] text-black">SVG Pro</p>
       <h2 className="mt-1 text-lg text-black">{copy.title}</h2>
       <p className="mt-1 text-sm text-black">{copy.body}</p>
-      <Link
-        href="/pricing"
-        className="touch-target mt-3 inline-flex w-full items-center justify-center rounded-full bg-accent text-black"
-      >
-        {copy.cta}
-      </Link>
+      <NativePricingCta>
+        <Link
+          href="/pricing"
+          className="touch-target mt-3 inline-flex w-full items-center justify-center rounded-full bg-accent text-black"
+        >
+          {copy.cta}
+        </Link>
+      </NativePricingCta>
     </section>
   );
 }

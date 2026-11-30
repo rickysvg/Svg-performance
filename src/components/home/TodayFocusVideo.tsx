@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NativePricingCta } from "@/components/native/NativePricingCta";
 import { embedUrlFor, focusVideoSrc } from "@/lib/focus-videos";
 import { memberFacingTitle } from "@/lib/member-copy";
 import type { getFocusVideoForMember } from "@/lib/focus-videos";
@@ -15,9 +16,11 @@ export function TodayFocusVideo({ access }: { access: Access }) {
           Performance+ sees this week&apos;s published video on Today. Member Access gets
           this teaser only.
         </p>
-        <Link href="/pricing" className="mt-2 inline-block text-sm text-accent underline">
-          See TEST plans
-        </Link>
+        <NativePricingCta>
+          <Link href="/pricing" className="mt-2 inline-block text-sm text-accent underline">
+            See TEST plans
+          </Link>
+        </NativePricingCta>
       </section>
     );
   }
