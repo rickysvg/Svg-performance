@@ -2,7 +2,7 @@ import { loadCoreKnowledge, retrieveCoachKnowledge } from "@/lib/coach/knowledge
 import type { OfflineMemberFacts } from "@/lib/coach/member-facts";
 import { offlineReply, type OfflineReplyOptions } from "@/lib/coach/offline";
 import type { CoachRoute } from "@/lib/coach/router";
-import { coachingStyleVoice } from "@/lib/coaches";
+import { coachSpeakingLine, coachingStyleVoice } from "@/lib/coaches";
 import { styleInstructions, STYLE_LIMITS } from "@/lib/coach/styles";
 import { coachMethodology } from "@/lib/coach/methodology";
 import { safetyPreamble } from "@/lib/coach/safety";
@@ -18,8 +18,10 @@ export class StreamAbortError extends Error {
   }
 }
 
-const HISTORY_LIMIT = 8;
-const HISTORY_CAP = 1500;
+/** Enough turns for a full camp chat (about eight questions) to stay in view. */
+export const HISTORY_LIMIT = 16;
+/** Trim long replies so the facts stay and the prompt does not balloon. */
+export const HISTORY_CAP = 900;
 
 export type CoachHistoryMessage = {
   role: "user" | "assistant";
@@ -117,6 +119,7 @@ export function buildCoachSystemPrompt(input: {
     input.ownSummary,
     input.memberProfile?.trim() || "",
     planBlock,
+    coachSpeakingLine(input.coachName),
   ]
     .filter(Boolean)
     .join("\n\n");

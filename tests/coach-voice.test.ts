@@ -43,7 +43,7 @@ describe("coach speech profiles", () => {
     expect(hard).toMatch(/Drill-sergeant/);
     expect(intensitySpeech("hype")).toMatch(/Quicker pace/);
     for (const style of COACHING_STYLES) {
-      expect(coachingStyleVoice(style.value, "Maya")).toMatch(/changes tone only/);
+      expect(coachingStyleVoice(style.value, "Maya")).toMatch(/changes sentence shape/);
     }
     const soft = offlineReply("How do I throw a jab?", "intermediate", "", "martial_art", "boxing", {
       coachName: "Ricky",

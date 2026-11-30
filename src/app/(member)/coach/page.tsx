@@ -105,6 +105,7 @@ export default async function CoachPage() {
         viewerRole={user.role}
         coachName={coach.name}
         coachId={coach.id}
+        coachingStyle={style.value}
         coachThumb={coach.thumb}
         timeZone={tz}
         remainingLabel={remainingLabel}

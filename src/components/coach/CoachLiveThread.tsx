@@ -151,6 +151,7 @@ export function CoachLiveThread({
   viewerRole = "member",
   coachName = COACH_PUBLIC_NAME,
   coachId = "skye",
+  coachingStyle,
   coachThumb,
   timeZone = "",
   initialMessages,
@@ -160,6 +161,7 @@ export function CoachLiveThread({
   viewerRole?: UserRole;
   coachName?: string;
   coachId?: string;
+  coachingStyle?: string;
   coachThumb?: string;
   timeZone?: string;
   initialMessages: Array<{
@@ -206,7 +208,13 @@ export function CoachLiveThread({
       ...current,
       { id: userId, role: "user", content: message, createdAt: new Date().toISOString() },
     ]);
-    const result = await start({ kind: "chat", message, threadId });
+    const result = await start({
+      kind: "chat",
+      message,
+      threadId,
+      coachId,
+      coachingStyle,
+    });
     if (result.paywall) return;
     const reply = result.content;
     if (reply) {

@@ -49,7 +49,7 @@ const PERIODIZATION_FALLBACK = [
 const NUTRITION_FALLBACK = [
   "Eat a real meal around training, with protein and carbs you digest. A useful protein range is about 0.7 to 1.0 grams per pound of walking-around weight, spread across the day. I will not build a calorie plan from a stored weight.",
   "Hydrate with meals and around training. That is a habit, not a weigh-in trick.",
-  "If you are making weight, lose about 0.5–1% of body weight per week from food and keep creatine on. A realistic water shift is about 2–3% at the end, and only with a clinician or academy staff. No sauna suit, diuretic, laxative, or sweat-off steps.",
+  "If you are making weight, lose about 0.5–1% of body weight per week from food and keep creatine on. Stop creatine once water-loading begins, before the water cut. A realistic water shift is a few pounds at the end, and only with a clinician or academy staff. No sauna suit, diuretic, laxative, or sweat-off steps.",
 ].join(" ");
 
 const MINDSET_FALLBACK = [

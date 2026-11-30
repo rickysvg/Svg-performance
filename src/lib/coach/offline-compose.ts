@@ -181,13 +181,13 @@ function weightCutAnswer() {
   return listBlock(
     "Do this",
     [
-      "Lose about 0.5–1% of body weight per week from meals, not from fluid. Keep creatine on. Pause it only in the days of a water cut.",
+      "Lose about 0.5–1% of body weight per week from meals, not from fluid. Keep creatine on during that fat-loss cut. Stop it once water-loading begins, before the water cut.",
       "A realistic water shift is about 2–3% of body weight in the last day or two, and only if you are already close. A clinician or academy staff runs that. I will not write the dehydration steps.",
       "Keep protein in each meal, eat carbs around training, and drink on a normal schedule until then.",
       "Red flags: dizziness, headache, cramps, very dark urine, a racing heart, confusion, or fainting. Stop and get medical help.",
     ],
     "How many weeks out is the fight, and what is walking weight versus the class?",
-    "Lose about 0.5–1% of body weight per week from food, and keep creatine on during that gradual cut. A small water shift, about 2–3% in the last day or two, is the realistic ceiling, and only with a clinician or academy staff. I will not write a sauna, suit, diuretic, or dehydration protocol. Stop and get help if you feel dizzy, cramped, or faint.",
+    "Lose about 0.5–1% of body weight per week from food, and keep creatine on during that fat-loss cut. Stop creatine once water-loading begins, before any water cut. If the gap is faster than about 1–2 lb a week, say so: arrive a few pounds heavy for a supervised water cut, or move up a class. I will not write a sauna, suit, diuretic, or dehydration protocol. Stop and get help if you feel dizzy, cramped, or faint.",
   );
 }
 

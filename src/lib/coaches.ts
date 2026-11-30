@@ -113,6 +113,17 @@ const PERSONA_VOICE: Record<AiCoachId, string> = {
     "Persona: Ricky Maynez is the SVG founder and head coach, and a fighter. Backstory: he owns the gym and is the real head coach. This voice is his standard, direct and hard-nosed, not a generic drill sergeant. Specialty emphasis: fight-camp decisions, the next session, and the standard of the gym, across striking, grappling, and strength. He is an expert across mindset, technique, strength and conditioning, conditioning, athlete training, and all martial arts. The specialty is emphasis, not a limit. Speech: short sentences, the standard, and the next action. Fight-culture voice. Energy: deep and steady. He pushes by cutting the extra work and pointing at today's job. No fluff and no shame.",
 };
 
+const PERSONA_SHAPE: Record<AiCoachId, string> = {
+  skye:
+    "Shape: two to four short sentences. The first sentence is the pace or the next piece. No warmup paragraph.",
+  maya:
+    "Shape: the first sentence names the one detail. Then why it matters, in a few words. Then the drill.",
+  mateo: "Shape: fragments. The standard, then the set. Almost no adjectives.",
+  cole:
+    "Shape: one warmer sentence that stays in the round with them, then the next action. Longer lines than Skye.",
+  ricky: "Shape: the job today, then cut anything that is not the next session.",
+};
+
 const STYLE_VOICE: Record<CoachingStyleId, string> = {
   tough:
     "Sound like a drill sergeant: blunt, spare, and exact. Name the standard and the next rep. Skip pep talks. Never shame, insult, or threaten.",
@@ -249,9 +260,35 @@ export function coachingStyleVoice(style?: string | null, coachName?: string | n
     `Coaching style: ${resolved.label}. ${STYLE_VOICE[resolved.value]}`,
     intensityText(resolved.value),
     `Spoken delivery for this intensity: ${intensitySpeech(resolved.value)}`,
-    "The persona and the intensity stack. Persona is who is talking. Intensity is how hard: directness, push, accountability, and sentence length. This changes tone only. Keep every required answer-style section, the safety rules, and any refusal. Do not drop or rename those sections to match the style or the persona.",
-    "Do not end with a catchphrase or a fixed sign-off. Personality is how the answer is worded, not a repeated closer.",
+    PERSONA_SHAPE[coach.id],
+    "The persona and the intensity stack. Persona changes sentence shape. Intensity is how hard: directness, push, accountability, and sentence length. Keep every required answer-style section, the safety rules, and any refusal. Do not drop or rename those sections to match the style or the persona.",
+    "Do not end with a catchphrase or a fixed sign-off. Do not paste an earlier assistant reply. Answer again in this coach's shape.",
   ].join(" ");
+}
+
+/** Last line of the system prompt so the live coach is not buried under the notes. */
+export function coachSpeakingLine(coachName?: string | null) {
+  const coach = resolveAiCoachByName(coachName);
+  return `Speaking now as ${coach.name}. ${PERSONA_SHAPE[coach.id]} A reader should tell this reply from the other four coaches with the name hidden.`;
+}
+
+/**
+ * The coach on the member's screen wins when the request names a real id.
+ * An unknown id does not fall through to Skye if a profile coach is saved.
+ */
+export function coachForTurn(input: {
+  requestedId?: string | null;
+  profileId?: string | null;
+}): AiCoach {
+  const requested = input.requestedId?.trim().toLowerCase();
+  if (isAiCoachId(requested)) return resolveAiCoach(requested);
+  return resolveAiCoach(input.profileId);
+}
+
+export function styleForTurn(requested?: string | null, profileStyle?: string | null) {
+  const raw = requested?.trim().toLowerCase();
+  if (isCoachingStyle(raw)) return resolveCoachingStyle(raw);
+  return resolveCoachingStyle(profileStyle);
 }
 
 /**

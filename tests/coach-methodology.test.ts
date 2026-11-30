@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { TIMMY_QA_QUESTIONS } from "../evals/coach/timmy-qa";
-import { buildCoachSystemPrompt } from "@/lib/coach/llm";
+import { buildCoachSystemPrompt, coachThreadHistory, HISTORY_LIMIT } from "@/lib/coach/llm";
+import { parseCoachMarkdown } from "@/lib/coach/markdown";
 import { coachMethodology } from "@/lib/coach/methodology";
 import { formatMemberContext, stanceFromNotes } from "@/lib/coach/member-context";
 import { classifyQuestion } from "@/lib/coach/router";
 import { detectSafetyRefusal } from "@/lib/coach/safety";
-import { coachingStyleVoice } from "@/lib/coaches";
+import { coachForTurn, coachingStyleVoice } from "@/lib/coaches";
 
 const CATCHPHRASES = [
   "Keep the pace honest",
@@ -48,15 +49,21 @@ describe("coach answer methods", () => {
     expect(prompt).toContain(methods);
     expect(prompt).toMatch(/Weight cut/);
     expect(prompt).toMatch(/0\.5–1%/);
-    expect(prompt).toMatch(/2–3%/);
-    expect(prompt).toMatch(/Creatine stays on/);
+    expect(prompt).toMatch(/Stop creatine once the water-loading phase begins/);
+    expect(prompt).toMatch(/2\.8 lb a week/);
+    expect(prompt).toMatch(/will not get there/);
+    expect(prompt).toMatch(/arrive around 160/);
+    expect(prompt).toMatch(/Do not write the same RIR on every week/);
+    expect(prompt).toMatch(/sum to 5:00/);
+    expect(prompt).toMatch(/Earlier turns are sent/);
+    expect(prompt).toMatch(/Speaking now as Skye/);
     expect(prompt).toMatch(/Open stance/);
     expect(prompt).toMatch(/lead-foot battle/);
     expect(prompt).toMatch(/lead wrist/);
     expect(prompt).toMatch(/whizzer/);
     expect(prompt).toMatch(/underhook/);
     expect(prompt).toMatch(/4x5 @ 1–2 RIR is about 80–85% 1RM/);
-    expect(prompt).toMatch(/one week at a time/);
+    expect(prompt).toMatch(/One short block per week/);
     expect(prompt).toMatch(/Bazooka Joe Valtellini/);
     expect(prompt).toMatch(/real entry/);
     expect(prompt).toMatch(/Aerobic base/);
@@ -84,6 +91,20 @@ describe("coach answer methods", () => {
     expect(coachingStyleVoice("supportive", "Skye")).toMatch(/bright and direct/);
     expect(coachingStyleVoice("tough", "Mateo")).toMatch(/quiet intensity/);
     expect(coachingStyleVoice("hype", "Cole")).toMatch(/easy confidence/);
+  });
+
+  it("gives Cole a different shape from Skye and uses the coach on screen", () => {
+    const skye = promptFor("I gas out in round 2 of 3x5 min. What conditioning should I add and why?", "Skye");
+    const cole = promptFor("I gas out in round 2 of 3x5 min. What conditioning should I add and why?", "Cole");
+    expect(skye).toMatch(/Speaking now as Skye/);
+    expect(skye).toMatch(/two to four short sentences/);
+    expect(cole).toMatch(/Speaking now as Cole/);
+    expect(cole).toMatch(/one warmer sentence/);
+    expect(cole).not.toMatch(/Speaking now as Skye/);
+    expect(skye).not.toBe(cole);
+    expect(coachForTurn({ requestedId: "cole", profileId: "skye" }).id).toBe("cole");
+    expect(coachForTurn({ requestedId: "not-a-coach", profileId: "maya" }).id).toBe("maya");
+    expect(coachForTurn({ profileId: "ricky" }).id).toBe("ricky");
   });
 });
 
@@ -142,6 +163,34 @@ describe("coach athlete context", () => {
     expect(text).toMatch(/Stance: not on file/);
     expect(text).toMatch(/Current weight: not on file/);
     expect(text).toMatch(/ask one short follow-up/);
+  });
+});
+
+describe("coach chat memory and markdown", () => {
+  it("keeps an early injury and fight fact inside the history window", () => {
+    expect(HISTORY_LIMIT).toBeGreaterThanOrEqual(16);
+    const early = "lower back is sore, fight in 6 weeks, sparring 3x a week, walking around at 172";
+    const messages = [
+      { role: "user", content: early },
+      ...Array.from({ length: 14 }, (_, index) => ({
+        role: index % 2 === 0 ? "assistant" : "user",
+        content: `later turn ${index}`,
+      })),
+    ];
+    const history = coachThreadHistory(messages);
+    expect(history.length).toBeLessThanOrEqual(HISTORY_LIMIT);
+    expect(history.map((row) => row.content).join(" ")).toContain("lower back is sore");
+  });
+
+  it("renders hash headings instead of showing the marks", () => {
+    const blocks = parseCoachMarkdown("#### 1. Takedown defense\n\nKeep the hands up.");
+    expect(blocks[0]).toMatchObject({ type: "heading" });
+    expect(JSON.stringify(blocks)).not.toContain("####");
+    if (blocks[0]?.type === "heading") {
+      expect(blocks[0].inlines.map((part) => (part.type === "text" ? part.text : "")).join("")).toMatch(
+        /Takedown defense/,
+      );
+    }
   });
 });
 

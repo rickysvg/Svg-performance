@@ -42,7 +42,7 @@ export function parseCoachMarkdown(source: string): CoachBlock[] {
       blocks.push({ type: "code", text: code.join("\n") });
       continue;
     }
-    const heading = /^(#{1,3})\s+(.+)$/.exec(line.trim());
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line.trim());
     if (heading) {
       const marks = heading[1]?.length ?? 2;
       blocks.push({
@@ -136,7 +136,7 @@ function itemNumber(line: string) {
 }
 
 function blockStart(line: string) {
-  return /^(```|#{1,3}\s+)/.test(line.trim()) || BULLET.test(line) || NUMBERED.test(line);
+  return /^(```|#{1,6}\s+)/.test(line.trim()) || BULLET.test(line) || NUMBERED.test(line);
 }
 
 export function parseCoachInlines(input: string): CoachInline[] {
