@@ -286,6 +286,51 @@ describe("coach cap, trial lock, and consent", () => {
     expect(adminBody.error).not.toMatch(/free week/);
   });
 
+  it("sends the post-send remaining count on the same rolling window", async () => {
+    const pro = await makeUser("count-pro@example.com");
+    await agePastFreeWeek(pro.id);
+    await prisma.subscription.create({
+      data: {
+        userId: pro.id,
+        plan: "performance",
+        status: "active",
+        currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+    });
+    await fillDailyChat(pro.id, PRO_AI_MESSAGES_PER_DAY - 6);
+    const labels: Array<string | null | undefined> = [];
+    await runCoachChatStream({
+      user: { id: pro.id, email: pro.email, role: "member" },
+      body: { kind: "chat", message: "What should I lift today?" },
+      onEvent: (event) => {
+        if (event.type === "meta" || event.type === "done") labels.push(event.remainingLabel);
+      },
+    });
+    expect(labels).toEqual(["5 of 30 left today", "5 of 30 left today"]);
+    const again: Array<string | null | undefined> = [];
+    await runCoachChatStream({
+      user: { id: pro.id, email: pro.email, role: "member" },
+      body: { kind: "chat", message: "And tomorrow?" },
+      onEvent: (event) => {
+        if (event.type === "done") again.push(event.remainingLabel);
+      },
+    });
+    expect(again).toEqual(["4 of 30 left today"]);
+    let view = applyCoachStreamEvent(
+      { text: "", paywall: null, paywallMessage: "", accepted: false, remainingLabel: "5 of 30 left today" },
+      { type: "done", content: "Tomorrow is a lift.", offline: true, refused: false, remainingLabel: "4 of 30 left today" },
+    );
+    expect(view.remainingLabel).toBe("4 of 30 left today");
+    view = applyCoachStreamEvent(view, {
+      type: "done",
+      content: "Still a lift.",
+      offline: true,
+      refused: false,
+      remainingLabel: null,
+    });
+    expect(view.remainingLabel).toBeNull();
+  });
+
   it("shows the same daily limit for Pro at the cap", async () => {
     const pro = await makeUser("cap-pro@example.com");
     await agePastFreeWeek(pro.id);

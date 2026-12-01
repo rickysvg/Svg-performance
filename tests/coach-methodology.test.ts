@@ -122,7 +122,8 @@ describe("coach answer methods", () => {
     expect(coachingStyleVoice("technical", "Maya")).toMatch(/warm and precise/);
     expect(coachingStyleVoice("supportive", "Skye")).toMatch(/bright and direct/);
     expect(coachingStyleVoice("tough", "Mateo")).toMatch(/quiet intensity/);
-    expect(coachingStyleVoice("hype", "Cole")).toMatch(/hard minute/);
+    expect(coachingStyleVoice("hype", "Cole")).toMatch(/corner/);
+    expect(coachingStyleVoice("hype", "Cole")).not.toMatch(/wobbles/);
   });
 
   it("gives Cole a different shape from Skye and uses the coach on screen", () => {
@@ -132,8 +133,9 @@ describe("coach answer methods", () => {
     expect(skye).toMatch(/two to four short sentences/);
     expect(skye).toMatch(/one short question/);
     expect(cole).toMatch(/Speaking now as Cole/);
-    expect(cole).toMatch(/hard minute first/);
-    expect(cole).toMatch(/how that hard minute felt/);
+    expect(cole).toMatch(/own words/);
+    expect(cole).toMatch(/how that effort felt/);
+    expect(cole).not.toMatch(/That second round is the one that wobbles/);
     expect(cole).not.toMatch(/Speaking now as Skye/);
     expect(cole).not.toMatch(/next piece of work/);
     expect(skye).not.toBe(cole);
@@ -144,7 +146,7 @@ describe("coach answer methods", () => {
     });
     expect(request[0]?.role).toBe("system");
     expect(request[0]?.content).toContain("Speaking now as Cole");
-    expect(request[0]?.content).toContain("how that hard minute felt");
+    expect(request[0]?.content).toContain("how that effort felt");
     expect(request.at(-1)?.content).toBe("Same question again");
     const repeated = "What should I train this week?";
     const switched = coachCompletionMessages({
@@ -766,9 +768,10 @@ describe("follow-up coach behavior", () => {
   it("gives Cole a corner voice that is not Skye's pace opener", () => {
     const cole = coachingStyleVoice("supportive", "Cole");
     const skye = coachingStyleVoice("supportive", "Skye");
-    expect(cole).toMatch(/hard minute/);
-    expect(cole).toMatch(/rhythm cue/);
+    expect(cole).toMatch(/corner/);
+    expect(cole).toMatch(/own phrasing/);
     expect(cole).toMatch(/does not sound like Skye/);
+    expect(cole).not.toMatch(/wobbles/);
     expect(cole).not.toMatch(/50% resistance/);
     expect(cole).not.toBe(skye);
     expect(skye).toMatch(/pace/);
@@ -787,7 +790,61 @@ describe("follow-up coach behavior", () => {
     expect(page).toContain("aiRemainingLabel");
     expect(page).toContain("remainingLabel=");
     expect(thread).toContain("data-ai-remaining");
-    expect(thread).toContain("{remainingLabel}");
+    expect(thread).toContain("{liveRemaining}");
+    expect(thread).toContain("setLiveRemaining(result.remainingLabel)");
+  });
+
+  it("does not stamp Cole's corner opener on a plan, a drill, or thanks", () => {
+    const stock = "That second round is the one that wobbles.";
+    const plan = promptFor("What should I train this week?", "Cole");
+    const drill = promptFor(
+      "My opponent is a southpaw wrestler who shoots doubles off the cage. What should I drill this week?",
+      "Cole",
+    );
+    const thanks = promptFor("Thanks, coach!", "Cole");
+    for (const prompt of [plan, drill, thanks]) {
+      expect(prompt).not.toContain(stock);
+      expect(prompt).not.toMatch(/That first minute/);
+    }
+    expect(plan).toMatch(/Do not open with a round/);
+    expect(thanks).toMatch(/One or two plain sentences/);
+    expect(thanks).toMatch(/No theme, no round, and no breath cue/);
+    const planReply = ensureRequiredSentences({
+      message: "What should I train this week?",
+      content: `${stock} Mon: lift. That first minute of Monday's lower-body lift is the one that wobbles.`,
+    });
+    expect(planReply).not.toMatch(/wobbles|second round|first minute/i);
+    const drillReply = ensureRequiredSentences({
+      message:
+        "My opponent is a southpaw wrestler who shoots doubles off the cage. What should I drill this week?",
+      content: "That first minute of the cage drill is the one that wobbles. Lead foot stays outside.",
+    });
+    expect(drillReply).toMatch(/Lead foot stays outside/);
+    expect(drillReply).not.toMatch(/wobbles|first minute/i);
+    const thanksReply = ensureRequiredSentences({
+      message: "Thanks, coach!",
+      content: "That second round is the one that wobbles. Take a breath and stay with it.",
+    });
+    expect(thanksReply).toBe("You got it.");
+    expect(thanksReply).not.toMatch(/breath|round|wobbles/i);
+  });
+
+  it("drops the under-4 fatigue filler and keeps one line per bag round", () => {
+    const camp = ensureRequiredSentences({
+      message: "My fight camp: how should I structure the 6 weeks of strength & conditioning around sparring 3x/week?",
+      content: "Week 1: squat.\nKeep the strength sets under 4 to avoid fatigue.",
+    });
+    expect(camp).toMatch(/Week 1: squat/);
+    expect(camp).not.toMatch(/under 4|avoid fatigue/i);
+    const bag = ensureRequiredSentences({
+      message: "Give me a 4-round Bazooka Joe Valtellini-style bag workout focused on body shots and level changes.",
+      content: "Round 1 jab, hands home. Round 2 hooks. Round 3 level changes. Round 4 body work.",
+    });
+    expect(bag).toMatch(/^- Round 1 /m);
+    expect(bag).toMatch(/^- Round 2 /m);
+    expect(bag).toMatch(/^- Round 3 /m);
+    expect(bag).toMatch(/^- Round 4 /m);
+    expect(bag.split("\n").filter((line) => /^- Round /.test(line))).toHaveLength(4);
   });
 
   it("serves coach chat and settings as real pages so prefetch is not a 404", () => {

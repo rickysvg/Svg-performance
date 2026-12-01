@@ -95,6 +95,12 @@ export function isCasualMessage(message: string) {
   );
 }
 
+/** A round, sparring, or a hard effort. A week plan that merely names sparring days is not one. */
+export function questionUsesCorner(message: string) {
+  if (isPlanQuestion(message) || isWeekPlanQuestion(message)) return false;
+  return /\b(rounds?|spar(?:ring)?|gas(?:sing)? out|gassed|hard effort)\b/i.test(message);
+}
+
 /** Rules and definitions. Advice, camps, and cuts still get one question. */
 export function needsFollowUpQuestion(message: string) {
   const advice =
@@ -299,12 +305,12 @@ export function athleteReplySuffix(input: {
             : "Sparring frequency is not in this chat or on the saved plan. Ask how many sparring sessions they want this week. Do not assume Saturday only."
           : "Name the sparring days.";
     rules.push(
-      `Use a markdown list, one line per day, each item starting with "- ". Write Mon through Sun. Each day is already one slot: lift, conditioning, sparring, or recovery. ${named} Do not put sparring on a pull day unless the line says they share that day.`,
+      `Use a markdown list, one line per day, each item starting with "- ". Write Mon through Sun. Each day is already one slot: lift, conditioning, sparring, or recovery. ${named} Do not put sparring on a pull day unless the line says they share that day. Do not add a filler line about keeping strength sets under 4 to avoid fatigue.`,
     );
   }
   if (/\bbag\b/i.test(input.message)) {
     rules.push(
-      "Name the approach as Bazooka Joe Valtellini themed focus rounds: jab, hooks, level changes, combo flow, and body work. Give the cue for the theme.",
+      "Name the approach as Bazooka Joe Valtellini themed focus rounds: jab, hooks, level changes, combo flow, and body work. Give the cue for the theme. Write one markdown line per round, each line starting with Round 1, Round 2, and so on. Do not put the rounds in one paragraph.",
     );
   }
   if (/\bcreatine\b/i.test(input.message)) {
@@ -528,14 +534,49 @@ function stripTechniqueScaffold(message: string, text: string) {
     .trim();
 }
 
+const THEME_REPLAY = /\b(second round|first minute|wobbles|hard minute|breath)\b/i;
+
 function shortAck(text: string) {
   const parts = text
     .replace(/Dropping \d+(?:\.\d+)? lb in \d+ weeks is aggressive;[^.]*\./gi, "")
     .split(/(?<=[.!?])\s+/)
     .map((part) => part.trim())
-    .filter(Boolean)
+    .filter((part) => part && !THEME_REPLAY.test(part))
     .slice(0, 2);
   return parts.join(" ") || "You got it.";
+}
+
+/** The copied corner sentence is not an answer. Drop it everywhere, and drop round openers off questions that are not a round. */
+function stripFixedCornerOpener(message: string, text: string) {
+  let next = text.replace(/That second round is the one that wobbles[.!?]?/gi, "");
+  if (!questionUsesCorner(message)) {
+    next = next.replace(/(?:^|\s)That (?:second round|first minute)\b[^.!?\n]*[.!?]?/gi, " ");
+  }
+  return next.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function stripSetCapFiller(text: string) {
+  return text
+    .replace(/[^.!?\n]*\bunder 4\b[^.!?\n]*\b(?:avoid fatigue|fatigue)\b[^.!?\n]*[.!?]?/gi, "")
+    .replace(/[^.!?\n]*keep the strength sets under 4[^.!?\n]*[.!?]?/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** One line per bag round when the model wrote Round 1, Round 2 in a paragraph. */
+function ensureBagRoundLines(message: string, text: string) {
+  if (!/\bbag\b/i.test(message) || !/\bRound\s+\d+\b/i.test(text)) return text;
+  return text
+    .replace(/[ \t]+(?=Round\s+\d+\b)/gi, "\n")
+    .split("\n")
+    .map((line) => {
+      const trimmed = line.trim();
+      if (/^Round\s+\d+\b/i.test(trimmed) && !/^[-*]\s/.test(trimmed)) return `- ${trimmed}`;
+      return line;
+    })
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 const DAY_LINE =
@@ -616,7 +657,7 @@ export function ensureRequiredSentences(input: {
 }) {
   let text = input.content.trim();
   if (!text) return text;
-  if (isCasualMessage(input.message)) return shortAck(text);
+  if (isCasualMessage(input.message)) return shortAck(stripFixedCornerOpener(input.message, text));
   const direct = applyDirectLoad(input.message, input.prior);
   if (direct) return direct;
   text = withExactCutSentence(text, requiredCutSentence(input.message, input.prior));
@@ -632,5 +673,8 @@ export function ensureRequiredSentences(input: {
   text = stripPrescribedHinges(input.message, input.prior, text);
   text = stripUnrelatedBack(input.message, text);
   text = stripTechniqueScaffold(input.message, text);
+  text = stripSetCapFiller(text);
+  text = stripFixedCornerOpener(input.message, text);
+  text = ensureBagRoundLines(input.message, text);
   return text.trim();
 }

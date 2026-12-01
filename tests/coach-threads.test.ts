@@ -7,7 +7,7 @@ import {
   startMemberCoachThread,
 } from "@/lib/coach/chat";
 import { athleteReplySuffix } from "@/lib/coach/chat-facts";
-import { formatChatListWhen } from "@/lib/coach/chat-list";
+import { formatChatListWhen, stampChatActivity } from "@/lib/coach/chat-list";
 import { makeUser, resetDatabase } from "./helpers";
 
 describe("coach threads", () => {
@@ -59,15 +59,34 @@ describe("coach threads", () => {
     const older = await prisma.chatThread.create({
       data: {
         userId: user.id,
-        updatedAt: new Date("2026-11-28T18:00:00.000Z"),
-        messages: { create: { role: "user", content: "What should I train this week?" } },
+        updatedAt: new Date("2026-11-30T15:30:00.000Z"),
+        messages: {
+          create: {
+            role: "user",
+            content: "What should I train this week?",
+            createdAt: new Date("2026-11-28T18:00:00.000Z"),
+          },
+        },
       },
     });
     const newer = await prisma.chatThread.create({
       data: {
         userId: user.id,
-        updatedAt: new Date("2026-11-30T15:30:00.000Z"),
-        messages: { create: { role: "user", content: "What should I train this week?" } },
+        updatedAt: new Date("2026-11-28T12:00:00.000Z"),
+        messages: {
+          create: [
+            {
+              role: "user",
+              content: "What should I train this week?",
+              createdAt: new Date("2026-11-28T12:00:00.000Z"),
+            },
+            {
+              role: "assistant",
+              content: "Lift Monday.",
+              createdAt: new Date("2026-11-30T15:30:00.000Z"),
+            },
+          ],
+        },
       },
     });
     const listed = await listMemberCoachThreads(user.id);
@@ -78,6 +97,9 @@ describe("coach threads", () => {
     expect(formatChatListWhen(listed[0]!.updatedAt, "America/Denver")).not.toBe(
       formatChatListWhen(listed[1]!.updatedAt, "America/Denver"),
     );
+    const bumped = stampChatActivity(listed, older.id, "2026-12-01T16:00:00.000Z");
+    expect(bumped[0]?.id).toBe(older.id);
+    expect(bumped[0]?.updatedAt).toBe("2026-12-01T16:00:00.000Z");
   });
 
   it("reuses an empty thread instead of stacking blanks", async () => {

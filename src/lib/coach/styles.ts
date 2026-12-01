@@ -173,7 +173,7 @@ export function styleInstructions(
   lane: { topic?: string; art?: string; casual?: boolean } = {},
 ): string {
   if (lane.casual) {
-    return "Answer in one or two sentences. Do not restate a weight cut or the previous plan. Do not use a Position, Mechanics, Common mistakes, or Drill template.";
+    return "Answer in one or two sentences. Keep them plain. Do not restate a weight cut or the previous plan. Do not use a Position, Mechanics, Common mistakes, or Drill template. No theme replay: do not mention a round, a breath, or a hard minute.";
   }
   const primary = BLOCKS[route.primary](route, lane.art);
   const extra = route.secondary

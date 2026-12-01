@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { AppError, AuthError } from "@/lib/errors";
-import { AiCapError, consumeAiUse } from "@/lib/ai-usage";
+import { AiCapError, aiRemainingLabel, consumeAiUse, getAiAllowance } from "@/lib/ai-usage";
 import { canUseCoachChat, COACH_CHAT_LOCKED } from "@/lib/coach-access";
 import { detectSafetyRefusal, logCoachRefusal } from "@/lib/coach/safety";
 import { loadMemberContext } from "@/lib/coach/member-context";
@@ -241,6 +241,7 @@ export async function runCoachChatStream(input: {
   if (!input.chatCharged) {
     await consumeAiUse({ userId: user.id, kind: "message", surface: "chat" });
   }
+  const remainingLabel = aiRemainingLabel(await getAiAllowance(user.id));
   const requestedTopic = String(input.body.topic ?? "");
   const art = requestedTopic === "martial_art" ? String(input.body.art ?? "") : "";
   const thread = input.body.threadId
@@ -284,6 +285,7 @@ export async function runCoachChatStream(input: {
       messageId: saved.id,
       offline: saved.offline,
       refused: true,
+      remainingLabel,
     });
     emit({ type: "delta", text: refusal.message });
     emit({
@@ -291,6 +293,7 @@ export async function runCoachChatStream(input: {
       content: refusal.message,
       offline: saved.offline,
       refused: true,
+      remainingLabel,
     });
     return {
       status: 200,
@@ -324,6 +327,7 @@ export async function runCoachChatStream(input: {
     offline: draft.offline,
     refused: false,
     fallbackReason,
+    remainingLabel,
   });
 
   const cutLine = requiredCutSentence(message, thread.messages);
@@ -406,6 +410,7 @@ export async function runCoachChatStream(input: {
     offline: saved.offline,
     refused: false,
     fallbackReason,
+    remainingLabel,
   });
   return {
     status: 200,
