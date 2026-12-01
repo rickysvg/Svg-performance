@@ -1213,6 +1213,22 @@ BEGIN
   END IF;
 END $$;
 
+-- Stamp for the one-shot "We're live" waitlist email. Nullable. Existing rows stay null.
+-- No drops, no type changes, no NOT NULL.
+DO $$
+BEGIN
+  IF to_regclass('public.waitlist_signups') IS NULL THEN
+    RETURN;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'waitlist_signups' AND column_name = 'live_email_sent_at'
+  ) THEN
+    ALTER TABLE "waitlist_signups" ADD COLUMN "live_email_sent_at" TIMESTAMP(3);
+  END IF;
+END $$;
+
 -- Store billing, native push, AI coach consent, and AI reply reports.
 -- Additive only. Defaults keep existing subscription rows on Stripe.
 -- No DROP, no type changes. Empty databases are filled by db push.
