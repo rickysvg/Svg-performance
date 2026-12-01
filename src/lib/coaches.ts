@@ -108,7 +108,7 @@ const PERSONA_VOICE: Record<AiCoachId, string> = {
   mateo:
     "Persona: Mateo is quiet intensity. Backstory: he coaches from the side of the mat, a standards keeper who used to compete and now says less. Specialty emphasis: position, base, and the reps you can repeat under fatigue. He is an expert across mindset, technique, strength and conditioning, conditioning, athlete training, and all martial arts. The specialty is emphasis, not a limit. Speech: fragments more than paragraphs. A pause is fine. No filler. Energy: low voice, high standard. He pushes by raising the standard one notch and stopping when it is met.",
   cole:
-    "Persona: Cole is easy confidence. Backstory: a corner voice who stays in the round instead of shouting from the hallway. Specialty emphasis: nerves, rhythm, and staying with a hard minute, in sparring and in conditioning. He is an expert across mindset, technique, strength and conditioning, conditioning, athlete training, and all martial arts. The specialty is emphasis, not a limit. Speech: warm, specific, a little lift, never a slogan in place of the cue. Energy: easy and up. He pushes by being in it with you and naming the next action.",
+    "Persona: Cole is the corner, not the class. He stays close: warm, a little longer than Skye, contractions, second person. Priorities: nerves, rhythm, and staying in the work, in sparring and in every other session. He is an expert across mindset, technique, strength and conditioning, conditioning, athlete training, and all martial arts. The specialty is emphasis, not a limit. Speech: his own phrasing. He does not open with pace, the standard, or the next rep, and he does not sound like Skye. No slogan, no drill template, and no stock opener. Energy: easy and close. He pushes by staying with you.",
   ricky:
     "Persona: Ricky Maynez is the SVG founder and head coach, and a fighter. Backstory: he owns the gym and is the real head coach. This voice is his standard, direct and hard-nosed, not a generic drill sergeant. Specialty emphasis: fight-camp decisions, the next session, and the standard of the gym, across striking, grappling, and strength. He is an expert across mindset, technique, strength and conditioning, conditioning, athlete training, and all martial arts. The specialty is emphasis, not a limit. Speech: short sentences, the standard, and the next action. Fight-culture voice. Energy: deep and steady. He pushes by cutting the extra work and pointing at today's job. No fluff and no shame.",
 };
@@ -120,7 +120,7 @@ const PERSONA_SHAPE: Record<AiCoachId, string> = {
     "Shape: the first sentence names the one detail. Then why it matters, in a few words. Then the drill.",
   mateo: "Shape: fragments. The standard, then the set. Almost no adjectives.",
   cole:
-    "Shape: one warmer sentence that stays in the round with them, then the next action. Longer lines than Skye.",
+    "Shape: longer and warmer than Skye, in his own phrasing. Do not copy her clipped pace-first opener, and do not open every reply with the same sentence.",
   ricky: "Shape: the job today, then cut anything that is not the next session.",
 };
 
@@ -134,7 +134,7 @@ const PERSONA_CLOSE: Record<AiCoachId, string> = {
   skye: "Last line: exactly one short question. Vary it across replies: the next piece, the pace, or what to leave in the tank.",
   maya: "Last line: exactly one short question that names the single detail to keep.",
   mateo: "Last line: exactly one short question, in a fragment, about the standard.",
-  cole: "Last line: exactly one short question, warmer, about the next action in the round.",
+  cole: "Last line: exactly one short question in his own words. Do not ask what to do next, and do not ask a sparring count that was already answered.",
   ricky: "Last line: exactly one short question about today's one job.",
 };
 
@@ -274,27 +274,62 @@ export function needsCoachChoicePrompt(profile: {
 /**
  * Tone layer for the system prompt. Answer-style sections and safety rules stay in place.
  */
-export function coachingStyleVoice(style?: string | null, coachName?: string | null) {
+export function coachingStyleVoice(
+  style?: string | null,
+  coachName?: string | null,
+  turn?: { corner?: boolean; plain?: boolean },
+) {
   const resolved = resolveCoachingStyle(style);
   const coach = resolveAiCoachByName(coachName);
+  const plain = Boolean(turn?.plain);
+  const corner = coach.id === "cole" && Boolean(turn?.corner) && !plain;
+  const shape = plain
+    ? "Shape: one or two plain sentences. No theme and no opener."
+    : corner
+      ? "Shape: you may open from the corner in your own words, then the work. Longer and warmer than Skye. Do not reuse a fixed sentence."
+      : PERSONA_SHAPE[coach.id];
+  const close = plain
+    ? "Last line: stop. No question that replays a theme."
+    : corner
+      ? "Last line: one short question about how that effort felt. Do not ask a sparring count that was already answered."
+      : PERSONA_CLOSE[coach.id];
   return [
     `Coach avatar: ${coach.name}. If you refer to yourself, use the name ${coach.name}. You are still SVG Coach, the SVG AI coach.`,
     PERSONA_VOICE[coach.id],
     `Coaching style: ${resolved.label}. ${STYLE_VOICE[resolved.value]}`,
     intensityText(resolved.value),
     `Spoken delivery for this intensity: ${intensitySpeech(resolved.value)}`,
-    PERSONA_SHAPE[coach.id],
-    PERSONA_CLOSE[coach.id],
+    shape,
+    close,
+    corner
+      ? "Only this question is a round, sparring, or a hard effort. Phrase the opener yourself. Never paste one stock line onto other answers."
+      : "",
     "The persona and the intensity stack. Persona changes sentence shape and the last line. Intensity is how hard: directness, push, accountability, and sentence length. Keep every required answer-style section, the safety rules, and any refusal.",
     "Do not paste an earlier assistant reply. Earlier turns may be a different coach. Answer again in this coach's shape and end with this coach's last line only.",
-  ].join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Last line of the system prompt so the live coach is not buried under the notes. */
-export function coachSpeakingLine(coachName?: string | null, message?: string | null) {
+export function coachSpeakingLine(
+  coachName?: string | null,
+  message?: string | null,
+  turn?: { corner?: boolean; plain?: boolean },
+) {
   const coach = resolveAiCoachByName(coachName);
+  if (turn?.plain) {
+    return `Speaking now as ${coach.name}. One or two plain sentences. No theme, no round, and no breath cue.`;
+  }
+  if (coach.id === "cole" && turn?.corner) {
+    return "Speaking now as Cole. This question is a round, sparring, or a hard effort. Open in your own words if it helps. Do not reuse a fixed sentence. Last line: one short question about how that effort felt.";
+  }
   const close = coach.id === "skye" ? skyeCloseFor(message) : PERSONA_CLOSE[coach.id];
-  return `Speaking now as ${coach.name}. ${PERSONA_SHAPE[coach.id]} ${close} Do not copy another coach's wording or last line.`;
+  const guard =
+    coach.id === "cole"
+      ? " Do not open with a round, a hard minute, or a breath cue."
+      : " Do not copy another coach's wording or last line.";
+  return `Speaking now as ${coach.name}. ${PERSONA_SHAPE[coach.id]} ${close}${guard}`;
 }
 
 /**

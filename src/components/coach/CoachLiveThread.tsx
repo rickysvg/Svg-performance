@@ -10,6 +10,7 @@ import { COACH_PUBLIC_NAME } from "@/lib/coach/topics";
 import { coachReplyLabel, isAiCoachId, resolveAiCoach } from "@/lib/coaches";
 import { COACH_SUGGESTIONS, COACH_WELCOME } from "@/lib/coach/welcome";
 import type { CoachThreadMessage, CoachThreadSummary } from "@/lib/coach/chat";
+import { formatChatListWhen, stampChatActivity } from "@/lib/coach/chat-list";
 import { CoachSpeakButton } from "@/components/coach/CoachSpeakButton";
 import { CoachMarkdown } from "@/components/coach/CoachMarkdown";
 import { AiCoachConsent } from "@/components/coach/AiCoachConsent";
@@ -197,6 +198,10 @@ export function CoachLiveThread({
   const [messages, setMessages] = useState<ChatBubble[]>(toBubbles(initialMessages));
   const [draft, setDraft] = useState("");
   const [consentOpen, setConsentOpen] = useState(needsConsent);
+  const [liveRemaining, setLiveRemaining] = useState(remainingLabel);
+  useEffect(() => {
+    setLiveRemaining(remainingLabel);
+  }, [remainingLabel]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const {
@@ -236,11 +241,16 @@ export function CoachLiveThread({
       ...current,
       { id: userId, role: "user", content: message, createdAt: new Date().toISOString() },
     ]);
+    const sentAt = new Date().toISOString();
     setChatList((current) =>
-      current.map((chat) =>
-        chat.id === activeThreadId && chat.title === "New chat"
-          ? { ...chat, title: message.slice(0, 48) }
-          : chat,
+      stampChatActivity(
+        current.map((chat) =>
+          chat.id === activeThreadId && chat.title === "New chat"
+            ? { ...chat, title: message.slice(0, 48) }
+            : chat,
+        ),
+        activeThreadId,
+        sentAt,
       ),
     );
     const epoch = chatEpoch.current;
@@ -258,14 +268,17 @@ export function CoachLiveThread({
     }
     if (result.paywall) return;
     const reply = result.content;
+    if (result.remainingLabel !== undefined) setLiveRemaining(result.remainingLabel);
     if (reply) {
+      const repliedAt = new Date().toISOString();
+      setChatList((current) => stampChatActivity(current, activeThreadId, repliedAt));
       setMessages((current) => [
         ...current,
         {
           id: result.messageId || `local-assistant-${Date.now()}`,
           role: "assistant",
           content: reply,
-          createdAt: new Date().toISOString(),
+          createdAt: repliedAt,
           authorCoachId: coachId,
           offline: result.offline || offline,
           fallbackReason: result.fallbackReason || fallbackReason,
@@ -403,7 +416,10 @@ export function CoachLiveThread({
                       chat.id === activeThreadId ? "text-[#CBF805]" : "text-white/80"
                     }`}
                   >
-                    {chat.title}
+                    <span className="block truncate">{chat.title}</span>
+                    <span className="block text-[10px] text-white/45" data-coach-chat-when={chat.updatedAt}>
+                      {formatChatListWhen(chat.updatedAt, timeZone)}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -503,9 +519,9 @@ export function CoachLiveThread({
             ))}
           </div>
         ) : null}
-        {remainingLabel ? (
+        {liveRemaining ? (
           <p data-ai-remaining className="mb-1 text-[10px] text-white/45">
-            {remainingLabel}
+            {liveRemaining}
           </p>
         ) : null}
         <AiCoachConsent open={consentOpen} onClose={() => setConsentOpen(false)} />

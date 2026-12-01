@@ -130,26 +130,45 @@ export function toCoachThreadMessage(message: {
   };
 }
 
-/** Recent chats for the switcher. Titles are the first thing the member typed. */
+/** Recent chats for the switcher. Titles are the first thing the member typed. The time is the last message. */
 export async function listMemberCoachThreads(userId: string): Promise<CoachThreadSummary[]> {
   const threads = await prisma.chatThread.findMany({
     where: { userId },
     orderBy: { updatedAt: "desc" },
-    take: 20,
+    take: 40,
     include: {
       messages: {
-        where: { role: "user" },
-        orderBy: { createdAt: "asc" },
+        orderBy: { createdAt: "desc" },
         take: 1,
-        select: { content: true },
+        select: { createdAt: true },
       },
     },
   });
-  return threads.map((thread) => ({
-    id: thread.id,
-    updatedAt: thread.updatedAt.toISOString(),
-    title: threadTitle(thread.messages[0]?.content),
-  }));
+  const ids = threads.map((thread) => thread.id);
+  const firstUsers = ids.length
+    ? await prisma.chatMessage.findMany({
+        where: { threadId: { in: ids }, role: "user" },
+        orderBy: { createdAt: "asc" },
+        select: { threadId: true, content: true },
+      })
+    : [];
+  const titleByThread = new Map<string, string>();
+  for (const row of firstUsers) {
+    if (!titleByThread.has(row.threadId)) titleByThread.set(row.threadId, row.content);
+  }
+  return threads
+    .map((thread) => {
+      const last = thread.messages[0]?.createdAt ?? thread.updatedAt;
+      return {
+        id: thread.id,
+        updatedAt: last.toISOString(),
+        title: threadTitle(titleByThread.get(thread.id)),
+        sort: last.getTime(),
+      };
+    })
+    .sort((a, b) => b.sort - a.sort)
+    .slice(0, 20)
+    .map(({ sort: _sort, ...row }) => row);
 }
 
 /**

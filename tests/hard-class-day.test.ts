@@ -94,7 +94,7 @@ describe("week strip ease follows logged ratings only", () => {
     const user = await makeUser("hard-class@example.com");
     await prisma.profile.update({
       where: { userId: user.id },
-      data: { trialEndsAt: new Date("2026-12-01T00:00:00.000Z") },
+      data: { trialEndsAt: new Date("2027-06-01T00:00:00.000Z") },
     });
     const prefs = rickyPrefs({
       email: user.email,

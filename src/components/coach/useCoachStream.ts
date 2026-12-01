@@ -24,6 +24,8 @@ export type CoachStreamView = {
   paywall: PaywallReason | null;
   paywallMessage: string;
   accepted: boolean;
+  /** Undefined until a chat event reports the post-send count. Null hides the line. */
+  remainingLabel?: string | null;
 };
 
 function isPaywallReason(value: string | undefined): value is PaywallReason {
@@ -44,6 +46,13 @@ export function denialFromStatus(
   return { consent: false, paywall: null as PaywallReason | null, message: payload?.error ?? "" };
 }
 
+function reportedRemaining(event: CoachStreamEvent, current: string | null | undefined) {
+  if ((event.type === "meta" || event.type === "done") && "remainingLabel" in event) {
+    return event.remainingLabel ?? null;
+  }
+  return current;
+}
+
 /** A paywall that arrives after text has started does not wipe that reply. */
 export function applyCoachStreamEvent(state: CoachStreamView, event: CoachStreamEvent): CoachStreamView {
   if (event.type === "delta") {
@@ -54,6 +63,7 @@ export function applyCoachStreamEvent(state: CoachStreamView, event: CoachStream
       ...state,
       text: event.type === "done" ? event.content : state.text,
       accepted: true,
+      remainingLabel: reportedRemaining(event, state.remainingLabel),
     };
   }
   if (event.type === "paywall") {
@@ -206,6 +216,7 @@ export function useCoachStream() {
         paywall: blocked,
         messageId,
         consentRequired,
+        remainingLabel: view.remainingLabel,
       };
     } catch (caught) {
       if (controller.signal.aborted) {
@@ -222,6 +233,7 @@ export function useCoachStream() {
           paywall: blocked,
           messageId,
           consentRequired,
+          remainingLabel: view.remainingLabel,
         };
       }
       const message =

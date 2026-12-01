@@ -507,7 +507,14 @@ describe("a workout is complete only after a logged save", () => {
 
   it("keeps active time across resume and save instead of the gap since create", async () => {
     const user = await makeUser("resume-clock@example.com");
-    const createdAt = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await prisma.profile.update({
+      where: { userId: user.id },
+      data: { timeZone: "UTC" },
+    });
+    // Same UTC day as now. Two hours ago is yesterday in Denver just after midnight,
+    // and a finished session from another civil day is not reopened.
+    const createdAt = new Date();
+    createdAt.setUTCMinutes(0, 0, 0);
     const sets = [1, 2, 3].map((setNumber) => ({
       exerciseName: "Heavy bag rounds",
       setNumber,

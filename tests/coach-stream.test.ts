@@ -14,6 +14,7 @@ import { startTrialForUser } from "@/lib/trial";
 import { COACH_CHAT_LOCKED } from "@/lib/coach-access";
 import { AI_CONSENT_CODE } from "@/lib/coach/consent";
 import { PRO_AI_MESSAGES_PER_DAY } from "@/lib/pricing";
+import { formatDailyCapReset, nextDailyCapReset } from "@/lib/ai-usage";
 import { applyCoachStreamEvent, denialFromStatus } from "@/components/coach/useCoachStream";
 
 async function makeCoachUser(email: string) {
@@ -206,6 +207,26 @@ async function agePastFreeWeek(userId: string) {
   });
 }
 
+describe("daily cap reset copy", () => {
+  it("names tomorrow when the next slot is the next local day, and the instant is still ahead", () => {
+    const now = new Date("2026-12-01T07:14:00.000Z");
+    const oldest = new Date("2026-12-01T07:11:00.000Z");
+    const stamps = Array.from({ length: 30 }, (_, index) => new Date(oldest.getTime() + index * 1000));
+    const expired = new Date(now.getTime() - 24 * 60 * 60 * 1000 - 3 * 60 * 1000);
+    const reset = nextDailyCapReset([expired, ...stamps], 30, now);
+    expect(reset.getTime()).toBe(oldest.getTime() + 24 * 60 * 60 * 1000);
+    expect(reset.getTime()).toBeGreaterThan(now.getTime());
+    expect(formatDailyCapReset(reset, now, "America/Denver")).toBe(
+      "Daily coach limit reached, resets tomorrow at 12:11 AM MST",
+    );
+    const laterToday = new Date("2026-12-01T20:00:00.000Z");
+    const sameDay = new Date("2026-12-01T23:00:00.000Z");
+    expect(formatDailyCapReset(sameDay, laterToday, "America/Denver")).toMatch(
+      /^Daily coach limit reached, resets at 4:00 PM MST$/,
+    );
+  });
+});
+
 describe("coach cap, trial lock, and consent", () => {
   beforeEach(async () => {
     await resetDatabase();
@@ -236,7 +257,7 @@ describe("coach cap, trial lock, and consent", () => {
     expect(vipResponse.headers.get("content-type")).toMatch(/json/);
     const vipBody = (await vipResponse.json()) as { error?: string; paywall?: string };
     expect(vipBody.paywall).toBe("ai_daily_cap");
-    expect(vipBody.error).toMatch(/^Daily coach limit reached, resets at /);
+    expect(vipBody.error).toMatch(/^Daily coach limit reached, resets /);
     expect(vipBody.error).not.toMatch(/free week|\$9\.99|Upgrade/);
     expect(await prisma.chatMessage.count({ where: { thread: { userId: vip.id } } })).toBe(0);
 
@@ -261,8 +282,53 @@ describe("coach cap, trial lock, and consent", () => {
     expect(adminResponse.status).toBe(402);
     const adminBody = (await adminResponse.json()) as { error?: string; paywall?: string };
     expect(adminBody.paywall).toBe("ai_daily_cap");
-    expect(adminBody.error).toMatch(/^Daily coach limit reached, resets at /);
+    expect(adminBody.error).toMatch(/^Daily coach limit reached, resets /);
     expect(adminBody.error).not.toMatch(/free week/);
+  });
+
+  it("sends the post-send remaining count on the same rolling window", async () => {
+    const pro = await makeUser("count-pro@example.com");
+    await agePastFreeWeek(pro.id);
+    await prisma.subscription.create({
+      data: {
+        userId: pro.id,
+        plan: "performance",
+        status: "active",
+        currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+    });
+    await fillDailyChat(pro.id, PRO_AI_MESSAGES_PER_DAY - 6);
+    const labels: Array<string | null | undefined> = [];
+    await runCoachChatStream({
+      user: { id: pro.id, email: pro.email, role: "member" },
+      body: { kind: "chat", message: "What should I lift today?" },
+      onEvent: (event) => {
+        if (event.type === "meta" || event.type === "done") labels.push(event.remainingLabel);
+      },
+    });
+    expect(labels).toEqual(["5 of 30 left today", "5 of 30 left today"]);
+    const again: Array<string | null | undefined> = [];
+    await runCoachChatStream({
+      user: { id: pro.id, email: pro.email, role: "member" },
+      body: { kind: "chat", message: "And tomorrow?" },
+      onEvent: (event) => {
+        if (event.type === "done") again.push(event.remainingLabel);
+      },
+    });
+    expect(again).toEqual(["4 of 30 left today"]);
+    let view = applyCoachStreamEvent(
+      { text: "", paywall: null, paywallMessage: "", accepted: false, remainingLabel: "5 of 30 left today" },
+      { type: "done", content: "Tomorrow is a lift.", offline: true, refused: false, remainingLabel: "4 of 30 left today" },
+    );
+    expect(view.remainingLabel).toBe("4 of 30 left today");
+    view = applyCoachStreamEvent(view, {
+      type: "done",
+      content: "Still a lift.",
+      offline: true,
+      refused: false,
+      remainingLabel: null,
+    });
+    expect(view.remainingLabel).toBeNull();
   });
 
   it("shows the same daily limit for Pro at the cap", async () => {
@@ -284,7 +350,7 @@ describe("coach cap, trial lock, and consent", () => {
     expect(response.status).toBe(402);
     const body = (await response.json()) as { error?: string; paywall?: string };
     expect(body.paywall).toBe("ai_daily_cap");
-    expect(body.error).toMatch(/^Daily coach limit reached, resets at /);
+    expect(body.error).toMatch(/^Daily coach limit reached, resets /);
     expect(body.error).not.toMatch(/free week|\$9\.99/);
   });
 

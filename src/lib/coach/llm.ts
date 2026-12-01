@@ -2,7 +2,12 @@ import { loadCoreKnowledge, retrieveCoachKnowledge } from "@/lib/coach/knowledge
 import type { OfflineMemberFacts } from "@/lib/coach/member-facts";
 import { offlineReply, type OfflineReplyOptions } from "@/lib/coach/offline";
 import type { CoachRoute } from "@/lib/coach/router";
-import { athleteReplySuffix, ensureRequiredSentences, isCasualMessage } from "@/lib/coach/chat-facts";
+import {
+  athleteReplySuffix,
+  ensureRequiredSentences,
+  isCasualMessage,
+  questionUsesCorner,
+} from "@/lib/coach/chat-facts";
 import { coachSpeakingLine, coachingStyleVoice, isAiCoachId, resolveAiCoachByName } from "@/lib/coaches";
 import { styleInstructions, STYLE_LIMITS } from "@/lib/coach/styles";
 import { coachMethodology } from "@/lib/coach/methodology";
@@ -118,7 +123,10 @@ export function buildCoachSystemPrompt(input: {
       art: input.art,
       casual: isCasualMessage(input.message ?? ""),
     }),
-    coachingStyleVoice(input.coachingStyle, input.coachName),
+    coachingStyleVoice(input.coachingStyle, input.coachName, {
+      corner: questionUsesCorner(input.message ?? ""),
+      plain: isCasualMessage(input.message ?? ""),
+    }),
     coachMethodology(),
     "Core coaching guide (always on):",
     loadCoreKnowledge(),
@@ -128,7 +136,10 @@ export function buildCoachSystemPrompt(input: {
     input.memberProfile?.trim() || "",
     planBlock,
     "Athlete facts for this turn, when any exist, are private background on the latest user message. Use them silently. Never list or restate them.",
-    coachSpeakingLine(input.coachName, input.message),
+    coachSpeakingLine(input.coachName, input.message, {
+      corner: questionUsesCorner(input.message ?? ""),
+      plain: isCasualMessage(input.message ?? ""),
+    }),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -290,6 +301,7 @@ export async function* streamCoachCompletion(input: {
   notepad?: boolean;
   /** Full-thread facts. When set, this is used instead of the windowed history. */
   priorMessages?: Array<{ role: string; content: string }>;
+  savedSparringDays?: string[];
 }): AsyncGenerator<string, CoachCompletionResult> {
   const offlineOptions: OfflineReplyOptions = {
     coachName: input.coachName,
@@ -330,6 +342,7 @@ export async function* streamCoachCompletion(input: {
       prior: input.priorMessages ?? input.history,
       message: input.message,
       askQuestion: !input.notepad,
+      savedSparringDays: input.savedSparringDays,
     });
     const completion = coachCompletionBody({
       system: input.system,

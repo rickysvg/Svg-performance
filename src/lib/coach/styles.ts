@@ -73,7 +73,7 @@ function programmingBlock() {
     "Answer style: programming.",
     "Expert standard for this app: main lifts max 4 sets, accessories max 3. A lift already written for 1 or 2 sets stays there. Bag rounds and conditioning intervals are not lifts. Loads are lbs. Effort is RIR. 0-2 RIR on a main lift is near hard. 2 RIR means about two clean reps left. Do not invent a load, a body weight, or a max.",
     "Force and velocity: heavy slow work builds force, light fast work builds velocity, power sits between them. Fighters need both. Stop a power set when the bar or the athlete slows down.",
-    "Energy systems: name the limiter first (pacing, grappling exchanges, or aerobic base) and ask one question if it is unclear. For a 5-minute round use 5:00 on and 1:00 off, or intervals nested inside a 5:00 block. Do not use 1:00 hard and 2:00 easy. Do not use Position, Mechanics, or a cooperative then 50% then live drill. That scaffold is only for a technique question.",
+    "Energy systems: name the limiter first (pacing, grappling exchanges, or aerobic base) and ask one question if it is unclear. For a 5-minute round use 5:00 on and 1:00 off, or intervals nested inside a 5:00 block. Do not use 1:00 hard and 2:00 easy. Do not use Position, Mechanics, cooperative, 50% resistance, or a live positional drill. That scaffold is only for a technique question.",
     "Concurrent training: do the priority session first. Do not max a lift on a hard sparring day. Two to four lift days is enough next to class.",
     "Periodization: one short block per week. Match the sparring count they stated. Taper sparring late. No hard sparring in fight week or on fight day. RIR must change. Base about 3 RIR, build about 1–2 RIR, peak about 2–3 RIR with fewer sets, fight week easy speed or no hard lifts. Off-season builds capacity. In-season maintains. Beginners get a repeatable week, not a fight-camp template.",
     "Tie the answer to the member plan context when that block is present. Name today's or the next session, the relevant exercise, the prescribed sets × reps @ RIR, and the last logged load in lbs.",
@@ -173,7 +173,7 @@ export function styleInstructions(
   lane: { topic?: string; art?: string; casual?: boolean } = {},
 ): string {
   if (lane.casual) {
-    return "Answer in one or two sentences. Do not use a Position, Mechanics, Common mistakes, or Drill template.";
+    return "Answer in one or two sentences. Keep them plain. Do not restate a weight cut or the previous plan. Do not use a Position, Mechanics, Common mistakes, or Drill template. No theme replay: do not mention a round, a breath, or a hard minute.";
   }
   const primary = BLOCKS[route.primary](route, lane.art);
   const extra = route.secondary

@@ -46,6 +46,8 @@ export type CoachStreamEvent =
       offline: boolean;
       refused: boolean;
       fallbackReason?: FallbackReason;
+      /** Pro count after this send. Null when more than 5 remain. Omitted on note streams. */
+      remainingLabel?: string | null;
     }
   | { type: "delta"; text: string }
   | {
@@ -54,6 +56,7 @@ export type CoachStreamEvent =
       offline: boolean;
       refused: boolean;
       fallbackReason?: FallbackReason;
+      remainingLabel?: string | null;
     }
   | { type: "error"; message: string }
   /** Over the AI cap or the plan does not include it. The client shows a paywall prompt. */
