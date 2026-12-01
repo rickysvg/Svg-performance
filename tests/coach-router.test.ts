@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { prisma } from "@/lib/prisma";
 import { detectSafetyRefusal } from "@/lib/coach/safety";
 import { classifyQuestion } from "@/lib/coach/router";
-import { coachThreadHistory } from "@/lib/coach/llm";
+import { coachThreadHistory, HISTORY_CAP, HISTORY_LIMIT } from "@/lib/coach/llm";
 import { runCoachChatStream } from "@/lib/coach/stream";
 import { makeUser, resetDatabase } from "./helpers";
 import { startTrialForUser } from "@/lib/trial";
@@ -106,16 +106,16 @@ describe("question router", () => {
     expect(detectSafetyRefusal("How far out should I start my weight cut?")).toBeNull();
   });
 
-  it("keeps the last 8 non-refused messages and caps each one", () => {
-    const messages = Array.from({ length: 12 }, (_, index) => ({
+  it("keeps recent non-refused messages and caps each one", () => {
+    const messages = Array.from({ length: HISTORY_LIMIT + 4 }, (_, index) => ({
       role: index % 2 === 0 ? "user" : "assistant",
-      content: `${index}-${"x".repeat(1600)}`,
+      content: `${index}-${"x".repeat(HISTORY_CAP + 100)}`,
       refused: index === 3,
     }));
     const history = coachThreadHistory(messages);
-    expect(history).toHaveLength(8);
+    expect(history).toHaveLength(HISTORY_LIMIT);
     expect(history[0]?.content.startsWith("4-")).toBe(true);
-    expect(history.every((row) => row.content.length === 1500)).toBe(true);
+    expect(history.every((row) => row.content.length === HISTORY_CAP)).toBe(true);
     expect(history.some((row) => row.content.startsWith("3-"))).toBe(false);
   });
 });
@@ -180,7 +180,9 @@ describe("coach live and offline paths", () => {
     expect(system).toMatch(/check your commission/i);
     expect(system).toMatch(/MMA/);
     expect(system).not.toMatch(/Give one or two technical cues/);
-    expect(payload.messages.at(-1)).toMatchObject({ role: "user", content: CAGE_Q });
+    expect(payload.messages.at(-1)?.role).toBe("user");
+    expect(payload.messages.at(-1)?.content.startsWith(CAGE_Q)).toBe(true);
+    expect(payload.messages.at(-1)?.content).toMatch(/End with exactly one specific question/);
   });
 
   it("answers the incident question offline without the canned line when the key is missing", async () => {

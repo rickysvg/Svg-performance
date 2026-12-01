@@ -4,6 +4,7 @@ import { Anton, Geist } from "next/font/google";
 import Script from "next/script";
 import { AppSplash } from "@/components/AppSplash";
 import { FirstTouchCapture } from "@/components/FirstTouchCapture";
+import { NativeAppBridge } from "@/components/native/NativeAppBridge";
 import { FIRST_TOUCH_BOOT_SCRIPT } from "@/lib/first-touch";
 import { telemetryFont } from "@/lib/telemetry-font";
 import "./globals.css";
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
   metadataBase: new URL("https://svgperformance.app"),
   title: "SVG Performance",
   description:
-    "Private preview for anyone who wants to improve performance — combat athletes and people getting in shape. From Ricky / SVG MMA Academy.",
+    "Strength, conditioning and fight training for combat athletes. The app is live on the web. Train on the web. Open it on your phone, no download needed.",
   applicationName: "SVG Performance",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
@@ -61,6 +62,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <FirstTouchCapture />
         </Suspense>
         <AppSplash />
+        <NativeAppBridge />
         {children}
       </body>
     </html>

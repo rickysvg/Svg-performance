@@ -6,6 +6,7 @@ import { BookingRequestForm } from "@/components/bookings/BookingRequestForm";
 import { AiDisclaimer } from "@/components/billing/AiDisclaimer";
 import { BOOKING_OFFERS, PLAN_CATALOG, type BookingKind } from "@/lib/plans";
 import Link from "next/link";
+import { WebOnly } from "@/components/native/WebOnly";
 
 export default async function BookPage() {
   const user = await requireUser();
@@ -55,9 +56,11 @@ export default async function BookPage() {
         ) : (
           <p className="mt-3 text-sm text-muted">
             This plan has no monthly coaching credits.{" "}
-            <Link href="/pricing" className="text-accent underline">
-              See VIP Coaching
-            </Link>
+            <WebOnly>
+              <Link href="/pricing" className="text-accent underline">
+                See VIP Coaching
+              </Link>
+            </WebOnly>
           </p>
         )}
       </section>

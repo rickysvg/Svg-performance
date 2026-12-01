@@ -14,6 +14,7 @@ import {
   isOpenAiConfigured,
 } from "@/lib/coach/llm";
 import { timeZoneForUser } from "@/lib/profile";
+import { assertAiCoachConsent } from "@/lib/coach/consent";
 import { athleteLocalDayLine } from "@/lib/timezone";
 import { authoringCoachId } from "@/lib/coach/author";
 
@@ -31,6 +32,7 @@ async function replyWithCoach(input: {
   art?: string;
   notepad?: boolean;
   history: { role: "user" | "assistant"; content: string }[];
+  priorMessages?: Array<{ role: string; content: string }>;
   localDay?: string;
 }) {
   const lane = {
@@ -65,12 +67,15 @@ async function replyWithCoach(input: {
     message: input.message,
     experienceLevel: input.experienceLevel,
     memberProfile,
+    history: input.history,
   });
   const reply = await collectCoachCompletion({
     system,
     history: input.history,
     message: input.message,
     maxTokens: coachMaxTokens(route),
+    priorMessages: input.priorMessages ?? input.history,
+    notepad: input.notepad,
     userId: input.userId,
     experienceLevel: input.experienceLevel || "beginner",
     coachingTone: input.coachingTone,
@@ -82,6 +87,90 @@ async function replyWithCoach(input: {
     offline: reply.offline,
     reason: reply.reason,
   };
+}
+
+export type CoachThreadSummary = {
+  id: string;
+  updatedAt: string;
+  title: string;
+};
+
+export type CoachThreadMessage = {
+  id: string;
+  role: string;
+  content: string;
+  createdAt: string;
+  refused: boolean;
+  offline: boolean;
+  authorCoachId?: string;
+};
+
+function threadTitle(content: string | undefined) {
+  const title = (content ?? "").replace(/\s+/g, " ").trim();
+  return title ? title.slice(0, 48) : "New chat";
+}
+
+export function toCoachThreadMessage(message: {
+  id: string;
+  role: string;
+  content: string;
+  createdAt: Date;
+  refused: boolean;
+  offline: boolean;
+  coachId?: string | null;
+}): CoachThreadMessage {
+  return {
+    id: message.id,
+    role: message.role,
+    content: message.content,
+    createdAt: message.createdAt.toISOString(),
+    refused: message.refused,
+    offline: message.offline,
+    ...(message.coachId ? { authorCoachId: message.coachId } : {}),
+  };
+}
+
+/** Recent chats for the switcher. Titles are the first thing the member typed. */
+export async function listMemberCoachThreads(userId: string): Promise<CoachThreadSummary[]> {
+  const threads = await prisma.chatThread.findMany({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    take: 20,
+    include: {
+      messages: {
+        where: { role: "user" },
+        orderBy: { createdAt: "asc" },
+        take: 1,
+        select: { content: true },
+      },
+    },
+  });
+  return threads.map((thread) => ({
+    id: thread.id,
+    updatedAt: thread.updatedAt.toISOString(),
+    title: threadTitle(thread.messages[0]?.content),
+  }));
+}
+
+/**
+ * A fresh thread. An empty latest thread is reused so New chat does not
+ * stack blank conversations. Old messages stay on the previous thread.
+ */
+export async function startMemberCoachThread(userId: string) {
+  const latest = await prisma.chatThread.findFirst({
+    where: { userId },
+    orderBy: { updatedAt: "desc" },
+    include: { _count: { select: { messages: true } } },
+  });
+  if (latest && latest._count.messages === 0) return latest;
+  return prisma.chatThread.create({
+    data: { userId, topic: "", art: "" },
+  });
+}
+
+export async function deleteMemberCoachThread(userId: string, threadId: string) {
+  const thread = await getThreadForUser(threadId, userId);
+  await prisma.chatThread.delete({ where: { id: thread.id } });
 }
 
 /** The member's one coach thread: the latest conversation, or a new general thread. */
@@ -147,6 +236,7 @@ export async function sendCoachMessage(input: {
   if (!message) {
     throw new Error("Type a message first.");
   }
+  await assertAiCoachConsent(input.userId);
   const topic = input.topic;
   const art = input.topic === "martial_art" ? input.art : "";
   const thread = await getOrCreateThread(input.userId, { topic, art });
@@ -190,6 +280,7 @@ export async function sendCoachMessage(input: {
     topic,
     art,
     history,
+    priorMessages: thread.messages,
     localDay: athleteLocalDayLine(new Date(), await timeZoneForUser(input.userId)),
   });
   const saved = await prisma.chatMessage.create({

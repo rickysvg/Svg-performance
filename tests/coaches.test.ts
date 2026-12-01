@@ -121,7 +121,7 @@ describe("AI coach avatars", () => {
     expect(prompt).toMatch(/Rules check/);
     expect(prompt).toMatch(/Coach avatar: Mateo/);
     expect(prompt).toMatch(/Coaching style: Tough/);
-    expect(prompt).toMatch(/changes tone only/);
+    expect(prompt).toMatch(/changes sentence shape/);
     expect(prompt).toMatch(/Never shame/);
     expect(coachingStyleVoice("hype", "Cole")).toMatch(/high-energy/);
     expect(coachingStyleVoice("hype", "Cole")).toMatch(/No emojis/);
@@ -224,6 +224,10 @@ describe("AI coach avatars", () => {
     expect(page).toContain("VIP Coaching");
     expect(page).not.toContain("1-on-1 clips");
     expect(page).toContain("{coach.name}");
+    expect(page).toContain("coach.vibe.split");
+    expect(page).toContain("data-build-sha");
+    expect(page).toContain("shortBuildSha");
+    expect(page).not.toContain("{style.label} style");
     expect(page).toContain("resolveAiCoach(profile?.aiCoachId)");
   });
 });

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/session";
 import { getProfileForUser } from "@/lib/profile";
-import { resolveAiCoach, resolveCoachingStyle } from "@/lib/coaches";
+import { coachForTurn, styleForTurn } from "@/lib/coaches";
 import { AppError, AuthError } from "@/lib/errors";
 import { AiCapError } from "@/lib/ai-usage";
 import {
@@ -9,6 +9,8 @@ import {
   handleCoachStreamRequest,
   type CoachStreamRequest,
 } from "@/lib/coach/stream";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -24,8 +26,11 @@ export async function POST(request: Request) {
   }
 
   const profile = await getProfileForUser(user.id);
-  const coach = resolveAiCoach(profile?.aiCoachId);
-  const style = resolveCoachingStyle(profile?.coachingStyle);
+  const coach = coachForTurn({
+    requestedId: body.coachId,
+    profileId: profile?.aiCoachId,
+  });
+  const style = styleForTurn(body.coachingStyle, profile?.coachingStyle);
   const payload: CoachStreamRequest = {
     ...body,
     experienceLevel: body.experienceLevel || profile?.experienceLevel,

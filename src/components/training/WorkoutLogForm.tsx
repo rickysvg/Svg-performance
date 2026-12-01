@@ -79,6 +79,7 @@ import {
   type RestTimerState,
 } from "@/lib/rest-timer";
 import { nextIncompleteSetId } from "@/lib/logger-progress";
+import { nativeImpact } from "@/lib/native-app";
 import { fieldEnterFinishesWorkout } from "@/lib/workout-form-submit";
 import {
   ACTIVITY_HEARTBEAT_MS,
@@ -944,15 +945,22 @@ export function WorkoutLogForm({
             `[data-exercise-block="${typeof CSS !== "undefined" && CSS.escape ? CSS.escape(resting) : resting}"]`,
           )
         : null;
-      if (restingBlock) {
-        restingBlock.scrollIntoView({ block: "center" });
-      } else {
-        const focus = sets.find((set) => !set.completed);
-        if (focus) {
-          const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(focus.id) : focus.id;
-          formRef.current
-            ?.querySelector<HTMLElement>(`[data-set-row="${escaped}"]`)
-            ?.scrollIntoView({ block: "center" });
+      const focus = restingBlock
+        ? null
+        : sets.find((set) => !set.completed);
+      const focusRow = focus
+        ? formRef.current?.querySelector<HTMLElement>(
+            `[data-set-row="${typeof CSS !== "undefined" && CSS.escape ? CSS.escape(focus.id) : focus.id}"]`,
+          )
+        : null;
+      const target = restingBlock ?? focusRow ?? null;
+      // Resume used to scroll the first row to the center even when it was
+      // already on screen, so the logger jumped for a frame.
+      if (target) {
+        const box = target.getBoundingClientRect();
+        const header = formRef.current?.querySelector("[data-logger-chrome]")?.getBoundingClientRect().height ?? 0;
+        if (box.top < header || box.bottom > window.innerHeight) {
+          target.scrollIntoView({ block: "center" });
         }
       }
     }
@@ -1159,6 +1167,8 @@ export function WorkoutLogForm({
         : set,
     );
     setSets(nextSets);
+    // Store app only: a short haptic tap when a set is checked off. No-op on the web.
+    if (completed) nativeImpact("MEDIUM");
     let nextRest = restTimer;
     if (completed) {
       const started = restTimerAfterSetDone({

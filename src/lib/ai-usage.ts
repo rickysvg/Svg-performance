@@ -9,6 +9,7 @@ import {
   PRO_READ_ALOUD_PER_DAY,
   PRO_VOICE_MINUTES_PER_DAY,
 } from "@/lib/pricing";
+import { isValidTimeZone } from "@/lib/timezone";
 
 /** message = chat or logger note; voice = seconds of coach speech; read_aloud = Today's Summary. */
 export type AiUsageKind = "message" | "voice" | "read_aloud";
@@ -104,17 +105,28 @@ export async function consumeAiUse(input: {
   const units = Math.max(1, Math.round(input.units ?? 1));
   const allowance = await getAiAllowance(input.userId, now);
   const chatSurface = input.kind === "message" && input.surface === "chat";
-  const staffChat = chatSurface && allowance.tier !== "pro" && (await staffMayChat(input.userId));
+  const account = await prisma.user.findUnique({
+    where: { id: input.userId },
+    select: { role: true, email: true },
+  });
+  const staff = Boolean(account && isDashboardAdmin(account));
+  // Admins are on the VIP plan, so they share the Pro daily cap. Other staff
+  // without Pro still chat without that cap.
+  const staffChat = chatSurface && allowance.tier !== "pro" && staff;
   let freeChat = false;
-  if (chatSurface && !staffChat) {
+  if (chatSurface && !staffChat && allowance.tier !== "pro") {
     const access = await getCoachChatAccess(
-      { id: input.userId, role: "member", email: "" },
+      {
+        id: input.userId,
+        role: account?.role ?? "member",
+        email: account?.email ?? "",
+      },
       now,
     );
     if (!access.allowed) {
       throw new AiCapError("locked", COACH_CHAT_LOCKED);
     }
-    freeChat = access.freeDaysLeft != null && access.freeDaysLeft > 0 && allowance.tier !== "pro";
+    freeChat = access.freeDaysLeft != null && access.freeDaysLeft > 0;
   }
 
   if (allowance.tier === "locked" && !staffChat && !freeChat) {
@@ -122,24 +134,18 @@ export async function consumeAiUse(input: {
   }
 
   if (input.kind === "message" && !staffChat) {
-    if (freeChat) {
-      const today = await used(input.userId, "message", since(now, DAY_MS));
-      if (today >= PRO_AI_MESSAGES_PER_DAY) {
-        throw new AiCapError(
-          "ai_daily_cap",
-          `You used today's ${PRO_AI_MESSAGES_PER_DAY} AI messages. It resets tomorrow.`,
-        );
-      }
-    } else if (allowance.messagesLeft < 1) {
-      throw allowance.tier === "pro"
-        ? new AiCapError(
-            "ai_daily_cap",
-            `You used today's ${PRO_AI_MESSAGES_PER_DAY} AI messages. It resets tomorrow.`,
-          )
-        : new AiCapError(
-            "ai_limit",
-            `You used this week's ${ACADEMY_AI_MESSAGES_PER_WEEK} AI messages. Pro opens daily coach chat.`,
-          );
+    const overDailyCap =
+      allowance.tier === "pro"
+        ? allowance.messagesLeft < 1
+        : freeChat && (await used(input.userId, "message", since(now, DAY_MS))) >= PRO_AI_MESSAGES_PER_DAY;
+    if (overDailyCap) {
+      throw new AiCapError("ai_daily_cap", await dailyCapMessage(input.userId, now));
+    }
+    if (!freeChat && allowance.tier !== "pro" && allowance.messagesLeft < 1) {
+      throw new AiCapError(
+        "ai_limit",
+        `You used this week's ${ACADEMY_AI_MESSAGES_PER_WEEK} AI messages. Pro opens daily coach chat.`,
+      );
     }
   } else if (input.kind === "voice") {
     if (allowance.tier !== "pro") {
@@ -169,12 +175,39 @@ export async function consumeAiUse(input: {
   return allowance;
 }
 
-async function staffMayChat(userId: string) {
-  const account = await prisma.user.findUnique({
-    where: { id: userId },
-    select: { role: true, email: true },
-  });
-  return Boolean(account && isDashboardAdmin(account));
+/** When the oldest message still inside the rolling day ages out, one slot opens. */
+export function dailyCapResetAt(createdAts: Date[], limit: number, windowMs = DAY_MS) {
+  if (createdAts.length < limit) return null;
+  const ordered = [...createdAts].sort((left, right) => left.getTime() - right.getTime());
+  const pivot = ordered[ordered.length - limit];
+  return new Date(pivot.getTime() + windowMs);
+}
+
+export function formatDailyCapReset(resetAt: Date, timeZone = "") {
+  const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const time = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(resetAt);
+  return `Daily coach limit reached, resets at ${time}`;
+}
+
+async function dailyCapMessage(userId: string, now: Date) {
+  const [rows, profile] = await Promise.all([
+    prisma.aiUsageEvent.findMany({
+      where: { userId, kind: "message", createdAt: { gte: since(now, DAY_MS) } },
+      select: { createdAt: true },
+    }),
+    prisma.profile.findUnique({ where: { userId }, select: { timeZone: true } }),
+  ]);
+  const resetAt =
+    dailyCapResetAt(
+      rows.map((row) => row.createdAt),
+      PRO_AI_MESSAGES_PER_DAY,
+    ) ?? new Date(now.getTime() + DAY_MS);
+  return formatDailyCapReset(resetAt, profile?.timeZone ?? "");
 }
 
 /** Shown near coach chat. Pro only when 5 or fewer remain today. Academy always shows the week. */

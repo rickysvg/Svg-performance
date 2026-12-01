@@ -16,6 +16,12 @@ describe("SVG Coach streaming UI", () => {
       path.join(process.cwd(), "src/components/coach/useCoachStream.ts"),
       "utf8",
     );
+    expect(thread).toContain("data-coach-new-chat");
+    expect(thread).toContain("New chat");
+    expect(thread).toContain("data-coach-delete-chat");
+    expect(thread).toContain("data-coach-delete-confirm");
+    expect(thread).toContain("setMessages([])");
+    expect(thread).toContain("chatEpoch");
     expect(thread).toContain("data-coach-stop");
     expect(thread).toContain("Stop");
     expect(thread).toContain("data-coach-typing");
@@ -32,5 +38,11 @@ describe("SVG Coach streaming UI", () => {
     expect(notepad).toContain("data-notepad-stop");
     expect(notepad).toContain("useCoachStream");
     expect(notepad).toContain("kind: \"note\"");
+    const shell = fs.readFileSync(
+      path.join(process.cwd(), "src/components/coach/CoachMessengerShell.tsx"),
+      "utf8",
+    );
+    expect(shell).toContain("max-[480px]:bottom-[calc(6.5rem+env(safe-area-inset-bottom)");
+    expect(thread).toContain("coachId");
   });
 });

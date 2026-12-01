@@ -11,12 +11,12 @@ import { resetWaitlistRateLimitForTests } from "@/lib/launch-waitlist";
 import { setMailSenderForTests, type MailInput } from "@/lib/mail";
 import { SUPPORT_EMAIL_FALLBACK } from "@/lib/support";
 import { WAITLIST_EMAIL_ERROR } from "@/lib/waitlist-shared";
+import { WAITLIST_CLOSED_MESSAGE } from "@/lib/public-waitlist";
 import {
   buildWaitlistWelcomeEmail,
   WAITLIST_PREHEADER_PAD,
   WAITLIST_WELCOME_ADDRESS,
   WAITLIST_WELCOME_REASON,
-  WAITLIST_WELCOME_SUBJECT,
 } from "@/lib/waitlist-welcome";
 import {
   buildWaitlistLiveEmail,
@@ -509,11 +509,10 @@ describe("waitlist live send guard", () => {
         body: JSON.stringify({ firstName: "Alex", email: "joined@example.com", train: "MMA", member: "No" }),
       }),
     );
-    expect(created.status).toBe(200);
-    expect(sent.map((mail) => mail.subject)).toEqual([WAITLIST_WELCOME_SUBJECT]);
-    expect(
-      (await prisma.waitlistSignup.findUnique({ where: { email: "joined@example.com" } }))?.liveEmailSentAt,
-    ).toBeNull();
+    expect(created.status).toBe(410);
+    expect(await created.json()).toEqual({ ok: false, error: WAITLIST_CLOSED_MESSAGE });
+    expect(sent).toHaveLength(0);
+    expect(await prisma.waitlistSignup.findUnique({ where: { email: "joined@example.com" } })).toBeNull();
 
     const signup = readFileSync("src/lib/launch-waitlist.ts", "utf8");
     expect(signup).not.toContain("sendWaitlistLiveEmail");

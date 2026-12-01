@@ -117,7 +117,7 @@ describe("week strip ease follows logged ratings only", () => {
     await prisma.profile.update({
       where: { userId: user.id },
       data: {
-        trialEndsAt: new Date("2026-12-01T00:00:00.000Z"),
+        trialEndsAt: new Date("2027-06-01T00:00:00.000Z"),
         outsideTrainingJson: JSON.stringify([
           { weekday: "Wednesday", kind: "class", hard: true },
           { weekday: "Saturday", kind: "sparring" },

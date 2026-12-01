@@ -6,10 +6,11 @@ import { Logo } from "@/components/Logo";
 import { PublicHome } from "@/components/marketing/PublicHome";
 import { getCurrentUser } from "@/lib/session";
 import { NONMEMBER_TRIAL_DAYS, proAccessSummary } from "@/lib/pricing";
+import { WebOnly } from "@/components/native/WebOnly";
 
 const PUBLIC_TITLE = "SVG Performance | Strength and conditioning built for fighters";
 const PUBLIC_DESCRIPTION =
-  "Strength, conditioning and fight training built for combat athletes. Train on the web. Open it on your phone, no download needed.";
+  "Strength, conditioning and fight training built for combat athletes. The app is live on the web. Train on the web. Open it on your phone, no download needed.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const user = await getCurrentUser();
@@ -68,7 +69,7 @@ export default async function MarketingPage({
             <h2 className="mt-1 text-2xl">Your account is gone</h2>
             <p className="mt-2 text-sm">
               We erased your SVG Performance data and signed you out. You can
-              create a new preview account anytime.
+              create a new account anytime.
             </p>
           </section>
         ) : null}
@@ -102,7 +103,7 @@ export default async function MarketingPage({
                   href="/register"
                   className="touch-target inline-flex items-center justify-center rounded-full bg-accent px-5 text-base text-black"
                 >
-                  Create a preview account
+                  Create an account
                 </Link>
                 <Link
                   href="/login"
@@ -138,10 +139,12 @@ export default async function MarketingPage({
               not unlock member pricing — an admin verifies gym membership
               separately.
             </li>
+            <WebOnly>
             <li>
               Pro is $9.99/mo or $72.99/yr. {proAccessSummary()} VIP Coaching is $249/mo and
               includes Pro. Subscribe from pricing. VIP Coaching is billed today with no trial.
             </li>
+            </WebOnly>
             <li>
               SVG Coach chat is free for your first week from signup, no card. After that week
               it stays on Pro and VIP Coaching, and on an active {NONMEMBER_TRIAL_DAYS}-day Pro

@@ -30,13 +30,14 @@ describe("coach answer styles", () => {
   });
 
   it("caps tokens by question type", () => {
-    expect(STYLE_LIMITS.technique.maxTokens).toBe(650);
-    expect(STYLE_LIMITS.rules.maxTokens).toBe(500);
-    expect(STYLE_LIMITS.programming.maxTokens).toBe(550);
-    expect(STYLE_LIMITS.nutrition.maxTokens).toBe(500);
-    expect(STYLE_LIMITS.mindset.maxTokens).toBe(450);
-    expect(STYLE_LIMITS.injury.maxTokens).toBe(300);
-    expect(STYLE_LIMITS.general.maxTokens).toBe(400);
+    expect(STYLE_LIMITS.technique.maxTokens).toBe(1000);
+    expect(STYLE_LIMITS.rules.maxTokens).toBe(600);
+    expect(STYLE_LIMITS.programming.maxTokens).toBe(1400);
+    expect(STYLE_LIMITS.nutrition.maxTokens).toBe(800);
+    expect(STYLE_LIMITS.mindset.maxTokens).toBe(550);
+    expect(STYLE_LIMITS.fight_iq.maxTokens).toBe(800);
+    expect(STYLE_LIMITS.injury.maxTokens).toBe(450);
+    expect(STYLE_LIMITS.general.maxTokens).toBe(700);
   });
 
   it("shows a quick answer note on offline bubbles only", () => {

@@ -4,12 +4,17 @@ import { AuthError } from "@/lib/errors";
 import { makeUser, resetDatabase } from "./helpers";
 import {
   STREAM_STOPPED_MARKER,
+  coachStreamResponse,
   handleCoachStreamRequest,
   runCoachChatStream,
   runCoachNoteStream,
 } from "@/lib/coach/stream";
 import { coachStreamForTest } from "@/app/api/coach/stream/route";
 import { startTrialForUser } from "@/lib/trial";
+import { COACH_CHAT_LOCKED } from "@/lib/coach-access";
+import { AI_CONSENT_CODE } from "@/lib/coach/consent";
+import { PRO_AI_MESSAGES_PER_DAY } from "@/lib/pricing";
+import { applyCoachStreamEvent, denialFromStatus } from "@/components/coach/useCoachStream";
 
 async function makeCoachUser(email: string) {
   const user = await makeUser(email);
@@ -45,6 +50,35 @@ describe("SVG Coach streaming", () => {
     });
     expect(rejected).toMatchObject({ status: 401 });
     expect("error" in rejected && rejected.error).toMatch(/sign in/i);
+  });
+
+  it("forces the full cut sentence onto the stream and the saved reply for Timmy's Q1", async () => {
+    const previousKey = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const user = await makeCoachUser("stream-cut@example.com");
+    const message =
+      "I fight at 155 and I'm walking around at 172. Fight is 6 weeks out. How should I cut weight safely and when should I start the water cut?";
+    const events: string[] = [];
+    const result = await runCoachChatStream({
+      user,
+      body: { kind: "chat", message },
+      onEvent: (event) => {
+        if (event.type === "delta") events.push(event.text);
+        if (event.type === "done") events.push(`DONE:${event.content}`);
+      },
+    });
+    expect(result.content.startsWith("Dropping 17 lb in 6 weeks is aggressive")).toBe(true);
+    expect(result.content).toMatch(/fighting at about 170/);
+    expect(result.content).toMatch(/supervised water cut/);
+    expect(events.join("")).toMatch(/fighting at about 170/);
+    const stored = await prisma.chatMessage.findUnique({ where: { id: result.messageId } });
+    expect(stored?.content).toBe(result.content);
+    const response = await coachStreamResponse(user, { kind: "chat", message });
+    const raw = await response.text();
+    expect(raw).toMatch(/fighting at about 170/);
+    expect(raw).toContain("\"type\":\"delta\"");
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousKey;
   });
 
   it("persists the full assistant message after the stream finishes", async () => {
@@ -147,5 +181,156 @@ describe("SVG Coach streaming", () => {
       where: { userId: user.id, exerciseName: "Front plank" },
     });
     expect(after?.aiReply).toBe(cut.content);
+  });
+});
+
+async function fillDailyChat(userId: string, count: number) {
+  const start = Date.now() - 60 * 60 * 1000;
+  await prisma.aiUsageEvent.createMany({
+    data: Array.from({ length: count }, (_, index) => ({
+      userId,
+      kind: "message",
+      surface: "chat",
+      units: 1,
+      createdAt: new Date(start + index * 1000),
+    })),
+  });
+}
+
+async function agePastFreeWeek(userId: string) {
+  const started = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  await prisma.user.update({ where: { id: userId }, data: { createdAt: started } });
+  await prisma.profile.update({
+    where: { userId },
+    data: { trialEndsAt: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000), timeZone: "UTC" },
+  });
+}
+
+describe("coach cap, trial lock, and consent", () => {
+  beforeEach(async () => {
+    await resetDatabase();
+    process.env.COACH_STREAM_DELAY_MS = "0";
+  });
+
+  afterAll(async () => {
+    await prisma.$disconnect();
+  });
+
+  it("shows a daily limit with a reset time for a VIP member and a dashboard admin, and does not stream", async () => {
+    const vip = await makeUser("cap-vip@example.com");
+    await agePastFreeWeek(vip.id);
+    await prisma.subscription.create({
+      data: {
+        userId: vip.id,
+        plan: "coaching",
+        status: "active",
+        currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+    });
+    await fillDailyChat(vip.id, PRO_AI_MESSAGES_PER_DAY);
+    const vipResponse = await coachStreamResponse(
+      { id: vip.id, email: vip.email, role: "member" },
+      { kind: "chat", message: "I fight at 155 and I'm walking around at 172. Fight is 6 weeks out." },
+    );
+    expect(vipResponse.status).toBe(402);
+    expect(vipResponse.headers.get("content-type")).toMatch(/json/);
+    const vipBody = (await vipResponse.json()) as { error?: string; paywall?: string };
+    expect(vipBody.paywall).toBe("ai_daily_cap");
+    expect(vipBody.error).toMatch(/^Daily coach limit reached, resets at /);
+    expect(vipBody.error).not.toMatch(/free week|\$9\.99|Upgrade/);
+    expect(await prisma.chatMessage.count({ where: { thread: { userId: vip.id } } })).toBe(0);
+
+    const admin = await makeUser("cap-admin@example.com", false, "admin");
+    await agePastFreeWeek(admin.id);
+    await fillDailyChat(admin.id, PRO_AI_MESSAGES_PER_DAY);
+    const events: string[] = [];
+    await expect(
+      runCoachChatStream({
+        user: { id: admin.id, email: admin.email, role: "admin" },
+        body: { kind: "chat", message: "How should I cut weight?" },
+        onEvent: (event) => {
+          if (event.type === "delta") events.push(event.text);
+        },
+      }),
+    ).rejects.toMatchObject({ reason: "ai_daily_cap" });
+    expect(events).toEqual([]);
+    const adminResponse = await coachStreamResponse(
+      { id: admin.id, email: admin.email, role: "admin" },
+      { kind: "chat", message: "How should I cut weight?" },
+    );
+    expect(adminResponse.status).toBe(402);
+    const adminBody = (await adminResponse.json()) as { error?: string; paywall?: string };
+    expect(adminBody.paywall).toBe("ai_daily_cap");
+    expect(adminBody.error).toMatch(/^Daily coach limit reached, resets at /);
+    expect(adminBody.error).not.toMatch(/free week/);
+  });
+
+  it("shows the same daily limit for Pro at the cap", async () => {
+    const pro = await makeUser("cap-pro@example.com");
+    await agePastFreeWeek(pro.id);
+    await prisma.subscription.create({
+      data: {
+        userId: pro.id,
+        plan: "performance",
+        status: "active",
+        currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      },
+    });
+    await fillDailyChat(pro.id, PRO_AI_MESSAGES_PER_DAY);
+    const response = await coachStreamResponse(
+      { id: pro.id, email: pro.email, role: "member" },
+      { kind: "chat", message: "What should I lift today?" },
+    );
+    expect(response.status).toBe(402);
+    const body = (await response.json()) as { error?: string; paywall?: string };
+    expect(body.paywall).toBe("ai_daily_cap");
+    expect(body.error).toMatch(/^Daily coach limit reached, resets at /);
+    expect(body.error).not.toMatch(/free week|\$9\.99/);
+  });
+
+  it("keeps the trial-ended paywall for a free account after the week", async () => {
+    const free = await makeUser("cap-free@example.com");
+    await agePastFreeWeek(free.id);
+    const response = await coachStreamResponse(
+      { id: free.id, email: free.email, role: "member" },
+      { kind: "chat", message: "Can we talk?" },
+    );
+    expect(response.status).toBe(402);
+    const body = (await response.json()) as { error?: string; paywall?: string };
+    expect(body.paywall).toBe("locked");
+    expect(body.error).toBe(COACH_CHAT_LOCKED);
+    expect(body.error).toMatch(/free week/);
+  });
+
+  it("asks for consent without a paywall", async () => {
+    const user = await makeUser("cap-consent@example.com");
+    await prisma.profile.update({ where: { userId: user.id }, data: { aiCoachConsentAt: null } });
+    const response = await coachStreamResponse(
+      { id: user.id, email: user.email, role: "member" },
+      { kind: "chat", message: "Hello" },
+    );
+    expect(response.status).toBe(403);
+    const body = (await response.json()) as { code?: string; paywall?: string };
+    expect(body.code).toBe(AI_CONSENT_CODE);
+    expect(body.paywall).toBeUndefined();
+    expect(denialFromStatus(403, body).paywall).toBeNull();
+    expect(denialFromStatus(403, body).consent).toBe(true);
+    expect(denialFromStatus(402, { paywall: "ai_daily_cap", error: "Daily coach limit reached, resets at 1:00 AM UTC" }).paywall).toBe(
+      "ai_daily_cap",
+    );
+    expect(denialFromStatus(402, { error: "no reason" }).paywall).toBeNull();
+    const started = applyCoachStreamEvent(
+      { text: "Dropping 17 lb", paywall: null, paywallMessage: "", accepted: true },
+      { type: "paywall", reason: "locked", message: "Your free week of AI coach chat ended." },
+    );
+    expect(started.text).toBe("Dropping 17 lb");
+    expect(started.paywall).toBeNull();
+    const blocked = applyCoachStreamEvent(
+      { text: "", paywall: null, paywallMessage: "", accepted: false },
+      { type: "paywall", reason: "ai_daily_cap", message: "Daily coach limit reached, resets at 1:00 AM UTC" },
+    );
+    expect(blocked.text).toBe("");
+    expect(blocked.paywall).toBe("ai_daily_cap");
+    expect(blocked.accepted).toBe(false);
   });
 });

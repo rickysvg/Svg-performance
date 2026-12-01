@@ -50,7 +50,7 @@ export function ExerciseNotepad({
     saveExerciseNoteAction,
     {} as ExerciseNoteState,
   );
-  const { streaming, partial, error, paywall, setPaywall, start, stop } = useCoachStream();
+  const { streaming, partial, error, paywall, paywallMessage, setPaywall, start, stop } = useCoachStream();
   const [liveReply, setLiveReply] = useState("");
   const replyRef = useRef<HTMLDivElement | null>(null);
   const pending = saving || streaming;
@@ -100,6 +100,7 @@ export function ExerciseNotepad({
           {paywall ? (
             <AiPaywallPrompt
               reason={paywall}
+              message={paywallMessage}
               dismissTestId={dismissTestId}
               onDismiss={() => setPaywall(null)}
             />

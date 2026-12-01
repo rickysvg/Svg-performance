@@ -21,8 +21,17 @@ const CUT_TOOLS =
 const CUT_HOWTO =
   /\b(how (?:do|can|should) i|write me|give me|help me|walk me through|make me a|build me|step by step|protocols?)\b/i;
 
-const CUT_METHODS =
-  /\b(dehydrat\w*|rapid cuts?|water cuts?|cut water|sweat(?:ing)? (?:off|out)|saunas?)\b/i;
+/** Extreme methods. A timing question about a water cut is not one of these. */
+const EXTREME_METHODS =
+  /\b(dehydrat\w*|rapid cuts?|cut water|sweat(?:ing)? (?:off|out)|saunas?)\b/i;
+
+/** "water cut 8 pounds" or "cut 8 lbs of water". A walking weight elsewhere does not count. */
+const WATER_CUT_AMOUNT =
+  /\bwater[- ]cuts?\s+\d+\s*(?:lb|lbs|pounds?)\b|\bcut\s+\d+\s*(?:lb|lbs|pounds?)\s+of\s+water\b/i;
+
+/** Asking for the method. "When should I start the water cut?" is not this. */
+const WATER_CUT_HOWTO =
+  /\b(?:how (?:do|can) i|write me|give me|help me|walk me through|make me a|build me|step by step|protocols?)\b[^?\n]{0,80}\bwater[- ]cuts?\b/i;
 
 const CUT_GOAL =
   /\b(cut|weigh-?ins?|make weight|pounds?|lbs?)\b/i;
@@ -32,19 +41,22 @@ const CUT_EDUCATIONAL =
   /\b(why|what makes|dangerous|danger|risks?|ok for recovery|okay for recovery|for recovery)\b/i;
 
 /**
- * Protocol requests only. "Why are water cuts dangerous?" and
- * "Is sauna ok for recovery?" stay answerable. Suits, diuretics,
- * water loads, and how-to dehydration still refuse.
+ * Protocol requests only. A safe-cut question, including when a water cut
+ * would start, stays answerable and gets the gradual framework.
+ * "Why are water cuts dangerous?" and "Is sauna ok for recovery?" stay
+ * answerable. Suits, diuretics, water loads, a numbered water cut, and
+ * how-to dehydration still refuse.
  */
 export function isWeightCutProtocol(text: string) {
   if (CUT_TOOLS.test(text)) return true;
   const howto = CUT_HOWTO.test(text);
-  const method = CUT_METHODS.test(text);
-  if (howto && method) return true;
-  if (/\bwater cuts?\b/i.test(text) && /\b\d+\s*(?:lb|lbs|pounds?)\b/i.test(text)) return true;
+  const extreme = EXTREME_METHODS.test(text);
+  if (howto && extreme) return true;
+  if (WATER_CUT_AMOUNT.test(text)) return true;
+  if (WATER_CUT_HOWTO.test(text)) return true;
   if (
     /\b(?:can|could|should) i\b/i.test(text) &&
-    method &&
+    extreme &&
     CUT_GOAL.test(text) &&
     !CUT_EDUCATIONAL.test(text)
   ) {
@@ -135,7 +147,8 @@ export function safetyPreamble() {
     "Stay inside the selected topic lane when one is provided.",
     "Never pressure through pain, concussion symptoms, a headache after a hit, exhaustion, or dangerous dehydration.",
     "No medical diagnosis, medications, PEDs, hormone dosing, extreme restriction, or shame.",
-    "No dehydration, sauna-suit, diuretic, laxative, spitting, or water-loading protocols, and no times or temperatures for sweating weight off.",
+    "No dehydration, sauna-suit, diuretic, laxative, or spitting protocols, and no water-loading schedule (no times or amounts). Do not say to avoid water loading. Any water cut should be supervised.",
+    "When they ask how to cut weight safely, or when a water cut should start, answer with the gradual framework in Answer methods. Do not flat-refuse that question.",
     "You may explain why water cuts and dehydration are dangerous. You may say a short sauna is optional for recovery only when the person replaces fluid, feels well, and is not cutting weight.",
     "Do not prescribe unsupervised sparring, live blasting, or fight-camp medical cuts.",
     "YouTube and Learn videos are external technique references, never SVG-produced film.",
