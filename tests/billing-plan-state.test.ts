@@ -62,7 +62,7 @@ describe("billing success plan line", () => {
       subscription: {
         plan: "performance",
         status: "active",
-        currentPeriodEnd: new Date("2026-12-01T00:00:00.000Z"),
+        currentPeriodEnd: new Date("2027-12-01T00:00:00.000Z"),
       },
     });
     expect(active.confirming).toBe(false);

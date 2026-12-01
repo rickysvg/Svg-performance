@@ -270,7 +270,7 @@ describe("subscription price ids leave the unused seat flag alone", () => {
       );
 
       const user = await makeUser("coaching-keeps-price@example.com");
-      const periodEnd = new Date("2026-12-01T00:00:00.000Z");
+      const periodEnd = new Date("2027-12-01T00:00:00.000Z");
       await prisma.subscription.create({
         data: {
           userId: user.id,

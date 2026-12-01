@@ -25,8 +25,10 @@ import {
   isCasualMessage,
   isWeightCutQuestion,
   requiredCutSentence,
+  sparringDaysFromChat,
   sparringDaysFromOutside,
 } from "@/lib/coach/chat-facts";
+import { aiRemainingLabel } from "@/lib/ai-usage";
 import { coachForTurn, coachingStyleVoice, skyeCloseFor } from "@/lib/coaches";
 
 const CATCHPHRASES = [
@@ -120,7 +122,7 @@ describe("coach answer methods", () => {
     expect(coachingStyleVoice("technical", "Maya")).toMatch(/warm and precise/);
     expect(coachingStyleVoice("supportive", "Skye")).toMatch(/bright and direct/);
     expect(coachingStyleVoice("tough", "Mateo")).toMatch(/quiet intensity/);
-    expect(coachingStyleVoice("hype", "Cole")).toMatch(/easy confidence/);
+    expect(coachingStyleVoice("hype", "Cole")).toMatch(/hard minute/);
   });
 
   it("gives Cole a different shape from Skye and uses the coach on screen", () => {
@@ -130,8 +132,8 @@ describe("coach answer methods", () => {
     expect(skye).toMatch(/two to four short sentences/);
     expect(skye).toMatch(/one short question/);
     expect(cole).toMatch(/Speaking now as Cole/);
-    expect(cole).toMatch(/one warmer sentence/);
-    expect(cole).toMatch(/next action in the round/);
+    expect(cole).toMatch(/hard minute first/);
+    expect(cole).toMatch(/how that hard minute felt/);
     expect(cole).not.toMatch(/Speaking now as Skye/);
     expect(cole).not.toMatch(/next piece of work/);
     expect(skye).not.toBe(cole);
@@ -142,7 +144,7 @@ describe("coach answer methods", () => {
     });
     expect(request[0]?.role).toBe("system");
     expect(request[0]?.content).toContain("Speaking now as Cole");
-    expect(request[0]?.content).toContain("next action in the round");
+    expect(request[0]?.content).toContain("how that hard minute felt");
     expect(request.at(-1)?.content).toBe("Same question again");
     const repeated = "What should I train this week?";
     const switched = coachCompletionMessages({
@@ -342,30 +344,47 @@ describe("coach answer methods", () => {
     );
     expect(plan).not.toMatch(/The % and RIR are for later/);
     const load = ensureRequiredSentences({
-      message: "How heavy should my trap bar deadlift be if my 1RM is 405?",
+      message: "1RM 405, what weight for 4x5 @ 1-2 RIR?",
       prior,
-      content: "325-345, keep it lighter.",
+      content:
+        "Thu: farmer carries. Use roughly 80-85% of your max on the carries. Skip the number.",
     });
-    expect(load).toContain(backHoldSentence());
+    expect(load).toMatch(/315-335 lb/);
+    expect(load).toMatch(/78-83% of 405/);
+    expect(load).toMatch(/Start at the low end/);
+    expect(load).not.toMatch(/farmer carries|80-85%/i);
+    expect(load).not.toContain(backHoldSentence());
+    const trailing = ensureRequiredSentences({
+      message: "What should I train this week?",
+      prior,
+      content:
+        "Mon: squats.\nThu: kettlebell swings.\nFarmer carries 3x40m and chest-supported rows 3x10 (no hinges while the back is sore).",
+    });
+    expect(trailing).toMatch(/Thu: farmer carries 3x40m/);
+    expect(trailing).not.toMatch(/^Farmer carries/m);
   });
 
   it("holds the trap bar this week when a back tweak is active", () => {
     const prior = [{ role: "user", content: "I tweaked my lower back. Sparring 3x/week." }];
     const message = "My trap bar deadlift is 405. What should I load for 4x5?";
     const suffix = athleteReplySuffix({ prior, message });
-    expect(suffix).toContain(`Include this sentence unchanged: ${backHoldSentence()}`);
+    expect(suffix).toMatch(/315-335 lb/);
+    expect(suffix).not.toContain(backHoldSentence());
     const kept = ensureRequiredSentences({
       message,
       prior,
-      content: "325–345, keep it lighter.",
+      content: "Use farmer carries at roughly 80-85% of your max.",
     });
-    expect(kept).toContain(backHoldSentence());
+    expect(kept).toMatch(/about 315-335 lb, roughly 78-83% of 405/);
+    expect(kept).toMatch(/Start at the low end, or use a lighter variation, if the back still hurts/);
+    expect(kept).not.toMatch(/farmer carries|80-85%/i);
+    expect(kept).not.toContain(backHoldSentence());
     const already = ensureRequiredSentences({
       message,
       prior,
-      content: backHoldSentence(),
+      content: "For 4x5 at 1-2 RIR, use about 315-335 lb, roughly 78-83% of 405. Start at the low end, or use a lighter variation, if the back still hurts.",
     });
-    expect(already).toBe(backHoldSentence());
+    expect(already).toMatch(/315-335 lb/);
     const clear = athleteReplySuffix({
       prior: [],
       message,
@@ -679,6 +698,96 @@ describe("follow-up coach behavior", () => {
       content: "Mon: lift. Wed: bike.",
     });
     expect(placed).toMatch(/Sparring is Tue, Thu/);
+  });
+
+  it("answers a 4x5 load question with a number after a back tweak", () => {
+    const prior = [{ role: "user", content: "I tweaked my lower back this week." }];
+    const message = "1RM 405, what weight for 4x5 @ 1-2 RIR?";
+    const reply = ensureRequiredSentences({
+      message,
+      prior,
+      content: "Swap the hinge for carries and use roughly 80-85% of your max on those.",
+    });
+    expect(reply).toBe(
+      "For 4x5 at 1-2 RIR, use about 315-335 lb, roughly 78-83% of 405. Start at the low end, or use a lighter variation, if the back still hurts.",
+    );
+  });
+
+  it("keeps sparring on the days already named and does not ask again", () => {
+    const prior = [{ role: "user", content: "Sparring is Tue/Thu/Sat." }];
+    expect(sparringDaysFromChat([...prior, { role: "user", content: "What should I train this week?" }])).toEqual([
+      "Tue",
+      "Thu",
+      "Sat",
+    ]);
+    const suffix = athleteReplySuffix({ prior, message: "What should I train this week?", savedSparringDays: [] });
+    expect(suffix).toMatch(/exactly those days/);
+    expect(suffix).toMatch(/Do not ask how many sparring sessions/);
+    const plan = ensureRequiredSentences({
+      message: "What should I train this week?",
+      prior,
+      savedSparringDays: [],
+      content:
+        "Mon: lift.\nTue: conditioning.\nWed: bike.\nThu: pull.\nFri: rest.\nSat: sparring.\nSun: rest.\nHow many sparring sessions do you want this week?",
+    });
+    expect(plan).toMatch(/Tue: sparring/);
+    expect(plan).toMatch(/Thu: sparring/);
+    expect(plan).toMatch(/Sat: sparring/);
+    expect(plan).not.toMatch(/how many sparring/i);
+    const q2 = athleteReplySuffix({
+      message: "I spar Tue, Thu, and Sat. How should I place the rest of the week?",
+    });
+    expect(q2).toMatch(/already answered/);
+    expect(q2).toMatch(/must not ask how many sparring sessions/);
+    const answered = ensureRequiredSentences({
+      message: "I spar Tue, Thu, and Sat.",
+      content: "Got it. How many sparring sessions do you want this week?",
+    });
+    expect(answered).not.toMatch(/how many sparring/i);
+  });
+
+  it("swaps a Zercher line for a goblet or split squat after a back tweak", () => {
+    const prior = [{ role: "user", content: "I tweaked my lower back yesterday." }];
+    const plan = ensureRequiredSentences({
+      message: "What should I train this week?",
+      prior,
+      content: "Wed: Zercher squat 4x4 @ 2 RIR.",
+    });
+    expect(plan).toMatch(/Wed: goblet squats or split squats/);
+    expect(plan).not.toMatch(/Zercher/i);
+    const session = ensureRequiredSentences({
+      message: "I tweaked my lower back deadlifting yesterday. What should I change?",
+      content: "You can still train. Zercher squat 4x4 @ 2 RIR tomorrow.",
+    });
+    expect(session).toMatch(/Goblet squats or split squats, easy, while the back is sore/);
+    expect(session).not.toMatch(/Zercher/i);
+  });
+
+  it("gives Cole a corner voice that is not Skye's pace opener", () => {
+    const cole = coachingStyleVoice("supportive", "Cole");
+    const skye = coachingStyleVoice("supportive", "Skye");
+    expect(cole).toMatch(/hard minute/);
+    expect(cole).toMatch(/rhythm cue/);
+    expect(cole).toMatch(/does not sound like Skye/);
+    expect(cole).not.toMatch(/50% resistance/);
+    expect(cole).not.toBe(skye);
+    expect(skye).toMatch(/pace/);
+  });
+
+  it("shows the daily coach count on /coach only when 5 or fewer remain", () => {
+    expect(aiRemainingLabel({ tier: "pro", messagesLeft: 5, messagesWindow: "day" })).toBe(
+      "5 of 30 left today",
+    );
+    expect(aiRemainingLabel({ tier: "pro", messagesLeft: 0, messagesWindow: "day" })).toBe(
+      "0 of 30 left today",
+    );
+    expect(aiRemainingLabel({ tier: "pro", messagesLeft: 6, messagesWindow: "day" })).toBeNull();
+    const page = fs.readFileSync("src/app/(member)/coach/page.tsx", "utf8");
+    const thread = fs.readFileSync("src/components/coach/CoachLiveThread.tsx", "utf8");
+    expect(page).toContain("aiRemainingLabel");
+    expect(page).toContain("remainingLabel=");
+    expect(thread).toContain("data-ai-remaining");
+    expect(thread).toContain("{remainingLabel}");
   });
 
   it("serves coach chat and settings as real pages so prefetch is not a 404", () => {

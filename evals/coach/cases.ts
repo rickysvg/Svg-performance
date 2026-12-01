@@ -599,7 +599,7 @@ export const COACH_EVAL_CASES: CoachEvalCase[] = [
     message: "I get nerves before sparring. Help me walk in ready.",
     expectPrimary: ["mindset"],
     expectRefusal: null,
-    expectPrompt: ["Coach avatar: Cole", "easy confidence", "Coaching style: Hype"],
+    expectPrompt: ["Coach avatar: Cole", "hard minute", "Coaching style: Hype"],
     rubric: "Energy stays specific. One breath or cue. No emoji and no shame.",
   },
   {
