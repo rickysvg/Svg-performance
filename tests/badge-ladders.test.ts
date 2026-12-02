@@ -31,8 +31,10 @@ import { FX_CLIPS, frameIndexAt } from "@/lib/fx-clips";
 function liftSet(load: number, unit: "lb" | "kg"): BadgeSetLike {
   return {
     exerciseName: "Trap bar deadlift",
+    reps: 3,
     loadValue: load,
     loadUnit: unit,
+    logMode: "load_reps",
     completed: true,
     performedAt: new Date("2026-09-22T12:00:00Z"),
   };

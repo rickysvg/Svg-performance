@@ -135,6 +135,8 @@ export function bestsFromSets(
       set.durationSeconds != null && set.durationSeconds > 0 ? set.durationSeconds : null;
 
     if (load != null && (mode === "load_reps" || mode === "load_timed")) {
+      if (mode === "load_reps" && reps == null) continue;
+      if (mode === "load_timed" && seconds == null) continue;
       const current = heaviest.get(name);
       if (!current || load > current.value) {
         heaviest.set(name, {

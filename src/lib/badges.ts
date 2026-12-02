@@ -1,5 +1,6 @@
 import { isBikeIntervalName } from "@/lib/bike-sessions";
 import { isHoldName, resolveLogMode } from "@/lib/exercise-log-mode";
+import { setQualifiesForCredit } from "@/lib/logged-work";
 import { convertLoad, isLoadUnit, type LoadUnit } from "@/lib/units";
 
 export const BADGE_IDS = [
@@ -328,6 +329,7 @@ export type BadgeSetLike = {
   exerciseName: string;
   loadValue: number | null;
   loadUnit: string;
+  reps?: number | null;
   durationSeconds?: number | null;
   logMode?: string | null;
   completed?: boolean;
@@ -393,6 +395,7 @@ export function heaviestInUnit(sets: BadgeSetLike[], unit: LoadUnit) {
     if (set.completed === false || set.loadValue == null || !isLoadUnit(set.loadUnit)) {
       continue;
     }
+    if (!setQualifiesForCredit(set)) continue;
     const value = convertLoad(set.loadValue, set.loadUnit, unit);
     if (value > best) best = value;
   }

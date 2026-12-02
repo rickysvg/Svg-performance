@@ -179,7 +179,7 @@ export default async function HistoryPage() {
                   Share
                 </Link>
               ) : null}
-              <DeleteWorkoutButton workoutId={session.id} compact />
+              {pastSeed ? null : <DeleteWorkoutButton workoutId={session.id} compact />}
             </div>
             {pastSeed ? (
               <div className="flex flex-wrap gap-2">

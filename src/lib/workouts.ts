@@ -70,6 +70,7 @@ import {
   draftHasResumeWork,
   loggedCountMessage,
   loggedSetSome,
+  MAX_PLAUSIBLE_LOAD_LB,
   offPlanSessionDone,
   prepareSetsForPersist,
   resolvedPlannedSetCount,
@@ -1699,8 +1700,8 @@ function validateSets(sets: WorkoutSetInput[], durationExerciseName?: string) {
     if (countMessage) {
       throw new AppError("WORKOUT", countMessage);
     }
-    if (set.loadValue != null && (set.loadValue < 0 || set.loadValue > 2000)) {
-      throw new AppError("WORKOUT", "Load should be between 0 and 2000.");
+    if (set.loadValue != null && (set.loadValue < 0 || set.loadValue > MAX_PLAUSIBLE_LOAD_LB)) {
+      throw new AppError("WORKOUT", `Load should be between 0 and ${MAX_PLAUSIBLE_LOAD_LB}.`);
     }
     const checkDuration =
       durationExerciseName === undefined || set.exerciseName === durationExerciseName;
@@ -1878,11 +1879,19 @@ export async function updateWorkoutSessionForUser(input: {
     input.status === "complete" ? prepareSetsForPersist(normalized, "draft") : sets;
   if (finishing && !sets.some(setHasLoggedWork)) {
     const ticked = normalized.some((set) => set.completed);
+    const loadWithoutReps = normalized.some(
+      (set) =>
+        (set.logMode === "load_reps" || set.logMode === "reps_only") &&
+        set.loadValue != null &&
+        !(typeof set.reps === "number" && set.reps > 0),
+    );
     throw new AppError(
       "WORKOUT",
       ticked
         ? "Enter the reps, load, or time on the set you checked. An empty check cannot be saved."
-        : "Log at least one set, then tap Save. Nothing was marked finished.",
+        : loadWithoutReps
+          ? "Enter reps before saving a set. A load with no reps is not logged."
+          : "Log at least one set, then tap Save. Nothing was marked finished.",
     );
   }
   validateSets(sets, input.durationExerciseName);

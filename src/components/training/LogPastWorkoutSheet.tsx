@@ -236,6 +236,8 @@ function startingDay(entry: LogEntry, initialDayKey: string, seedDay: string | u
   const wanted = seedDay || initialDayKey;
   const match = days.find((day) => day.key === wanted);
   if (match) return match.key;
+  // Edit and delete keep the session's day after it leaves the 30-day picker.
+  if ((entry === "edit" || entry === "delete") && wanted) return wanted;
   if (entry === "history") return days[1]?.key ?? days[0]?.key ?? "";
   return days[0]?.key ?? "";
 }
@@ -573,7 +575,7 @@ function LogPastWorkoutSheet({
 
   const sheet = (
     <div
-      className="fixed inset-0 z-[70] flex items-end bg-black/70"
+      className="fixed inset-0 z-[100] flex items-end bg-black/70"
       role="presentation"
       data-testid="log-past-workout-dismiss"
       onMouseDown={(event) => {
@@ -603,7 +605,7 @@ function LogPastWorkoutSheet({
           </p>
         ) : null}
         {mode === "delete" ? (
-          <form action={formAction} className="mt-4 space-y-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+          <form action={formAction} className="mt-4 space-y-3 pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
             <input type="hidden" name="sessionId" value={sessionId ?? ""} />
             <input type="hidden" name="confirm" value="yes" />
             <p className="text-sm">Delete {deleteTitle}? It comes off the calendar, history, and streak.</p>
