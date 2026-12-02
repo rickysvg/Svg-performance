@@ -258,9 +258,7 @@ export default async function WorkoutLogPage({
           </Link>
           <DeleteWorkoutButton workoutId={session.id} next="/training" />
         </div>
-      ) : (
-        <DeleteWorkoutButton workoutId={session.id} next="/training" />
-      )}
+      ) : null}
       {promptRating ? (
         <DifficultyRatingForm
           workoutId={session.id}

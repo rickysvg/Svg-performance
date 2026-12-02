@@ -8,7 +8,7 @@ import {
 } from "@/lib/badges";
 import { isBikeIntervalName } from "@/lib/bike-sessions";
 import { isHoldName, resolveLogMode } from "@/lib/exercise-log-mode";
-import { loggedSetSome } from "@/lib/logged-work";
+import { loggedSetSome, MAX_LOGGED_REPS, MAX_PLAUSIBLE_LOAD_LB } from "@/lib/logged-work";
 import type { DatedSetLike } from "@/lib/personal-bests";
 import { isLoadUnit } from "@/lib/units";
 
@@ -71,6 +71,24 @@ function groupCompletedSets(userId: string, excludeSessionId?: string) {
   });
 }
 
+/** Heaviest-load groups. A load with no reps, or past the sanity cap, is not a peak. */
+function groupCreditLoadSets(userId: string, excludeSessionId?: string) {
+  return prisma.workoutSet.groupBy({
+    by: ["exerciseName", "logMode", "loadUnit"],
+    where: {
+      skipped: false,
+      session: completeSessionWhere(userId, excludeSessionId),
+      loadValue: { gt: 0, lte: MAX_PLAUSIBLE_LOAD_LB },
+      OR: [
+        { reps: { gt: 0, lte: MAX_LOGGED_REPS } },
+        { durationSeconds: { gt: 0 } },
+      ],
+    },
+    _count: { _all: true },
+    _max: { loadValue: true, durationSeconds: true },
+  });
+}
+
 type PeakRow = {
   exerciseName: string;
   loadValue: number | null;
@@ -119,19 +137,23 @@ function isHoldGroup(name: string, logMode: string) {
  * The database groups the rows. Only the winning sets come back.
  */
 export async function allTimePeakSets(userId: string, excludeSessionId?: string) {
-  const groups = await groupCompletedSets(userId, excludeSessionId);
-  return peakSetsFromGroups(userId, excludeSessionId, groups);
+  const [groups, loadGroups] = await Promise.all([
+    groupCompletedSets(userId, excludeSessionId),
+    groupCreditLoadSets(userId, excludeSessionId),
+  ]);
+  return peakSetsFromGroups(userId, excludeSessionId, groups, loadGroups);
 }
 
 async function peakSetsFromGroups(
   userId: string,
   excludeSessionId: string | undefined,
   groups: SetGroup[],
+  loadGroups: SetGroup[],
 ) {
   const loadWinners = new Map<string, { exerciseName: string; loadUnit: string; loadValue: number }>();
   const holdWinners = new Map<string, { exerciseName: string; durationSeconds: number }>();
 
-  for (const group of groups) {
+  for (const group of loadGroups) {
     const name = group.exerciseName.trim();
     if (!name) continue;
     const maxLoad = group._max.loadValue;
@@ -146,6 +168,10 @@ async function peakSetsFromGroups(
         });
       }
     }
+  }
+  for (const group of groups) {
+    const name = group.exerciseName.trim();
+    if (!name) continue;
     const maxDuration = group._max.durationSeconds;
     if (maxDuration != null && maxDuration > 0 && isHoldGroup(name, group.logMode)) {
       const current = holdWinners.get(name);
@@ -249,12 +275,13 @@ function badgeSetsFromGroups(groups: SetGroup[], peaks: DatedSetLike[]): BadgeSe
 
 /** All-time bests and counts. Streaks stay on the bounded window. */
 export async function lifetimeTrainingFacts(userId: string, excludeSessionId?: string) {
-  const [workoutCount, firstWorkoutAt, groups] = await Promise.all([
+  const [workoutCount, firstWorkoutAt, groups, loadGroups] = await Promise.all([
     countLifetimeWorkouts(userId, excludeSessionId),
     firstCompleteWorkoutAt(userId, excludeSessionId),
     groupCompletedSets(userId, excludeSessionId),
+    groupCreditLoadSets(userId, excludeSessionId),
   ]);
-  const peakSets = await peakSetsFromGroups(userId, excludeSessionId, groups);
+  const peakSets = await peakSetsFromGroups(userId, excludeSessionId, groups, loadGroups);
   return {
     workoutCount,
     firstWorkoutAt,

@@ -279,17 +279,18 @@ describe("Oct 22 partial saves", () => {
     expect(open.has("lift")).toBe(false);
   });
 
-  it("counts a blank-rep load as one rep and ignores an empty set", () => {
+  it("ignores a load with no reps and an empty set", () => {
     expect(
       loggedSetVolume(
         [
-          { reps: null, loadValue: 95, loadUnit: "lb", completed: true },
-          { reps: 0, loadValue: 40, loadUnit: "lb", completed: true },
+          { reps: null, loadValue: 95, loadUnit: "lb", completed: true, logMode: "load_reps" },
+          { reps: 0, loadValue: 40, loadUnit: "lb", completed: true, logMode: "load_reps" },
           { reps: null, loadValue: null, loadUnit: "lb", completed: true },
+          { reps: 8, loadValue: 50, loadUnit: "lb", completed: true, logMode: "load_reps" },
         ],
         "lb",
       ),
-    ).toBe(135);
+    ).toBe(400);
   });
 });
 

@@ -1,0 +1,136 @@
+"use client";
+
+import { useState } from "react";
+import { nextLoadEntry, nextRepsEntry, withEntryTick } from "@/lib/logged-work";
+
+export type DraftParse = {
+  display: string;
+  commit: number | null;
+  error: string;
+};
+
+/**
+ * Reps and lbs stay text fields with their own draft.
+ * A controlled type="number" input re-renders when the set auto-checks, and
+ * the browser then drops the keystrokes into the next field. "12" then "45"
+ * was landing in lbs as 1245 while reps stayed empty.
+ * The draft is what the member typed. Parent state does not replace it
+ * until the field blurs.
+ */
+export function LoggerDraftInput({
+  value,
+  name,
+  label,
+  testId,
+  inputMode,
+  parse,
+  onCommit,
+  invalid,
+  setField,
+  placeholder,
+}: {
+  value: string;
+  name: string;
+  label: string;
+  testId?: string;
+  inputMode: "numeric" | "decimal";
+  parse: (raw: string) => DraftParse;
+  onCommit: (commit: number | null, error: string) => void;
+  invalid?: boolean;
+  setField?: string;
+  placeholder?: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = focused && draft != null ? draft : value;
+
+  return (
+    <label className="block">
+      <span className="sr-only">{label}</span>
+      <input
+        name={name}
+        data-testid={testId}
+        data-set-field={setField}
+        type="text"
+        inputMode={inputMode}
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="next"
+        aria-label={label}
+        placeholder={placeholder}
+        aria-invalid={invalid || undefined}
+        value={text}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          setDraft(null);
+        }}
+        onChange={(event) => {
+          const next = parse(event.target.value);
+          setDraft(next.display);
+          onCommit(next.commit, next.error);
+        }}
+        className="h-11 w-full min-w-0 scroll-mt-52 rounded-lg border border-line bg-background px-1 text-center text-base"
+      />
+    </label>
+  );
+}
+
+export function parseRepsDraft(raw: string): DraftParse {
+  const next = nextRepsEntry(raw);
+  return { display: next.display, commit: next.reps, error: next.error };
+}
+
+export function parseLoadDraft(raw: string): DraftParse {
+  const next = nextLoadEntry(raw);
+  return { display: next.display, commit: next.load, error: next.error };
+}
+
+type EntryRow = {
+  reps: number | null;
+  loadValue: number | null;
+  completed: boolean;
+  skipped: boolean;
+  logMode: "load_reps";
+  durationSeconds: null;
+};
+
+/** The reps-then-lbs row the logger uses, small enough to type into in a test. */
+export function LoadRepsEntry() {
+  const [row, setRow] = useState<EntryRow>({
+    reps: null,
+    loadValue: null,
+    completed: false,
+    skipped: false,
+    logMode: "load_reps",
+    durationSeconds: null,
+  });
+
+  return (
+    <div>
+      <LoggerDraftInput
+        label="Reps"
+        testId="logger-reps"
+        name="reps"
+        inputMode="numeric"
+        value={row.reps == null ? "" : String(row.reps)}
+        parse={parseRepsDraft}
+        onCommit={(reps) => setRow((current) => withEntryTick({ ...current, reps }))}
+      />
+      <LoggerDraftInput
+        label="Lbs"
+        testId="logger-lbs"
+        name="loadValue"
+        inputMode="decimal"
+        value={row.loadValue == null ? "" : String(row.loadValue)}
+        parse={parseLoadDraft}
+        onCommit={(loadValue) => setRow((current) => withEntryTick({ ...current, loadValue }))}
+      />
+      <input type="checkbox" readOnly checked={row.completed} data-testid="logger-done" />
+      <span data-testid="logger-committed">
+        {`${row.reps ?? ""}|${row.loadValue ?? ""}|${row.completed ? "1" : "0"}`}
+      </span>
+    </div>
+  );
+}

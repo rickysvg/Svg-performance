@@ -263,6 +263,15 @@ html[data-splash="done"] .app-splash {
   pointer-events: none !important;
 }
 
+/* Rest pill. Anton turns "60s" into a shape that reads as "GOS". Geist keeps the clock. */
+.logger-rest-start {
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  text-transform: none;
+}
+
 /* 48px hit target, 2px lime ring, above the dock and the iOS home indicator. */
 .coach-fab {
   position: fixed;

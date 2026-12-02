@@ -3,6 +3,7 @@ import { historySessionText } from "@/lib/session-progress";
 import { isDurationMode, parseDurationSeconds, resolveLogMode } from "@/lib/exercise-log-mode";
 import { gymExerciseKey, loggedExerciseName } from "@/lib/gym-exercise";
 import { defaultLoggedReps, parseAddedPlan } from "@/lib/logger-insert";
+import { convertLoad, isLoadUnit } from "@/lib/units";
 
 /**
  * Entered numbers mean the member did some work. They do not finish the day.
@@ -67,6 +68,7 @@ export type CountedSet = TickedSet & {
 export function setCountsForTotals(set: CountedSet, sessionStatus?: string | null) {
   if (set.skipped) return false;
   if (!setHasLoggedWork(set)) return false;
+  if (!setQualifiesForCredit(set)) return false;
   if (setIsUntickedPrefill(set)) return false;
   if (set.completed) return true;
   return sessionStatus === "complete";
@@ -85,7 +87,7 @@ export function withoutUntouchedTemplate<T extends CountedSet>(set: T): T {
  */
 export function withEntryTick<T extends CountedSet>(set: T): T {
   if (set.skipped) return { ...set, completed: false };
-  if (!setHasLoggedWork(set)) return { ...set, completed: false };
+  if (!setQualifiesForCredit(set)) return { ...set, completed: false };
   if (set.completed) return set;
   return { ...set, completed: true };
 }
@@ -99,7 +101,7 @@ export function withFinishTick<T extends CountedSet>(set: T): T {
   if (set.skipped) return { ...set, completed: false };
   const plain = withoutUntouchedTemplate(set);
   if (plain !== set) return plain;
-  if (!setHasLoggedWork(set)) return { ...set, completed: false };
+  if (setBlockedFromFinish(set) || !setHasLoggedWork(set)) return { ...set, completed: false };
   return { ...set, completed: true, skipped: false };
 }
 
@@ -199,6 +201,11 @@ export function offPlanSessionDone(
 
 /** Logger reps field. Above this is rejected on save. */
 export const MAX_LOGGED_REPS = 100;
+/**
+ * A single logged load above this is not a lift. 1,245 lb is the reps/lbs
+ * fields concatenated, not a bar. Real sets in this program stay under it.
+ */
+export const MAX_PLAUSIBLE_LOAD_LB = 1000;
 /** Distance carries store meters in the reps column. A long walk is not a rep count. */
 export const MAX_DISTANCE_METERS = 5000;
 
@@ -236,6 +243,27 @@ export function nextRepsEntry(raw: string): RepsField {
     error: parsed.error,
     display: parsed.value == null ? "" : String(parsed.value),
   };
+}
+
+export type LoadField = {
+  load: number | null;
+  error: string;
+  /** What the input shows. An implausible load stays visible so it can be edited, and is not stored. */
+  display: string;
+};
+
+/** Lbs field. Digits stay in this field. Values over the sanity cap are not committed. */
+export function nextLoadEntry(raw: string): LoadField {
+  const text = raw.trim();
+  if (!text) return { load: null, error: "", display: "" };
+  if (!/^\d*\.?\d*$/.test(text)) return { load: null, error: "", display: "" };
+  if (text === ".") return { load: null, error: "", display: "." };
+  const value = Number(text);
+  if (!Number.isFinite(value) || value < 0) return { load: null, error: "", display: "" };
+  if (value > MAX_PLAUSIBLE_LOAD_LB) {
+    return { load: null, error: `Lbs max is ${MAX_PLAUSIBLE_LOAD_LB}.`, display: text };
+  }
+  return { load: value, error: "", display: text };
 }
 
 /** Apply entries in order. Typing 99 after a clamp to 100 shows 99. */
@@ -303,6 +331,56 @@ const DISTANCE_HOLD_SECONDS = 30;
 
 export function isDistanceDose(text: string) {
   return /\b(meters?|metres?|yards?)\b|\d+\s*m\b|\d+\s*yd\b/i.test(text);
+}
+
+type CreditSet = LoggedWorkSet & {
+  logMode?: string | null;
+  exerciseName?: string | null;
+  prescriptionKey?: string | null;
+  loadUnit?: string | null;
+};
+
+/** Missing unit is treated as pounds. The logger stores lb. */
+export function loadWithinSanity(
+  loadValue: number | null | undefined,
+  loadUnit?: string | null,
+) {
+  if (loadValue == null) return true;
+  if (!Number.isFinite(loadValue) || loadValue < 0) return false;
+  if (loadValue === 0) return true;
+  const raw = loadUnit ?? "";
+  const unit = isLoadUnit(raw) ? raw : "lb";
+  return convertLoad(loadValue, unit, "lb") <= MAX_PLAUSIBLE_LOAD_LB + 0.05;
+}
+
+/**
+ * A set can be checked, saved, and credited only when its mode has real work.
+ * Load with no reps is not a lift. A load past the sanity cap is not a lift.
+ * Distance walks store meters in the reps column. Holds and rounds need time.
+ */
+export function setQualifiesForCredit(set: CreditSet) {
+  if (!loadWithinSanity(set.loadValue, set.loadUnit)) return false;
+  const reps = set.reps;
+  const repsOk =
+    typeof reps === "number" && Number.isFinite(reps) && reps > 0 && reps <= loggedCountCap(set);
+  const secondsOk =
+    typeof set.durationSeconds === "number" &&
+    Number.isFinite(set.durationSeconds) &&
+    set.durationSeconds > 0;
+  if (isDistanceLoggedSet(set)) return repsOk;
+  const mode = set.logMode ?? "";
+  if (mode === "reps_only" || mode === "load_reps") return repsOk;
+  if (mode === "timed" || mode === "timed_round" || mode === "load_timed") return secondsOk;
+  return repsOk || secondsOk;
+}
+
+/** Finish save drops these. A timed row that also has a rep count is left alone. */
+export function setBlockedFromFinish(set: CreditSet) {
+  if (!loadWithinSanity(set.loadValue, set.loadUnit)) return true;
+  const mode = set.logMode ?? "";
+  if (mode !== "load_reps" && mode !== "reps_only") return false;
+  const reps = set.reps;
+  return !(typeof reps === "number" && Number.isFinite(reps) && reps > 0 && reps <= MAX_LOGGED_REPS);
 }
 
 function secondsForUnit(count: number, unit: string) {
@@ -697,12 +775,13 @@ export function prepareSetsForPersist<T extends PersistSet>(
     if (!exerciseName) continue;
     const setNumber = Number.isFinite(set.setNumber) ? Math.max(1, Math.round(set.setNumber)) : 1;
     const key = `${exerciseName.toLowerCase()}\u0000${setNumber}`;
+    const loadValue = finiteOrNull(set.loadValue);
     const normalized = {
       ...set,
       exerciseName,
       setNumber,
       reps: finiteOrNull(set.reps),
-      loadValue: finiteOrNull(set.loadValue),
+      loadValue: loadWithinSanity(loadValue, set.loadUnit) ? loadValue : null,
       durationSeconds: finiteOrNull(set.durationSeconds),
     };
     const existing = slots.get(key);
@@ -727,6 +806,12 @@ export function prepareSetsForPersist<T extends PersistSet>(
     const logged = rows.filter(setHasLoggedWork);
     const empty = rows.filter((row) => !setHasLoggedWork(row));
     rows = [...logged, ...empty.slice(0, Math.max(0, 80 - logged.length))];
+  }
+
+  // A rep-mode set with no reps, or a load past the sanity cap, is not saved.
+  // Empty plan rows kept for a mixed-day round save stay. Timed rows stay.
+  if (status !== "draft") {
+    rows = rows.filter((row) => !setBlockedFromFinish(row));
   }
 
   return renumberOutOfRange(rows).slice(0, 200);

@@ -66,7 +66,6 @@ import {
   addRestSeconds,
   clockNow,
   formatRestClock,
-  formatRestPill,
   isRestActive,
   REST_GO_HOLD_MS,
   readRestNow,
@@ -95,8 +94,6 @@ import { dropEmptyPlanBikeRows, planRowsForLoggedSets, restoreLoggerSets } from 
 import { gymExerciseKey } from "@/lib/gym-exercise";
 import {
   isDistanceDose,
-  MAX_LOGGED_REPS,
-  nextRepsEntry,
   planWorkFromText,
   repsTextFromPrescriptionKey,
   setHasLoggedWork,
@@ -125,6 +122,8 @@ import { ExerciseCardMenu } from "@/components/training/ExerciseCardMenu";
 import { ExerciseLibrarySheet } from "@/components/training/ExerciseLibrarySheet";
 import { SaveWorkoutButton } from "@/components/training/SaveWorkoutButton";
 import { RemoveToast } from "@/components/training/RemoveToast";
+import { DeleteWorkoutButton } from "@/components/training/DeleteWorkoutButton";
+import { LoggerDraftInput, parseLoadDraft, parseRepsDraft } from "@/components/training/LoggerEntryFields";
 import { libraryExercise, type LibraryExercise } from "@/lib/exercise-library";
 import {
   addedPrescriptionKey,
@@ -611,6 +610,7 @@ export function WorkoutLogForm({
   }, [draftNotice]);
   const [sets, setSets] = useState(() => setsForLogger(session));
   const [repsError, setRepsError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [showNotes, setShowNotes] = useState(Boolean(session.notes));
   const [pickerIndex, setPickerIndex] = useState<number | null>(null);
   const [addedNames, setAddedNames] = useState<Set<string>>(() => new Set());
@@ -1560,9 +1560,9 @@ export function WorkoutLogForm({
                 type="button"
                 data-start-rest
                 onClick={beginRest}
-                className="min-h-11 w-full rounded-full bg-accent font-display text-sm uppercase tracking-wide text-black"
+                className="logger-rest-start min-h-11 w-full rounded-full border border-transparent bg-accent text-sm text-black"
               >
-                Start rest {formatRestPill(currentRestSeconds)}
+                Start rest {formatRestClock(currentRestSeconds)}
               </button>
             </div>
           ) : null}
@@ -2072,7 +2072,6 @@ export function WorkoutLogForm({
                           {previousLabel}
                         </button>
                       ) : null}
-                      <div className={`grid min-w-0 ${columns} items-center gap-1.5 [&>*]:min-w-0`}>
                       <input
                         data-testid={`training-log-set-exercise-${set.id}`}
                         type="hidden"
@@ -2094,6 +2093,7 @@ export function WorkoutLogForm({
                         value={set.prescriptionKey}
                       />
                       <input type="hidden" name={`sets.${index}.rir`} value={set.rir} />
+                      <div className={`grid min-w-0 ${columns} items-center gap-1.5 [&>*]:min-w-0`}>
                       {layout === "bag" ? (
                         <p className="text-sm font-medium">Round {indexInGroup + 1}</p>
                       ) : layout === "weighted_shadow" ? null : (
@@ -2176,53 +2176,38 @@ export function WorkoutLogForm({
                           />
                         </label>
                       ) : (
-                        <label className="block">
-                          <span className="sr-only">Reps</span>
-                          <input
-                            name={`sets.${index}.reps`}
-                            data-set-field={set.id}
-                            type="number"
-                            min={0}
-                            max={MAX_LOGGED_REPS}
-                            inputMode="numeric"
-                            aria-invalid={repsError ? true : undefined}
-                            value={set.reps ?? ""}
-                            onChange={(event) => {
-                              const next = nextRepsEntry(event.currentTarget.value);
-                              if (event.currentTarget.value !== next.display) {
-                                event.currentTarget.value = next.display;
-                              }
-                              setRepsError(next.error);
-                              updateSet(set.id, { reps: next.reps });
-                            }}
-                            className="h-11 w-full min-w-0 scroll-mt-52 rounded-lg border border-line bg-background px-1 text-center text-base"
-                          />
-                        </label>
+                        <LoggerDraftInput
+                          label="Reps"
+                          name={`sets.${index}.reps`}
+                          testId="logger-reps"
+                          setField={set.id}
+                          inputMode="numeric"
+                          value={set.reps == null ? "" : String(set.reps)}
+                          invalid={Boolean(repsError)}
+                          parse={parseRepsDraft}
+                          onCommit={(reps, error) => {
+                            setRepsError(error);
+                            updateSet(set.id, { reps });
+                          }}
+                        />
                       )}
                       {bike || hidesLoad(mode) ? (
                         <input type="hidden" name={`sets.${index}.loadValue`} value="" />
                       ) : (
-                        <label className="block">
-                          <span className="sr-only">{loadHeader}</span>
-                          <input
-                            data-testid="workout-log-form-input-5"
-                            name={`sets.${index}.loadValue`}
-                            type="number"
-                            min={0}
-                            max={2000}
-                            step="0.5"
-                            inputMode="decimal"
-                            placeholder={pounds ?? "lbs"}
-                            value={set.loadValue ?? ""}
-                            onChange={(event) =>
-                              updateSet(set.id, {
-                                loadValue:
-                                  event.target.value === "" ? null : Number(event.target.value),
-                              })
-                            }
-                            className="h-11 w-full min-w-0 rounded-lg border border-line bg-background px-1 text-center text-base"
-                          />
-                        </label>
+                        <LoggerDraftInput
+                          label={loadHeader}
+                          name={`sets.${index}.loadValue`}
+                          testId="workout-log-form-input-5"
+                          inputMode="decimal"
+                          value={set.loadValue == null ? "" : String(set.loadValue)}
+                          placeholder={pounds ?? "lbs"}
+                          invalid={Boolean(loadError)}
+                          parse={parseLoadDraft}
+                          onCommit={(loadValue, error) => {
+                            setLoadError(error);
+                            updateSet(set.id, { loadValue });
+                          }}
+                        />
                       )}
                       <label className="flex items-center justify-center">
                         <span className="sr-only">Done</span>
@@ -2263,6 +2248,11 @@ export function WorkoutLogForm({
               {repsError && activeName === name ? (
                 <p role="alert" data-reps-error className="mt-2 text-sm text-danger">
                   {repsError}
+                </p>
+              ) : null}
+              {loadError && activeName === name ? (
+                <p role="alert" data-load-error className="mt-2 text-sm text-danger">
+                  {loadError}
                 </p>
               ) : null}
 
@@ -2400,6 +2390,9 @@ export function WorkoutLogForm({
               Ask Coach
             </Link>
           )}
+          {loggerOpen ? (
+            <DeleteWorkoutButton workoutId={session.id} next="/training" />
+          ) : null}
         </div>
       ) : null}
       {pickerIndex != null && loggerOpen ? (

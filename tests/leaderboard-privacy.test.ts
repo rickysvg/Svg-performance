@@ -93,8 +93,10 @@ describe("leaderboard privacy and badges", () => {
       sets: [
         {
           exerciseName: "Trap bar deadlift",
+          reps: 3,
           loadValue: 405,
           loadUnit: "lb",
+          logMode: "load_reps",
           completed: true,
           performedAt: new Date("2026-09-22T12:00:00Z"),
         },
@@ -120,8 +122,10 @@ describe("leaderboard privacy and badges", () => {
       sets: [
         {
           exerciseName: "Trap bar deadlift",
+          reps: 3,
           loadValue: 405,
           loadUnit: "lb",
+          logMode: "load_reps",
           completed: true,
           performedAt: new Date("2026-09-22T12:00:00Z"),
         },
