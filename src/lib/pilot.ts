@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { countDistinctActiveUsersSince } from "@/lib/metrics";
 import { mondayOf } from "@/lib/home";
+import { listMembersNeedingWeeklyComment } from "@/lib/member-activity";
 
 export async function getPilotDashboardCounts(now = new Date()) {
   const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -34,48 +35,38 @@ export async function getPilotDashboardCounts(now = new Date()) {
   };
 }
 
-export async function getPilotQueues() {
-  const weekStart = mondayOf(new Date());
-  const weekStartKey = weekStart.toISOString().slice(0, 10);
-  const [journalWaiting, commentsWaiting, bookings, waitlist, clipsWaiting] =
-    await Promise.all([
-      prisma.journalEntry.findMany({
-        where: { feedback: { none: {} } },
-        include: { user: { select: { email: true, id: true } } },
-        orderBy: { createdAt: "desc" },
-        take: 25,
-      }),
-      prisma.user.findMany({
-        where: {
-          role: "member",
-          weeklyComments: { none: { weekStartKey } },
-        },
-        select: { id: true, email: true },
-        take: 25,
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.bookingRequest.findMany({
-        where: { status: { in: ["open", "seen"] } },
-        include: { user: { select: { email: true } } },
-        orderBy: { createdAt: "desc" },
-        take: 25,
-      }),
-      prisma.planWaitlist.findMany({
-        where: { status: "waiting" },
-        include: { user: { select: { email: true } } },
-        orderBy: { createdAt: "asc" },
-      }),
-      prisma.trainingClip.findMany({
-        where: { notes: { none: {} } },
-        include: { user: { select: { email: true } } },
-        orderBy: { createdAt: "desc" },
-        take: 25,
-      }),
-    ]);
+export async function getPilotQueues(now = new Date()) {
+  const [journalWaiting, commentQueue, bookings, waitlist, clipsWaiting] = await Promise.all([
+    prisma.journalEntry.findMany({
+      where: { feedback: { none: {} } },
+      include: { user: { select: { email: true, id: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+    }),
+    listMembersNeedingWeeklyComment(now),
+    prisma.bookingRequest.findMany({
+      where: { status: { in: ["open", "seen"] } },
+      include: { user: { select: { email: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+    }),
+    prisma.planWaitlist.findMany({
+      where: { status: "waiting" },
+      include: { user: { select: { email: true } } },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.trainingClip.findMany({
+      where: { notes: { none: {} } },
+      include: { user: { select: { email: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 25,
+    }),
+  ]);
   return {
-    weekStartKey,
+    weekStartKey: commentQueue.weekStartKey,
     journalWaiting,
-    commentsWaiting,
+    commentsWaiting: commentQueue.members,
+    commentsWaitingTruncated: commentQueue.truncated,
     bookings,
     waitlist,
     clipsWaiting,

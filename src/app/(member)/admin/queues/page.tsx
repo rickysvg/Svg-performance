@@ -20,15 +20,24 @@ export default async function AdminQueuesPage() {
         </p>
       </div>
 
-      <section className="space-y-3">
+      <section className="space-y-3" data-weekly-comment-queue>
         <h2 className="text-lg">Weekly report comments needed</h2>
+        <p className="text-sm text-muted">
+          Coach notes for the weekly report, for week {queues.weekStartKey} (Monday–Sunday,
+          Mountain time). Check-ins are a separate desk. A member is listed after they log a
+          workout, submit a check-in, or save another log this week, and still have no coach
+          comment on that report. The line under the name says what they logged. Every name
+          on this list logged something this week.
+        </p>
         {queues.commentsWaiting.length === 0 ? (
-          <p className="text-sm text-muted">No empty comment slots in this sample.</p>
+          <p className="text-sm text-muted">Nobody who logged something this week is waiting on a comment.</p>
         ) : (
           <ul className="space-y-2 text-sm">
             {queues.commentsWaiting.map((row) => (
-              <li key={row.id} className="rounded-2xl border border-line bg-card p-4">
-                {row.email}{" "}
+              <li key={row.id} className="rounded-2xl border border-line bg-card p-4" data-activity={row.activityLabel}>
+                <p className="font-medium">{row.displayName}</p>
+                {row.displayName !== row.email ? <p className="text-muted">{row.email}</p> : null}
+                <p className="mt-1 text-muted">Logged this week: {row.activityLabel}</p>
                 <Link href={`/staff/coaching?member=${row.id}`} className="text-accent underline">
                   Write comment
                 </Link>
@@ -36,6 +45,11 @@ export default async function AdminQueuesPage() {
             ))}
           </ul>
         )}
+        {queues.commentsWaitingTruncated ? (
+          <p className="text-sm text-muted">
+            Showing the {queues.commentsWaiting.length} most recent. More members logged something this week.
+          </p>
+        ) : null}
       </section>
 
       <section className="space-y-3">

@@ -10,9 +10,13 @@ import { SessionFeelReport } from "@/components/staff/SessionFeelReport";
 import { EmptyState } from "@/components/EmptyState";
 import { AssignCoachForm } from "@/components/staff/AssignCoachForm";
 
-function formatActive(value: string | null) {
-  if (!value) return "No activity yet";
+function formatWorkout(value: string | null) {
+  if (!value) return "No workouts logged";
   return new Date(value).toLocaleString();
+}
+
+function workoutLine(complete: number, partial: number) {
+  return `${complete} complete · ${partial} partial or unfinished`;
 }
 
 export default async function StaffReportsPage() {
@@ -32,6 +36,12 @@ export default async function StaffReportsPage() {
         <p className="mt-2 text-sm text-muted">
           High-level counts only. Private food diaries are not listed here.
           Coaches see assigned members; admins see everyone.
+        </p>
+        <p className="mt-2 text-sm text-muted">
+          A complete workout finished its plan. Partial or unfinished covers a short save,
+          a saved partial session, and a draft that already has a logged set. Empty drafts
+          stay out of the count. This week is Monday through Sunday, Mountain time, the
+          same week as the comment queue. Last workout is the newest counted session.
         </p>
         <p className="mt-2 text-sm">
           <Link href="/staff/help" className="text-accent underline">
@@ -93,13 +103,21 @@ export default async function StaffReportsPage() {
       ) : (
         <ul className="space-y-3">
           {trends.map((row) => (
-            <li key={row.userId} className="rounded-2xl border border-line bg-card p-4">
+            <li key={row.userId} className="rounded-2xl border border-line bg-card p-4" data-member-trend={row.userId}>
               <p className="font-semibold">{row.displayName}</p>
               <p className="text-sm text-muted">{row.email}</p>
               <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                <div>
-                  <dt className="text-muted">Workouts logged</dt>
-                  <dd className="font-medium">{row.workoutsLogged}</dd>
+                <div className="col-span-2">
+                  <dt className="text-muted">Workouts this week</dt>
+                  <dd className="font-medium" data-workouts-week>
+                    {workoutLine(row.workoutsCompleteThisWeek, row.workoutsPartialThisWeek)}
+                  </dd>
+                </div>
+                <div className="col-span-2">
+                  <dt className="text-muted">Workouts all time</dt>
+                  <dd className="font-medium" data-workouts-all>
+                    {workoutLine(row.workoutsCompleteAllTime, row.workoutsPartialAllTime)}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-muted">Lessons completed</dt>
@@ -122,8 +140,8 @@ export default async function StaffReportsPage() {
               {row.tooEasyNote ? (
                 <p className="mt-1 text-sm text-muted">{row.tooEasyNote}</p>
               ) : null}
-              <p className="mt-3 text-xs text-muted">
-                Last active: {formatActive(row.lastActiveAt)}
+              <p className="mt-3 text-xs text-muted" data-last-workout>
+                Last workout: {formatWorkout(row.lastWorkoutAt)}
               </p>
               <Link
                 href={`/staff/coaching?member=${row.userId}`}

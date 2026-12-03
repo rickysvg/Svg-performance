@@ -14,15 +14,22 @@ import {
   WORKOUT_TYPE_LABELS,
   type DifficultyFeedbackView,
 } from "@/lib/difficulty";
+import { countLoggedWorkouts, loggedWorkoutBucket, staffWeekWindow } from "@/lib/member-activity";
 
 export type MemberTrend = {
   userId: string;
   email: string;
   displayName: string;
-  workoutsLogged: number;
+  /** Finished sessions in the current Monday–Sunday week (Mountain time). */
+  workoutsCompleteThisWeek: number;
+  /** Short saves, partial saves, and drafts that already have a logged set, this week. */
+  workoutsPartialThisWeek: number;
+  workoutsCompleteAllTime: number;
+  workoutsPartialAllTime: number;
   lessonsCompleted: number;
   aiHandoffFlags: number;
-  lastActiveAt: string | null;
+  /** Newest counted workout. Sign-in time is not included. */
+  lastWorkoutAt: string | null;
   openHelpRequests: number;
   recentDifficultyLabel: string;
   tooEasyStreak: number;
@@ -105,6 +112,7 @@ async function memberIdsVisibleToStaff(staffUserId: string, staffRole: string) {
 export async function listMemberTrendsForStaff(input: {
   staffUserId: string;
   staffRole: string;
+  now?: Date;
 }): Promise<MemberTrend[]> {
   assertStaff(input.staffRole);
   const memberIds = await memberIdsVisibleToStaff(input.staffUserId, input.staffRole);
@@ -112,12 +120,35 @@ export async function listMemberTrendsForStaff(input: {
     return [];
   }
 
+  const week = staffWeekWindow(input.now ?? new Date());
   const members = await prisma.user.findMany({
     where: { id: { in: memberIds } },
     include: {
       profile: true,
       workoutSessions: {
-        select: { status: true, performedAt: true, updatedAt: true, difficultyRating: true },
+        select: {
+          status: true,
+          performedAt: true,
+          plannedSetCount: true,
+          difficultyRating: true,
+          sets: {
+            select: {
+              exerciseName: true,
+              reps: true,
+              loadValue: true,
+              loadUnit: true,
+              durationSeconds: true,
+              completed: true,
+              skipped: true,
+              notes: true,
+              prescriptionKey: true,
+              logMode: true,
+            },
+          },
+          programDay: {
+            select: { exercises: { select: { name: true, sets: true } } },
+          },
+        },
       },
       lessonProgress: { select: { completed: true, completedAt: true } },
       chatThreads: {
@@ -128,42 +159,33 @@ export async function listMemberTrendsForStaff(input: {
           },
         },
       },
-      nutritionEntries: { select: { eatenAt: true } },
       helpRequests: { select: { status: true, createdAt: true, updatedAt: true } },
-      sessions: { select: { createdAt: true }, orderBy: { createdAt: "desc" }, take: 1 },
     },
     orderBy: { email: "asc" },
   });
 
   return members.map((member) => {
-    const workouts = member.workoutSessions.filter((row) => row.status === "complete");
-    const difficulty = recentDifficultyAverage(workouts);
-    const easyStreak = tooEasyStreak(workouts);
+    const counts = countLoggedWorkouts(member.workoutSessions, week);
+    const counted = member.workoutSessions.filter((row) => loggedWorkoutBucket(row));
+    const difficulty = recentDifficultyAverage(counted);
+    const easyStreak = tooEasyStreak(counted);
     const lessons = member.lessonProgress.filter((row) => row.completed);
     const handoffs = member.chatThreads.reduce(
       (sum, thread) => sum + thread.messages.length,
       0,
     );
-    const timestamps: Date[] = [];
-    for (const row of workouts) timestamps.push(row.performedAt);
-    for (const row of member.nutritionEntries) timestamps.push(row.eatenAt);
-    for (const row of lessons) {
-      if (row.completedAt) timestamps.push(row.completedAt);
-    }
-    for (const thread of member.chatThreads) {
-      for (const message of thread.messages) timestamps.push(message.createdAt);
-    }
-    if (member.sessions[0]) timestamps.push(member.sessions[0].createdAt);
-    timestamps.sort((a, b) => b.getTime() - a.getTime());
 
     return {
       userId: member.id,
       email: member.email,
       displayName: member.profile?.displayName || member.email,
-      workoutsLogged: workouts.length,
+      workoutsCompleteThisWeek: counts.completeThisWeek,
+      workoutsPartialThisWeek: counts.partialThisWeek,
+      workoutsCompleteAllTime: counts.completeAllTime,
+      workoutsPartialAllTime: counts.partialAllTime,
       lessonsCompleted: lessons.length,
       aiHandoffFlags: handoffs,
-      lastActiveAt: timestamps[0]?.toISOString() ?? null,
+      lastWorkoutAt: counts.lastWorkoutAt?.toISOString() ?? null,
       openHelpRequests: member.helpRequests.filter((row) => row.status === "open").length,
       recentDifficultyLabel: difficulty.label,
       tooEasyStreak: easyStreak,
