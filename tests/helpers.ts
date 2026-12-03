@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { registerAccount } from "@/lib/auth";
 
 export async function resetDatabase() {
+  await prisma.clipReviewDecision.deleteMany();
   await prisma.coachReplyReport.deleteMany();
   await prisma.nativePushToken.deleteMany();
   await prisma.revenueCatEvent.deleteMany();

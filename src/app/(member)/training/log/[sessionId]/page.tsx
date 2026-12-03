@@ -36,6 +36,7 @@ import {
   trainingBlockKey,
 } from "@/lib/exercise-swap";
 import { normalizeWeightAccess } from "@/lib/weight-access";
+import { listClipReviewDecisions, releasedClipNames } from "@/lib/clip-review";
 import { resolveAiCoach } from "@/lib/coaches";
 import { canUseCoachChat } from "@/lib/coach-access";
 import { getTrialState } from "@/lib/trial";
@@ -204,7 +205,7 @@ export default async function WorkoutLogPage({
   const performed = new Date(session.performedAt);
   const pad = (n: number) => String(n).padStart(2, "0");
   const startedInput = `${performed.getFullYear()}-${pad(performed.getMonth() + 1)}-${pad(performed.getDate())}T${pad(performed.getHours())}:${pad(performed.getMinutes())}`;
-  const [slotLoads, namedLoads, exerciseNotes, coachChatLocked, trial] = await Promise.all([
+  const [slotLoads, namedLoads, exerciseNotes, coachChatLocked, trial, clipDecisions] = await Promise.all([
     getPreviousLoadsForSlots(
       user.id,
       [...session.sets, ...loggedSession.sets].map((set) => ({
@@ -220,7 +221,9 @@ export default async function WorkoutLogPage({
     }),
     canUseCoachChat(user).then((allowed) => !allowed),
     getTrialState(user.id),
+    listClipReviewDecisions(),
   ]);
+  const clipClearance = releasedClipNames(clipDecisions);
   const previousLoads = {
     ...rekeyGymRecord(namedLoads, band),
     ...rekeyGymRecord(slotLoads, band),
@@ -292,6 +295,8 @@ export default async function WorkoutLogPage({
         canStartTrial={trial.canStartTrial}
         trialDays={trial.trialLengthDays}
         timeZone={tz}
+        releasedNames={clipClearance.released}
+        heldNames={clipClearance.held}
         swap={{
           programSlug: session.programDay?.program.slug ?? "",
           dayNumber: session.programDay?.dayNumber ?? 0,

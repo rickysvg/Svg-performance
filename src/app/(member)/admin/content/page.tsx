@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireDashboardAdmin } from "@/lib/admin-access";
 import { getContentDesk } from "@/lib/admin-dashboard";
 import { AdminScreen, AdminToolkit } from "@/components/admin/AdminChrome";
+import { ClipReviewList } from "@/components/admin/ClipReviewList";
 import { DeskBadge } from "@/components/admin/DeskStatus";
 import { ReseedCatalogButton } from "@/components/admin/ReseedCatalogButton";
 import { deskSurfaceClass } from "@/lib/admin-desk-status";
@@ -29,22 +30,7 @@ export default async function AdminContentPage() {
         <p className="text-sm text-muted">
           Low-confidence clips stay out of member swaps until a coach clears them.
         </p>
-        {content.clipReview.needsReview.length === 0 ? (
-          <p className="text-sm text-muted">No clips waiting on a confidence check.</p>
-        ) : (
-          <ul className="space-y-2">
-            {content.clipReview.needsReview.map((row) => (
-              <li
-                key={row.name}
-                data-desk-tone="attention"
-                className={`hc-panel flex items-center justify-between gap-3 px-4 py-3 ${deskSurfaceClass("attention")}`}
-              >
-                <span>{row.name}</span>
-                <DeskBadge tone="attention" label="Needs review" />
-              </li>
-            ))}
-          </ul>
-        )}
+        <ClipReviewList rows={content.clipReview.needsReview} />
       </section>
 
       <section className="space-y-2">

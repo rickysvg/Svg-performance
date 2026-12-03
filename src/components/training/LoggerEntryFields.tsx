@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { nextLoadEntry, nextRepsEntry, withEntryTick } from "@/lib/logged-work";
+import { nextLoadEntry, nextRepsEntry, nextSecondsEntry, withEntryTick } from "@/lib/logged-work";
 
 export type DraftParse = {
   display: string;
@@ -85,6 +85,11 @@ export function parseRepsDraft(raw: string): DraftParse {
 export function parseLoadDraft(raw: string): DraftParse {
   const next = nextLoadEntry(raw);
   return { display: next.display, commit: next.load, error: next.error };
+}
+
+export function parseSecondsDraft(raw: string): DraftParse {
+  const next = nextSecondsEntry(raw);
+  return { display: next.display, commit: next.seconds, error: next.error };
 }
 
 type EntryRow = {

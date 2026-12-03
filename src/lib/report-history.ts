@@ -244,6 +244,12 @@ export function currentWeekKey(now: Date, timeZone: string) {
   return dayKey(mondayOfZoned(now, timeZone), timeZone);
 }
 
+/** Section heading. The open week says "This week". A past week uses its own dates. */
+export function weekNarrativeHeading(weekStartKey: string, now: Date, timeZone: string) {
+  if (weekStartKey === currentWeekKey(now, timeZone)) return "This week";
+  return formatWeekRange(weekStartKey, timeZone);
+}
+
 export function currentMonthKey(now: Date, timeZone: string) {
   return dayKey(now, timeZone).slice(0, 7);
 }
