@@ -4,11 +4,21 @@ import type { getWeeklyProgressReport } from "@/lib/weekly-report";
 
 type Narrative = Awaited<ReturnType<typeof getWeeklyProgressReport>>;
 
-export function WeekNarrative({ report, showNextFocus }: { report: Narrative; showNextFocus: boolean }) {
+export function WeekNarrative({
+  report,
+  showNextFocus,
+  heading = "This week",
+}: {
+  report: Narrative;
+  showNextFocus: boolean;
+  heading?: string;
+}) {
   return (
     <div className="space-y-3">
       <section className="rounded-2xl border border-white/10 bg-black/50 px-4 py-4">
-        <h2 className="text-lg">This week</h2>
+        <h2 className="text-lg" data-week-heading>
+          {heading}
+        </h2>
         <p className="mt-2 text-sm text-muted">{report.copy}</p>
         <p className="mt-3 text-sm">
           <span className="text-muted">Strength. </span>

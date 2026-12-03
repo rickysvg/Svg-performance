@@ -170,6 +170,32 @@ export function needsReview(row: CombatExercise) {
   return row.confidence === "low";
 }
 
+export type ClipReviewDecisionKind = "cleared" | "held";
+
+/**
+ * A coach decision takes the clip off the review list.
+ * Cleared may enter member swaps. Held stays out. No decision keeps the catalog rule.
+ */
+export function needsReviewWithDecision(
+  row: CombatExercise,
+  decision: ClipReviewDecisionKind | null,
+) {
+  if (decision === "cleared" || decision === "held") return false;
+  return needsReview(row);
+}
+
+export function memberSwappableWithDecision(
+  row: CombatExercise,
+  decision: ClipReviewDecisionKind | null,
+) {
+  if (decision === "held") return false;
+  if (decision === "cleared") {
+    if (needsTrim(row) && !startsAtForm(row)) return false;
+    return true;
+  }
+  return memberSwappable(row);
+}
+
 /**
  * The clip opens on the movement when a researcher set videoStart, or when the
  * whole clip is already a short form demo (60s or under).

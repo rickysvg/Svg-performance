@@ -10,6 +10,9 @@ import { prescribedDayFocus, scaleBandFromPrefs } from "@/lib/training-scale";
 import { activePlanWeekIndex } from "@/lib/fight-camp";
 import { defaultSavedWorkoutName } from "@/lib/my-workout-plan";
 import { detectNewPrsForSession, evaluateBadgesForUser, newPrExerciseCount } from "@/lib/progress-companion";
+import { isLiftLadderId } from "@/lib/badges";
+import { gymExerciseKey } from "@/lib/gym-exercise";
+import { creditsByExerciseName, liftBadgeExerciseName } from "@/lib/session-credits";
 import { parseUnlockQuery } from "@/lib/badge-unlocks";
 import {
   formatWorkoutCompleteDate,
@@ -141,6 +144,15 @@ export default async function WorkoutDonePage({
   const firstBadge = unlockIds
     .map((id) => badges.find((row) => row.id === id))
     .find((row) => Boolean(row));
+  const liftExercise =
+    firstBadge && isLiftLadderId(firstBadge.id)
+      ? liftBadgeExerciseName(view.session.sets, unit)
+      : null;
+  const credits = creditsByExerciseName({
+    prs,
+    badgeTitle: liftExercise ? firstBadge?.title : null,
+    badgeExerciseName: liftExercise,
+  });
   const tiles = workoutCompleteTiles({
     session: view.session,
     displayUnit: unit,
@@ -209,7 +221,12 @@ export default async function WorkoutDonePage({
           date: view.session.performedAt,
           timeZone: tz,
         })}
-        exerciseProgress={progress.rows.filter((row) => row.ticked > 0 || row.planned > 0)}
+        exerciseProgress={progress.rows
+          .filter((row) => row.ticked > 0 || row.planned > 0)
+          .map((row) => {
+            const credit = credits.get(gymExerciseKey(row.name));
+            return { ...row, pr: credit?.pr ?? "", badge: credit?.badge ?? "" };
+          })}
         summary={summary}
         partial={partial}
         statusLabel={progress.text}

@@ -57,6 +57,7 @@ export function ExerciseCardMenu({
   onSetsReplaced,
   onSwapped,
   loggedNames = [],
+  releasedNames = [],
 }: {
   programSlug: string;
   dayNumber: number;
@@ -83,6 +84,7 @@ export function ExerciseCardMenu({
   ) => void;
   /** Names this member has logged, most recent first. Best replacements prefer them. */
   loggedNames?: string[];
+  releasedNames?: readonly string[];
 }) {
   const router = useRouter();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -148,6 +150,7 @@ export function ExerciseCardMenu({
     name: currentName,
     equipment: weightAccess,
     loggedNames,
+    releasedNames,
   });
 
   function requestSwap(nextScope: "session" | "block", choice: LibraryExercise) {

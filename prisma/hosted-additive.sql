@@ -1313,6 +1313,20 @@ BEGIN
       FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
   END IF;
 
+  IF to_regclass('public."ClipReviewDecision"') IS NULL THEN
+    CREATE TABLE "ClipReviewDecision" (
+      "id" TEXT NOT NULL,
+      "exerciseId" TEXT NOT NULL,
+      "decision" TEXT NOT NULL,
+      "decidedById" TEXT NOT NULL,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL,
+      CONSTRAINT "ClipReviewDecision_pkey" PRIMARY KEY ("id")
+    );
+    CREATE UNIQUE INDEX "ClipReviewDecision_exerciseId_key" ON "ClipReviewDecision"("exerciseId");
+    CREATE INDEX "ClipReviewDecision_decision_idx" ON "ClipReviewDecision"("decision");
+  END IF;
+
   IF to_regclass('public."CoachReplyReport"') IS NULL THEN
     CREATE TABLE "CoachReplyReport" (
       "id" TEXT NOT NULL,

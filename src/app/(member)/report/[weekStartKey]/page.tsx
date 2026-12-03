@@ -7,6 +7,7 @@ import {
   currentWeekKey,
   loadReportHistory,
   parseReportFocus,
+  weekNarrativeHeading,
 } from "@/lib/report-history";
 import { requireUser } from "@/lib/session";
 import { getWeeklyProgressReport } from "@/lib/weekly-report";
@@ -35,7 +36,11 @@ export default async function PastWeekReportPage({
   );
   return (
     <PeriodReportView model={model}>
-      <WeekNarrative report={narrative} showNextFocus={weekStartKey === currentWeekKey(history.now, history.timeZone)} />
+      <WeekNarrative
+        report={narrative}
+        showNextFocus={weekStartKey === currentWeekKey(history.now, history.timeZone)}
+        heading={weekNarrativeHeading(weekStartKey, history.now, history.timeZone)}
+      />
     </PeriodReportView>
   );
 }

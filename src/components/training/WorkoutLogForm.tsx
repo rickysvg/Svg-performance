@@ -103,7 +103,7 @@ import {
 import {
   applyPreviousToSet,
   copyPreviousOntoExercise,
-  restTimerAfterSetDone,
+  restToStartAfterCheck,
 } from "@/lib/logger-prefill";
 import {
   activeRest,
@@ -123,7 +123,7 @@ import { ExerciseLibrarySheet } from "@/components/training/ExerciseLibrarySheet
 import { SaveWorkoutButton } from "@/components/training/SaveWorkoutButton";
 import { RemoveToast } from "@/components/training/RemoveToast";
 import { DeleteWorkoutButton } from "@/components/training/DeleteWorkoutButton";
-import { LoggerDraftInput, parseLoadDraft, parseRepsDraft } from "@/components/training/LoggerEntryFields";
+import { LoggerDraftInput, parseLoadDraft, parseRepsDraft, parseSecondsDraft } from "@/components/training/LoggerEntryFields";
 import { libraryExercise, type LibraryExercise } from "@/lib/exercise-library";
 import {
   addedPrescriptionKey,
@@ -547,6 +547,8 @@ export function WorkoutLogForm({
   trialDays = 7,
   timeZone = APP_TIMEZONE,
   correctable = false,
+  releasedNames = [],
+  heldNames = [],
 }: {
   session: Session;
   previousLoads?: PreviousSetLookup;
@@ -567,6 +569,8 @@ export function WorkoutLogForm({
   };
   /** A short save stays complete in the database. The logger is still editable. */
   correctable?: boolean;
+  releasedNames?: readonly string[];
+  heldNames?: readonly string[];
 }) {
   const loggerOpen = session.status !== "complete" || correctable;
   const router = useRouter();
@@ -1036,11 +1040,21 @@ export function WorkoutLogForm({
 
   function updateSet(id: string, patch: Partial<WorkoutSet>) {
     noteLoggerActivity(session.id);
-    const name = sets.find((set) => set.id === id)?.exerciseName;
-    if (name) setActiveName(name);
-    setSets((current) =>
-      current.map((set) => (set.id === id ? withEntryTick({ ...set, ...patch }) : set)),
-    );
+    const target = sets.find((set) => set.id === id);
+    if (target) setActiveName(target.exerciseName);
+    const next = target ? withEntryTick({ ...target, ...patch }) : null;
+    setSets((current) => current.map((set) => (set.id === id ? withEntryTick({ ...set, ...patch }) : set)));
+    const started = restToStartAfterCheck({
+      wasCompleted: Boolean(target?.completed),
+      nowCompleted: Boolean(next?.completed),
+      exerciseName: next?.exerciseName ?? "",
+      restSeconds: exerciseRestSeconds(next?.exerciseName ?? ""),
+    });
+    if (!started) return;
+    setRestGo(false);
+    setNowMs(clockNow());
+    engageRestRoute();
+    setRestTimer(started);
   }
 
   function commitSets(next: WorkoutSet[]) {
@@ -1170,19 +1184,18 @@ export function WorkoutLogForm({
     // Store app only: a short haptic tap when a set is checked off. No-op on the web.
     if (completed) nativeImpact("MEDIUM");
     let nextRest = restTimer;
-    if (completed) {
-      const started = restTimerAfterSetDone({
-        completed,
-        exerciseName,
-        restSeconds,
-      });
-      if (started) {
-        nextRest = started;
-        setRestGo(false);
-        setNowMs(clockNow());
-        engageRestRoute();
-        setRestTimer(started);
-      }
+    const started = restToStartAfterCheck({
+      wasCompleted: Boolean(target?.completed),
+      nowCompleted: completed,
+      exerciseName,
+      restSeconds,
+    });
+    if (started) {
+      nextRest = started;
+      setRestGo(false);
+      setNowMs(clockNow());
+      engageRestRoute();
+      setRestTimer(started);
     }
     remember(nextSets, nextRest);
     if (completed) syncDraft(nextSets, nextRest);
@@ -1908,6 +1921,7 @@ export function WorkoutLogForm({
                         source={swapSource(name, group, planned, restSeconds, mode, swap?.slots)}
                         weightAccess={swap?.weightAccess ?? "gym"}
                         loggedNames={Object.keys(previousLoads)}
+                        releasedNames={releasedNames}
                         workoutSessionId={session.id}
                         canRemove={grouped.length > 1}
                         getCurrentSets={() => setsRef.current.map(toSetInput)}
@@ -2152,29 +2166,18 @@ export function WorkoutLogForm({
                           />
                         </label>
                       ) : timed ? (
-                        <label className="block">
-                          <span className="sr-only">
-                            {layout === "weighted_shadow" ? "Seconds" : layout === "bag" ? "Time" : modeColumnLabel(mode)}
-                          </span>
-                          <input
-                            name={`sets.${index}.durationSeconds`}
-                            data-set-field={set.id}
-                            type="number"
-                            min={0}
-                            max={3600}
-                            inputMode="numeric"
-                            placeholder={layout === "weighted_shadow" ? "sec" : undefined}
-                            value={set.durationSeconds ?? ""}
-                            onChange={(event) =>
-                              updateSet(set.id, {
-                                durationSeconds:
-                                  event.target.value === "" ? null : Number(event.target.value),
-                                logMode: mode,
-                              })
-                            }
-                            className="h-11 w-full min-w-0 scroll-mt-52 rounded-lg border border-line bg-background px-1 text-center text-base"
-                          />
-                        </label>
+                        <LoggerDraftInput
+                          label={layout === "weighted_shadow" ? "Seconds" : layout === "bag" ? "Time" : modeColumnLabel(mode)}
+                          name={`sets.${index}.durationSeconds`}
+                          setField={set.id}
+                          inputMode="numeric"
+                          value={set.durationSeconds == null ? "" : String(set.durationSeconds)}
+                          placeholder={layout === "weighted_shadow" ? "sec" : undefined}
+                          parse={parseSecondsDraft}
+                          onCommit={(durationSeconds) =>
+                            updateSet(set.id, { durationSeconds, logMode: mode })
+                          }
+                        />
                       ) : (
                         <LoggerDraftInput
                           label="Reps"
@@ -2401,6 +2404,8 @@ export function WorkoutLogForm({
           title="Add exercise"
           subtitle="Live clips"
           weightAccess={swap?.weightAccess ?? "gym"}
+          releasedNames={releasedNames}
+          heldNames={heldNames}
           closeTestId="workout-log-form-sheet-close"
           onClose={() => setPickerIndex(null)}
           footer={(choice) => (

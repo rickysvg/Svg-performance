@@ -56,7 +56,14 @@ export function WorkoutWinScreen({
   difficultyRating: string;
   summary?: SessionSummary | null;
   savedWorkoutName: string;
-  exerciseProgress?: { name: string; ticked: number; planned: number; state: string }[];
+  exerciseProgress?: {
+    name: string;
+    ticked: number;
+    planned: number;
+    state: string;
+    pr?: string;
+    badge?: string;
+  }[];
   partial?: boolean;
   /** Same progress line History and Calendar use. */
   statusLabel: string;
@@ -173,8 +180,14 @@ export function WorkoutWinScreen({
         {exerciseProgress.length > 0 ? (
           <ul data-exercise-progress className="mt-4 w-full space-y-1 text-left text-sm">
             {exerciseProgress.map((exercise) => (
-              <li key={exercise.name}>
+              <li key={exercise.name} data-exercise-row={exercise.name}>
                 {exercise.name} · {exercise.ticked}/{exercise.planned} · {exerciseProgressStateWord(exercise.state)}
+                {exercise.pr ? (
+                  <span data-exercise-pr={exercise.name}> · {exercise.pr}</span>
+                ) : null}
+                {exercise.badge ? (
+                  <span data-exercise-badge={exercise.name}> · {exercise.badge}</span>
+                ) : null}
               </li>
             ))}
           </ul>

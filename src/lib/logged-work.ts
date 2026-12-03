@@ -252,7 +252,24 @@ export type LoadField = {
   display: string;
 };
 
-/** Lbs field. Digits stay in this field. Values over the sanity cap are not committed. */
+export type SecondsField = {
+  seconds: number | null;
+  error: string;
+  display: string;
+};
+
+/** Seconds field. Digits stay in this field. Above 3600 is not stored. */
+export function nextSecondsEntry(raw: string): SecondsField {
+  const text = raw.trim();
+  if (!text) return { seconds: null, error: "", display: "" };
+  if (!/^\d+$/.test(text)) return { seconds: null, error: "", display: "" };
+  const value = Number(text);
+  if (!Number.isFinite(value) || value < 0) return { seconds: null, error: "", display: "" };
+  if (value > 3600) return { seconds: null, error: "Seconds max is 3600.", display: text };
+  if (value === 0) return { seconds: null, error: "", display: "" };
+  return { seconds: value, error: "", display: String(value) };
+}
+
 export function nextLoadEntry(raw: string): LoadField {
   const text = raw.trim();
   if (!text) return { load: null, error: "", display: "" };

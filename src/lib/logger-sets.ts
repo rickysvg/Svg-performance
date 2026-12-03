@@ -53,6 +53,17 @@ function logScore(set: RestorableSet) {
   return score;
 }
 
+/**
+ * A saved hold wins over an empty draft. The seconds box used to drop the
+ * next digit into the following field, and that empty draft then wiped the
+ * number on resume.
+ */
+function resumeDuration(snap: number | null | undefined, base: number | null | undefined) {
+  if (snap != null && snap > 0) return snap;
+  if (base != null && base > 0) return base;
+  return snap ?? base ?? null;
+}
+
 function applyDraft<T extends RestorableSet>(base: T, snap: LoggerDraftSet, exerciseName: string): T {
   return {
     ...base,
@@ -62,7 +73,10 @@ function applyDraft<T extends RestorableSet>(base: T, snap: LoggerDraftSet, exer
     loadValue: "loadValue" in snap ? snap.loadValue ?? null : base.loadValue,
     loadUnit: snap.loadUnit || base.loadUnit,
     logMode: snap.logMode || base.logMode,
-    durationSeconds: "durationSeconds" in snap ? snap.durationSeconds ?? null : base.durationSeconds,
+    durationSeconds: resumeDuration(
+      "durationSeconds" in snap ? snap.durationSeconds : undefined,
+      base.durationSeconds,
+    ),
     completed: "completed" in snap ? Boolean(snap.completed) : base.completed,
     notes: "notes" in snap ? snap.notes ?? "" : base.notes,
     prescriptionKey: snap.prescriptionKey || base.prescriptionKey,

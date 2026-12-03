@@ -1636,3 +1636,15 @@ model WaitlistSignup {
   @@index([createdAt])
   @@map("waitlist_signups")
 }
+
+/// Coach decision on a low-confidence library clip. Cleared can enter swaps. Held stays out.
+model ClipReviewDecision {
+  id           String   @id @default(cuid())
+  exerciseId   String   @unique
+  decision     String
+  decidedById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([decision])
+}

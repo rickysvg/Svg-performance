@@ -354,6 +354,10 @@ export type LibraryFilter = {
   excludeName?: string;
   /** Sort same-pattern swaps ahead of the rest of the category. */
   nearName?: string;
+  /** Low-confidence clips a coach has cleared. They can show in a gym browse. */
+  releasedNames?: readonly string[];
+  /** Clips a coach held. They stay out of browse and search. */
+  heldNames?: readonly string[];
 };
 
 /**
@@ -422,6 +426,8 @@ export function filterExerciseLibrary(input: LibraryFilter = {}) {
   const category = searching ? "all" : (input.category ?? "all");
   const equipment: LibraryEquipment = searching ? "all" : (input.equipment ?? "gym");
   const near = input.nearName ? libraryExercise(input.nearName) : null;
+  const released = new Set(input.releasedNames ?? []);
+  const held = new Set(input.heldNames ?? []);
   const preferred = new Set<string>([
     ...(near?.swapsWith ?? []),
     ...EXERCISE_LIBRARY.filter((exercise) => exercise.swapsWith?.includes(input.nearName ?? "")).map(
@@ -429,7 +435,10 @@ export function filterExerciseLibrary(input: LibraryFilter = {}) {
     ),
   ]);
   return EXERCISE_LIBRARY.filter((exercise) => {
-    if (!searching && equipment !== "all" && exercise.memberHidden) return false;
+    if (held.has(exercise.name)) return false;
+    if (!searching && equipment !== "all" && exercise.memberHidden && !released.has(exercise.name)) {
+      return false;
+    }
     if (input.excludeName && exercise.name === input.excludeName) return false;
     if (category === "upper") {
       if (exercise.category !== "upper_push" && exercise.category !== "upper_pull") return false;

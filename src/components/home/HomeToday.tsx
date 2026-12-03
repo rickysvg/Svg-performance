@@ -33,6 +33,15 @@ function ResumeButton({
   );
 }
 
+function partialText(
+  guide: Guide,
+  dayId: string | undefined,
+  resume?: { ticked?: number; planned?: number },
+) {
+  const counts = dayId ? guide.today.partialByDay?.[dayId] : undefined;
+  return visiblePartialLabel(resume?.ticked ?? counts?.ticked, resume?.planned ?? counts?.planned);
+}
+
 export function HomeToday({ guide, locked = false }: { guide: Guide; locked?: boolean }) {
   const planned = (guide.today.plannedSessions ?? []).filter((session) => session.kind !== "rest");
   const first = planned[0];
@@ -77,13 +86,10 @@ export function HomeToday({ guide, locked = false }: { guide: Guide; locked?: bo
             </a>
             {!nextDone && (nextPartial || customResume?.partial || otherResume?.partial) ? (
               <p data-session-partial className="mt-4 font-display text-xs uppercase tracking-wide text-[#FF3B3B]">
-                {visiblePartialLabel(
-                  (next?.dayId ? guide.today.resumeByDay?.[next.dayId] : customResume)?.ticked ??
-                    customResume?.ticked ??
-                    otherResume?.ticked,
-                  (next?.dayId ? guide.today.resumeByDay?.[next.dayId] : customResume)?.planned ??
-                    customResume?.planned ??
-                    otherResume?.planned,
+                {partialText(
+                  guide,
+                  next?.dayId,
+                  next?.dayId ? guide.today.resumeByDay?.[next.dayId] : customResume ?? otherResume,
                 )}
               </p>
             ) : nextDone ? (
@@ -96,13 +102,10 @@ export function HomeToday({ guide, locked = false }: { guide: Guide; locked?: bo
           <>
             {!nextDone && (nextPartial || customResume?.partial || otherResume?.partial) ? (
               <p data-session-partial className="mt-4 font-display text-xs uppercase tracking-wide text-[#FF3B3B]">
-                {visiblePartialLabel(
-                  (next?.dayId ? guide.today.resumeByDay?.[next.dayId] : customResume)?.ticked ??
-                    customResume?.ticked ??
-                    otherResume?.ticked,
-                  (next?.dayId ? guide.today.resumeByDay?.[next.dayId] : customResume)?.planned ??
-                    customResume?.planned ??
-                    otherResume?.planned,
+                {partialText(
+                  guide,
+                  next?.dayId,
+                  next?.dayId ? guide.today.resumeByDay?.[next.dayId] : customResume ?? otherResume,
                 )}
               </p>
             ) : null}
@@ -180,7 +183,7 @@ export function HomeToday({ guide, locked = false }: { guide: Guide; locked?: bo
             </p>
           ) : firstPartial || resume?.partial ? (
             <p data-session-partial className="mt-4 font-display text-xs uppercase tracking-wide text-[#FF3B3B]">
-              {visiblePartialLabel(resume?.ticked, resume?.planned)}
+              {partialText(guide, first?.dayId, resume)}
             </p>
           ) : null}
         </>
@@ -211,7 +214,7 @@ export function HomeToday({ guide, locked = false }: { guide: Guide; locked?: bo
         <>
           {firstPartial || resume?.partial ? (
             <p data-session-partial className="mt-4 font-display text-xs uppercase tracking-wide text-[#FF3B3B]">
-              {visiblePartialLabel(resume?.ticked, resume?.planned)}
+              {partialText(guide, first?.dayId, resume)}
             </p>
           ) : null}
           {resume ? (

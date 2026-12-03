@@ -254,6 +254,7 @@ export function emptyHomeToday(selectedDay = new Date(), timeZone = APP_TIMEZONE
     resumeByDay: {} as Record<string, { id: string; partial: boolean; ticked?: number; planned?: number }>,
     completedDayIds: [] as string[],
     partialDayIds: [] as string[],
+    partialByDay: {} as Record<string, { ticked: number; planned: number }>,
     loggedOnSelected: null,
     foodToday: { entryCount: 0, calories: 0, proteinG: 0, carbsG: 0, fatG: 0 },
     foodNudge: "No food logged this day yet. A rough estimate is enough.",
@@ -320,7 +321,32 @@ function homeProgress(
   });
 }
 
-function partialProgramDayIds(
+function homeSessionFinished(
+  session: {
+    status: string;
+    title?: string | null;
+    plannedSetCount?: number | null;
+    sets: {
+      completed?: boolean | null;
+      reps?: number | null;
+      loadValue?: number | null;
+      durationSeconds?: number | null;
+      exerciseName?: string | null;
+    }[];
+  },
+  progressDone: boolean,
+  plannedDay?: { exercises?: { name?: string | null }[] | null; title?: string | null; focus?: string | null } | null,
+) {
+  if (session.status !== "complete") return false;
+  if (progressDone) return true;
+  // A strength log on a bike day does not finish the bike.
+  if (plannedDay && !sessionMatchesPlannedDay(session, plannedDay)) return false;
+  // The home dose can sit a set or two above the logger. Finishing every set
+  // the member was given still counts. Two sets of a long day do not.
+  return sessionCountsAsPlannedCompletion(session, [], session.plannedSetCount);
+}
+
+function partialProgramDays(
   sessions: {
     status: string;
     programDayId: string | null;
@@ -342,32 +368,28 @@ function partialProgramDayIds(
   edits: MemberExerciseEdits,
   anchor: Date | null,
 ) {
-  return [
-    ...new Set(
-      sessions
-        .filter((session) => {
-          if (!session.programDayId || !sameLocalDay(session.performedAt, selected, tz)) return false;
-          const planned = plannedSessions.find((row) => row.dayId === session.programDayId);
-          const progress = homeProgress(
-            session,
-            planByDay.get(session.programDayId),
-            planned?.day?.exercises ?? session.programDay?.exercises ?? [],
-            edits,
-            tz,
-            anchor,
-          );
-          if (
-            session.status === "complete" &&
-            planned?.day &&
-            sessionMatchesPlannedDay(session, planned.day)
-          ) {
-            return false;
-          }
-          return progress.ticked > 0 && !(session.status === "complete" && progress.done);
-        })
-        .map((session) => session.programDayId as string),
-    ),
-  ];
+  const ids: string[] = [];
+  const byDay: Record<string, { ticked: number; planned: number }> = {};
+  for (const session of sessions) {
+    if (!session.programDayId || !sameLocalDay(session.performedAt, selected, tz)) continue;
+    const planned = plannedSessions.find((row) => row.dayId === session.programDayId);
+    const progress = homeProgress(
+      session,
+      planByDay.get(session.programDayId),
+      planned?.day?.exercises ?? session.programDay?.exercises ?? [],
+      edits,
+      tz,
+      anchor,
+    );
+    const finished = homeSessionFinished(session, progress.done, planned?.day);
+    if (progress.ticked <= 0 || finished) continue;
+    if (!ids.includes(session.programDayId)) ids.push(session.programDayId);
+    const current = byDay[session.programDayId];
+    if (!current || progress.ticked > current.ticked) {
+      byDay[session.programDayId] = { ticked: progress.ticked, planned: progress.planned };
+    }
+  }
+  return { ids, byDay };
 }
 
 export async function getHomeToday(
@@ -470,9 +492,7 @@ export async function getHomeToday(
             tz,
             profile?.onboardingCompletedAt ?? null,
           );
-          if (session.status !== "complete") return false;
-          if (progress.done) return true;
-          return Boolean(planned?.day && sessionMatchesPlannedDay(session, planned.day));
+          return homeSessionFinished(session, progress.done, planned?.day);
         })
         .map((session) => session.programDayId as string),
       ...homePlans.filter((plan) => plan.complete).map((plan) => homePlanDayId(plan.id)),
@@ -569,6 +589,16 @@ export async function getHomeToday(
     });
   };
 
+  const programPartial = partialProgramDays(
+    sessions,
+    selected,
+    tz,
+    plannedSessions,
+    planByDay,
+    edits,
+    profile?.onboardingCompletedAt ?? null,
+  );
+
   return {
     selected,
     timeZone: tz,
@@ -609,17 +639,10 @@ export async function getHomeToday(
     resumeByDay,
     completedDayIds,
     partialDayIds: [
-      ...partialProgramDayIds(
-        sessions,
-        selected,
-        tz,
-        plannedSessions,
-        planByDay,
-        edits,
-        profile?.onboardingCompletedAt ?? null,
-      ),
+      ...programPartial.ids,
       ...homePlans.filter((plan) => plan.partial && !plan.complete).map((plan) => homePlanDayId(plan.id)),
     ],
+    partialByDay: programPartial.byDay,
     loggedOnSelected: loggedOnSelected ?? null,
     foodToday,
     foodNudge:

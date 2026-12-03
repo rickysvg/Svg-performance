@@ -76,7 +76,19 @@ function loadYouTubeApi() {
   });
 }
 
-function FormSheet({ name, url, onClose }: { name: string; url: string; onClose: () => void }) {
+function FormSheet({
+  name,
+  url,
+  onClose,
+  fallbackHref,
+  sheetExtra,
+}: {
+  name: string;
+  url: string;
+  onClose: () => void;
+  fallbackHref?: string;
+  sheetExtra?: ReactNode;
+}) {
   const mountRef = useRef<HTMLDivElement>(null);
   const panelRef = useSheetBehavior(onClose, true);
   const [phase, setPhase] = useState<"loading" | "ready" | "failed">("loading");
@@ -161,7 +173,7 @@ function FormSheet({ name, url, onClose }: { name: string; url: string; onClose:
         ref={panelRef}
         role="dialog"
         aria-label={`Watch form: ${name}`}
-        className="max-h-[85dvh] w-full rounded-t-3xl bg-card px-4 pb-6 pt-3"
+        className="max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-card px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3"
       >
         <div className="mb-3 flex items-center justify-between gap-3">
           <p className="min-w-0 truncate text-sm font-semibold">{name}</p>
@@ -189,12 +201,25 @@ function FormSheet({ name, url, onClose }: { name: string; url: string; onClose:
               ) : null}
               {failed ? (
                 <p className="px-1 text-sm text-muted">
-                  This clip did not load. Use the still and the written cues on the exercise.
+                  This clip did not load.
+                  {fallbackHref ? " Use the link under the player." : " Use the still and the written cues on the exercise."}
                 </p>
               ) : null}
             </div>
           ) : null}
         </div>
+        {failed && fallbackHref ? (
+          <a
+            href={fallbackHref}
+            data-clip-fallback
+            target="_blank"
+            rel="noreferrer"
+            className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-accent underline"
+          >
+            Open the clip
+          </a>
+        ) : null}
+        {sheetExtra}
       </div>
     </div>
   );
@@ -208,11 +233,18 @@ export function FormClipPlayer({
   url,
   children,
   className,
+  fallbackHref,
+  sheetExtra,
+  buttonAttrs,
 }: {
   name: string;
   url: string;
   children: ReactNode;
   className?: string;
+  /** Shown when the embed does not load. */
+  fallbackHref?: string;
+  sheetExtra?: ReactNode;
+  buttonAttrs?: Record<string, string>;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -223,10 +255,20 @@ export function FormClipPlayer({
         className={className ?? "relative shrink-0 text-left"}
         aria-label={`Watch form: ${name}`}
         onClick={() => setOpen(true)}
+        {...buttonAttrs}
       >
         {children}
       </button>
-      {open ? <FormSheet key={`${name}:${url}`} name={name} url={url} onClose={() => setOpen(false)} /> : null}
+      {open ? (
+        <FormSheet
+          key={`${name}:${url}`}
+          name={name}
+          url={url}
+          fallbackHref={fallbackHref}
+          sheetExtra={sheetExtra}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
     </>
   );
 }

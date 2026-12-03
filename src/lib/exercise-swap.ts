@@ -365,6 +365,7 @@ export function bestSwapReplacements(input: {
   name: string;
   equipment: "gym" | "none";
   loggedNames?: readonly string[];
+  releasedNames?: readonly string[];
   limit?: number;
 }): LibraryExercise[] {
   const limit = Math.max(1, input.limit ?? 3);
@@ -384,8 +385,9 @@ export function bestSwapReplacements(input: {
   const sourceTarget = movementTarget(near?.name ?? current);
   const sourceRegion = movementRegion(near?.name ?? current);
   const noneShoulderRaise = input.equipment === "none" && sourceTarget === "shoulder-raise";
+  const released = new Set(input.releasedNames ?? []);
   const ranked = EXERCISE_LIBRARY.filter((exercise) => {
-    if (exercise.memberHidden) return false;
+    if (exercise.memberHidden && !released.has(exercise.name)) return false;
     if (exercise.name === raw) return false;
     if (exercise.name === current && raw === current) return false;
     if (!equipmentFits(exercise, input.equipment)) return false;

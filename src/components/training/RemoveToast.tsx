@@ -11,6 +11,8 @@ type RemoveToastInput = {
 type RemoveToastState = RemoveToastInput & { id: number };
 
 export const REMOVE_TOAST_MS = 8000;
+/** Exercise-row undo. Short enough to tap, and not left over the next card. */
+export const EXERCISE_REMOVE_TOAST_MS = 5000;
 
 let nextId = 1;
 let current: RemoveToastState | null = null;
@@ -27,7 +29,7 @@ export function showRemoveToast(toast: RemoveToastInput) {
   if (typeof window === "undefined") return;
   window.setTimeout(() => {
     if (current === next) clearRemoveToast();
-  }, REMOVE_TOAST_MS);
+  }, EXERCISE_REMOVE_TOAST_MS);
 }
 
 export function clearRemoveToast() {
@@ -49,7 +51,8 @@ export function RemoveToast() {
       key={toast.id}
       message={toast.message}
       tone="dark"
-      durationMs={REMOVE_TOAST_MS}
+      placement="top"
+      durationMs={EXERCISE_REMOVE_TOAST_MS}
       onDismiss={clearRemoveToast}
       attrs={{ "data-remove-toast": "" }}
       action={

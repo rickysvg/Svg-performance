@@ -1,4 +1,5 @@
-import { libraryReviewQueue, memberSwappable } from "@/lib/combat-library";
+import { combatWatchUrl, libraryReviewQueue, memberSwappable } from "@/lib/combat-library";
+import { listClipReviewDecisions, openReviewRows, reviewQueueCount } from "@/lib/clip-review";
 import { prisma } from "@/lib/prisma";
 import { PLAN_CATALOG, type CatalogPlanId } from "@/lib/plans";
 import { billingPlanFromStored, catalogPlanFromStored } from "@/lib/pro-annual-record";
@@ -376,6 +377,8 @@ export async function getContentDesk() {
     a.localeCompare(b),
   );
   const queue = libraryReviewQueue();
+  const decisions = await listClipReviewDecisions();
+  const review = openReviewRows(decisions);
   return {
     formVideos,
     lessons,
@@ -383,10 +386,14 @@ export async function getContentDesk() {
       total: queue.total,
       live: queue.live,
       held: queue.held,
-      queueCount: queue.queueCount,
-      needsReview: queue.needsReview.map((row) => ({
+      queueCount: reviewQueueCount(decisions),
+      needsReview: review.map((row) => ({
+        id: row.id,
         name: row.name,
         durationSec: row.durationSec,
+        watchUrl: combatWatchUrl(row),
+        videoStart: row.videoStart,
+        channel: row.channel,
       })),
       needsTrim: queue.needsTrim.map((row) => ({
         name: row.name,
@@ -564,7 +571,7 @@ export async function getAdminDeskCounts(now = new Date()) {
     feelFlags,
     pendingVideos: new Set(exercises.map((row) => row.name)).size,
     pendingLessons,
-    clipReview: libraryReviewQueue().queueCount,
+    clipReview: reviewQueueCount(await listClipReviewDecisions()),
     contentReady: readyExercises + readyLessons,
     formChecksReviewed,
     checkInsAnswered,

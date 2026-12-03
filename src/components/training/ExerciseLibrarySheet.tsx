@@ -26,6 +26,8 @@ export function ExerciseLibrarySheet({
   weightAccess,
   excludeName,
   nearName,
+  releasedNames = [],
+  heldNames = [],
   pending = false,
   error = "",
   suggestions = [],
@@ -44,6 +46,8 @@ export function ExerciseLibrarySheet({
   weightAccess: "gym" | "none";
   excludeName?: string;
   nearName?: string;
+  releasedNames?: readonly string[];
+  heldNames?: readonly string[];
   pending?: boolean;
   error?: string;
   suggestions?: LibraryExercise[];
@@ -71,8 +75,10 @@ export function ExerciseLibrarySheet({
         equipment,
         excludeName,
         nearName,
+        releasedNames,
+        heldNames,
       }),
-    [query, category, equipment, excludeName, nearName],
+    [query, category, equipment, excludeName, nearName, releasedNames, heldNames],
   );
   const choice = picked ? libraryExercise(picked) : null;
   const markBest = Boolean(nearName && showBestSwapBadge(nearName, suggestions));
