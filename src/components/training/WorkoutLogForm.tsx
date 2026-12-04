@@ -82,12 +82,14 @@ import { nativeImpact } from "@/lib/native-app";
 import { fieldEnterFinishesWorkout } from "@/lib/workout-form-submit";
 import {
   ACTIVITY_HEARTBEAT_MS,
+  activityClockAfterRefresh,
   resolveSessionElapsed,
   resumeStoredElapsed,
   sessionElapsedState,
   sessionRecordsActivity,
   wakeActivityClock,
 } from "@/lib/session-elapsed";
+import { nextDraftSyncStep } from "@/lib/logger-sync";
 import { exerciseUsesBikeLogger, textIsBikeWorkout, timerEntryModeFromText } from "@/lib/timer-session";
 import { APP_TIMEZONE, formatDateTimeLocal } from "@/lib/timezone";
 import { dropEmptyPlanBikeRows, planRowsForLoggedSets, restoreLoggerSets } from "@/lib/logger-sets";
@@ -392,9 +394,16 @@ function readActivityClock(sessionId: string, base: number, anchorMs: number) {
     activitySessionId = sessionId;
     activityElapsed = base;
     activityAtMs = anchorMs;
-  } else if (anchorMs > activityAtMs && base >= activityElapsed) {
-    activityElapsed = base;
-    activityAtMs = anchorMs;
+  } else {
+    const next = activityClockAfterRefresh({
+      elapsed: activityElapsed,
+      atMs: activityAtMs,
+      base,
+      anchorMs,
+      nowMs: Date.now(),
+    });
+    activityElapsed = next.elapsed;
+    activityAtMs = next.atMs;
   }
   return { elapsed: activityElapsed, at: activityAtMs };
 }
@@ -627,8 +636,10 @@ export function WorkoutLogForm({
   const bikeRideSeconds = useRef(new Map<string, number>());
   const saveErrorRef = useRef<HTMLDivElement>(null);
   const setsRef = useRef<WorkoutSet[]>([]);
+  const restRef = useRef<RestTimerState | null>(null);
   const pendingRef = useRef(false);
-  const syncChain = useRef(Promise.resolve());
+  const syncingRef = useRef(false);
+  const syncQueuedRef = useRef(false);
   const draftBaseRef = useRef(new Date(session.updatedAt).toISOString());
   const scrolled = useRef(false);
   const wakeLock = useRef<{ release: () => Promise<void> | void } | null>(null);
@@ -842,51 +853,107 @@ export function WorkoutLogForm({
     });
   }
 
+  function draftFingerprint(nextSets: WorkoutSet[], nextRest: RestTimerState | null) {
+    const rows = nextSets
+      .map((set) =>
+        [
+          set.exerciseName,
+          set.setNumber,
+          set.reps ?? "",
+          set.loadValue ?? "",
+          set.durationSeconds ?? "",
+          set.completed ? 1 : 0,
+          set.skipped ? 1 : 0,
+        ].join(":"),
+      )
+      .join("|");
+    return `${rows}#${nextRest ? `${nextRest.exerciseName}@${nextRest.endsAtMs}` : ""}`;
+  }
+
   function syncDraft(nextSets: WorkoutSet[], nextRest: RestTimerState | null) {
-    if (session.status === "complete") return;
-    const form = formRef.current;
-    const title =
-      form?.querySelector<HTMLTextAreaElement>("[data-workout-title]")?.value || session.title;
-    const performedAt =
-      form?.querySelector<HTMLInputElement>('[name="performedAt"]')?.value ||
-      toDateInput(session.performedAt, timeZone);
-    const notesField = form?.querySelector<HTMLTextAreaElement>('[name="notes"]');
-    const notes = notesField ? notesField.value : session.notes;
-    const payload = {
-      workoutId: session.id,
-      title,
-      performedAt,
-      notes,
-      baseUpdatedAt: draftBaseRef.current,
-      rest: nextRest
-        ? { exerciseName: nextRest.exerciseName, endsAtMs: nextRest.endsAtMs }
-        : null,
-      sets: nextSets.map((set) => ({
-        exerciseName: set.exerciseName,
-        setNumber: set.setNumber,
-        reps: set.reps,
-        loadValue: set.loadValue,
-        loadUnit: set.loadUnit === "kg" ? "lb" : (set.loadUnit as "lb"),
-        logMode: resolveLogMode({ logMode: set.logMode, name: set.exerciseName }),
-        durationSeconds: set.durationSeconds,
-        completed: set.completed,
-        skipped: set.skipped,
-        notes: set.notes,
-        prescriptionKey: set.prescriptionKey,
-        rir: set.rir,
-      })),
-    };
-    syncChain.current = syncChain.current
-      .then(() => syncWorkoutDraftAction(payload))
-      .then((result) => {
-        if (result.ok) draftBaseRef.current = result.updatedAt;
-      })
-      .catch(() => undefined);
+    // The payload is built when the request starts, from these refs, not from
+    // the snapshot that scheduled it. A keystroke during an in-flight save
+    // stays on screen and is what the follow-up write stores.
+    setsRef.current = nextSets;
+    restRef.current = nextRest;
+    syncQueuedRef.current = true;
+    void pumpSync();
+  }
+
+  async function pumpSync() {
+    if (syncingRef.current || session.status === "complete") return;
+    syncingRef.current = true;
+    let spins = 0;
+    let staleRetries = 0;
+    try {
+      while (syncQueuedRef.current && spins < 3) {
+        spins += 1;
+        syncQueuedRef.current = false;
+        const setsNow = setsRef.current;
+        const restNow = restRef.current;
+        const sentKey = draftFingerprint(setsNow, restNow);
+        const form = formRef.current;
+        const title =
+          form?.querySelector<HTMLTextAreaElement>("[data-workout-title]")?.value || session.title;
+        const performedAt =
+          form?.querySelector<HTMLInputElement>('[name="performedAt"]')?.value ||
+          toDateInput(session.performedAt, timeZone);
+        const notesField = form?.querySelector<HTMLTextAreaElement>('[name="notes"]');
+        const notes = notesField ? notesField.value : session.notes;
+        const result = await syncWorkoutDraftAction({
+          workoutId: session.id,
+          title,
+          performedAt,
+          notes,
+          baseUpdatedAt: draftBaseRef.current,
+          rest: restNow
+            ? { exerciseName: restNow.exerciseName, endsAtMs: restNow.endsAtMs }
+            : null,
+          sets: setsNow.map((set) => ({
+            exerciseName: set.exerciseName,
+            setNumber: set.setNumber,
+            reps: set.reps,
+            loadValue: set.loadValue,
+            loadUnit: set.loadUnit === "kg" ? "lb" : (set.loadUnit as "lb"),
+            logMode: resolveLogMode({ logMode: set.logMode, name: set.exerciseName }),
+            durationSeconds: set.durationSeconds,
+            completed: set.completed,
+            skipped: set.skipped,
+            notes: set.notes,
+            prescriptionKey: set.prescriptionKey,
+            rir: set.rir,
+          })),
+        });
+        const changed = draftFingerprint(setsRef.current, restRef.current) !== sentKey;
+        if (changed) syncQueuedRef.current = true;
+        const step = nextDraftSyncStep({
+          result: result.ok
+            ? { ok: true, updatedAt: result.updatedAt }
+            : { ok: false, stale: result.stale, updatedAt: result.updatedAt },
+          baseUpdatedAt: draftBaseRef.current,
+          retried: staleRetries > 0,
+          screenChangedSinceSend: changed,
+        });
+        draftBaseRef.current = step.baseUpdatedAt;
+        if (!result.ok && result.stale) staleRetries += 1;
+        else if (result.ok) staleRetries = 0;
+        if (step.sendAgain) syncQueuedRef.current = true;
+      }
+    } catch {
+      // The next edit tries again. Save still applies the same rows.
+    } finally {
+      syncingRef.current = false;
+      if (syncQueuedRef.current) void pumpSync();
+    }
   }
 
   useEffect(() => {
     setsRef.current = sets;
   }, [sets]);
+
+  useEffect(() => {
+    restRef.current = restTimer;
+  }, [restTimer]);
 
   useEffect(() => {
     const incoming = new Date(session.updatedAt).getTime();
@@ -1040,21 +1107,30 @@ export function WorkoutLogForm({
 
   function updateSet(id: string, patch: Partial<WorkoutSet>) {
     noteLoggerActivity(session.id);
-    const target = sets.find((set) => set.id === id);
+    const current = setsRef.current.length > 0 ? setsRef.current : sets;
+    const target = current.find((set) => set.id === id);
     if (target) setActiveName(target.exerciseName);
-    const next = target ? withEntryTick({ ...target, ...patch }) : null;
-    setSets((current) => current.map((set) => (set.id === id ? withEntryTick({ ...set, ...patch }) : set)));
+    const nextSets = current.map((set) => (set.id === id ? withEntryTick({ ...set, ...patch }) : set));
+    const next = nextSets.find((set) => set.id === id) ?? null;
+    setsRef.current = nextSets;
+    setSets(nextSets);
     const started = restToStartAfterCheck({
       wasCompleted: Boolean(target?.completed),
       nowCompleted: Boolean(next?.completed),
       exerciseName: next?.exerciseName ?? "",
       restSeconds: exerciseRestSeconds(next?.exerciseName ?? ""),
     });
-    if (!started) return;
-    setRestGo(false);
-    setNowMs(clockNow());
-    engageRestRoute();
-    setRestTimer(started);
+    const nextRest = started ?? restTimer;
+    if (started) {
+      restRef.current = started;
+      setRestGo(false);
+      setNowMs(clockNow());
+      engageRestRoute();
+      setRestTimer(started);
+    }
+    // The phone copy is written before the debounced save, so a refresh that
+    // arrives mid-keystroke reopens the digits the member already typed.
+    remember(nextSets, nextRest);
   }
 
   function commitSets(next: WorkoutSet[]) {
@@ -2167,6 +2243,7 @@ export function WorkoutLogForm({
                         </label>
                       ) : timed ? (
                         <LoggerDraftInput
+                          key={`${set.id}:seconds`}
                           label={layout === "weighted_shadow" ? "Seconds" : layout === "bag" ? "Time" : modeColumnLabel(mode)}
                           name={`sets.${index}.durationSeconds`}
                           setField={set.id}
@@ -2180,6 +2257,7 @@ export function WorkoutLogForm({
                         />
                       ) : (
                         <LoggerDraftInput
+                          key={`${set.id}:reps`}
                           label="Reps"
                           name={`sets.${index}.reps`}
                           testId="logger-reps"
@@ -2198,6 +2276,7 @@ export function WorkoutLogForm({
                         <input type="hidden" name={`sets.${index}.loadValue`} value="" />
                       ) : (
                         <LoggerDraftInput
+                          key={`${set.id}:lbs`}
                           label={loadHeader}
                           name={`sets.${index}.loadValue`}
                           testId="workout-log-form-input-5"

@@ -365,9 +365,14 @@ export async function syncWorkoutDraftAction(input: {
   rest: { exerciseName: string; endsAtMs: number } | null;
   /** Session updatedAt the logger built this payload from. A newer save wins. */
   baseUpdatedAt?: string | null;
-}): Promise<{ ok: true; updatedAt: string } | { ok: false; error: string; stale?: boolean }> {
+}): Promise<
+  | { ok: true; updatedAt: string }
+  | { ok: false; error: string; stale?: boolean; updatedAt?: string | null }
+> {
+  let userId = "";
   try {
     const user = await requireUserOrThrow();
+    userId = user.id;
     await assertCanSaveWorkout(user);
     await extendActiveSession();
     const profile = await getProfileForUser(user.id);
@@ -386,14 +391,22 @@ export async function syncWorkoutDraftAction(input: {
       rest: input.rest,
       baseUpdatedAt: input.baseUpdatedAt,
     });
-    revalidatePath("/training");
-    revalidatePath("/training/history");
-    revalidatePath("/training/history/bike");
-    revalidatePath("/home");
+    // Do not revalidate here. A revalidate refreshes the open logger, and that
+    // refresh was replacing the rows and the clocks while the member was still
+    // typing. Save and navigation still refresh Home and history.
     return { ok: true, updatedAt: saved.updatedAt.toISOString() };
   } catch (error) {
     if (error instanceof StaleDraftError) {
-      return { ok: false, stale: true, error: "" };
+      let updatedAt: string | null = null;
+      try {
+        const current = userId
+          ? await getOwnWorkoutSessionOrNull(input.workoutId, userId)
+          : null;
+        updatedAt = current ? new Date(current.updatedAt).toISOString() : null;
+      } catch {
+        updatedAt = null;
+      }
+      return { ok: false, stale: true, error: "", updatedAt };
     }
     return { ok: false, error: publicErrorMessage(error) };
   }

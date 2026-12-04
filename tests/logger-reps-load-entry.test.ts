@@ -89,6 +89,22 @@ describe("logger reps then lbs keyboard entry", () => {
     expect(reps.value).not.toBe("");
   });
 
+  it("keeps a focused rep count when a stale snapshot says 100", async () => {
+    const { reps } = renderEntry();
+    await typeChars(reps, "5");
+    await act(async () => {
+      root?.render(
+        createElement(LoadRepsEntry, {
+          forced: { reps: 100, loadValue: 5 },
+        }),
+      );
+    });
+    const repsInput = mount.querySelector<HTMLInputElement>('[data-testid="logger-reps"]');
+    expect(document.activeElement).toBe(repsInput);
+    expect(repsInput?.value).toBe("5");
+    expect(repsInput?.value).not.toBe("100");
+  });
+
   it("does not auto-check a load when reps are empty", async () => {
     const { reps, lbs, committed } = renderEntry();
     await typeChars(lbs, "45");

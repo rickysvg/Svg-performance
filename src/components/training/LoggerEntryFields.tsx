@@ -102,7 +102,12 @@ type EntryRow = {
 };
 
 /** The reps-then-lbs row the logger uses, small enough to type into in a test. */
-export function LoadRepsEntry() {
+export function LoadRepsEntry({
+  forced = null,
+}: {
+  /** A late autosave snapshot. Focused drafts must ignore it. */
+  forced?: { reps: number | null; loadValue: number | null } | null;
+}) {
   const [row, setRow] = useState<EntryRow>({
     reps: null,
     loadValue: null,
@@ -111,6 +116,13 @@ export function LoadRepsEntry() {
     logMode: "load_reps",
     durationSeconds: null,
   });
+  const [applied, setApplied] = useState(forced);
+  if (forced !== applied) {
+    setApplied(forced);
+    if (forced) {
+      setRow((current) => ({ ...current, reps: forced.reps, loadValue: forced.loadValue }));
+    }
+  }
 
   return (
     <div>
