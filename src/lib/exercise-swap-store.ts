@@ -487,10 +487,12 @@ export async function applyExerciseSwap(input: {
         counted.userId === input.userId &&
         typeof counted.plannedSetCount === "number"
       ) {
-        await prisma.workoutSession.update({
+        const bumped = await prisma.workoutSession.update({
           where: { id: input.workoutSessionId },
           data: { plannedSetCount: Math.max(0, counted.plannedSetCount + delta) },
+          select: { updatedAt: true },
         });
+        updatedAt = bumped.updatedAt.toISOString();
       }
     }
   }

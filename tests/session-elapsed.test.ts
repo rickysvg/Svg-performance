@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { sessionDurationSeconds, SESSION_DURATION_CAP_SECONDS } from "@/lib/share-card";
 import {
+  activityClockAfterRefresh,
   elapsedSecondsToFreeze,
   foldActivityGap,
   formatSessionElapsed,
   freezeElapsedOnSave,
+  projectedActivitySeconds,
   resolveSessionElapsed,
   sessionRecordsActivity,
   STALE_DRAFT_SECONDS,
@@ -273,6 +275,29 @@ describe("session header elapsed clock", () => {
     const session = { status: "draft", createdAt, updatedAt: NOW };
     expect(elapsedSecondsToFreeze(session, NOW, 1397 * 60 + 25)).toBe(SESSION_DURATION_CAP_SECONDS);
     expect(elapsedSecondsToFreeze(session, NOW, null)).toBe(0);
+  });
+
+  it("does not rewind the live header when a refresh carries an older elapsed", () => {
+    const now = Date.now();
+    const shown = projectedActivitySeconds(0, now - 393_000, now);
+    expect(formatSessionElapsed(shown)).toBe("06:33");
+    const kept = activityClockAfterRefresh({
+      elapsed: 0,
+      atMs: now - 393_000,
+      base: 382,
+      anchorMs: now,
+      nowMs: now,
+    });
+    expect(projectedActivitySeconds(kept.elapsed, kept.atMs, now)).toBe(393);
+    expect(formatSessionElapsed(382)).toBe("06:22");
+    const ahead = activityClockAfterRefresh({
+      elapsed: kept.elapsed,
+      atMs: kept.atMs,
+      base: 400,
+      anchorMs: now,
+      nowMs: now,
+    });
+    expect(projectedActivitySeconds(ahead.elapsed, ahead.atMs, now)).toBe(400);
   });
 
   it("uses the frozen elapsed seconds on a completed share card", () => {

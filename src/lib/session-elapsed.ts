@@ -132,6 +132,35 @@ export function wakeActivityClock(elapsedSeconds: number, anchorMs: number, nowM
   };
 }
 
+/** Seconds the header is showing: stored segment plus the open gap since its anchor. */
+export function projectedActivitySeconds(elapsed: number, atMs: number, nowMs: number) {
+  const base = Number.isFinite(elapsed) ? Math.max(0, Math.floor(elapsed)) : 0;
+  if (!Number.isFinite(atMs) || atMs <= 0 || !Number.isFinite(nowMs)) return base;
+  return base + Math.max(0, Math.floor((nowMs - atMs) / 1000));
+}
+
+/**
+ * A refreshed session can carry an elapsed total captured a few seconds earlier
+ * and a new anchor of "now". Adopting that pair drops the live gap and the
+ * header jumps backward (06:33, then 06:22, then 06:32). Keep the clock that
+ * is further ahead. A newer anchor is adopted only when it does not rewind.
+ */
+export function activityClockAfterRefresh(input: {
+  elapsed: number;
+  atMs: number;
+  base: number;
+  anchorMs: number;
+  nowMs: number;
+}): { elapsed: number; atMs: number } {
+  if (!(input.anchorMs > input.atMs)) {
+    return { elapsed: input.elapsed, atMs: input.atMs };
+  }
+  const current = projectedActivitySeconds(input.elapsed, input.atMs, input.nowMs);
+  const incoming = projectedActivitySeconds(input.base, input.anchorMs, input.nowMs);
+  if (incoming >= current) return { elapsed: input.base, atMs: input.anchorMs };
+  return { elapsed: input.elapsed, atMs: input.atMs };
+}
+
 /**
  * Wall-clock gap worth storing. Null when the gap is the cap or a stale draft
  * left open, so finalize and resume do not write 4:00:00.
