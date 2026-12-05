@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
+import { isDurationMode, isLogMode } from "@/lib/exercise-log-mode";
 import { loggedSetSome, setCountsForTotals } from "@/lib/logged-work";
+import { memberFacingTitle } from "@/lib/member-copy";
 import { sessionCivilDay, sessionCompletionDay } from "@/lib/performed-at";
 import { getProfileForUser } from "@/lib/profile";
 import { buildTrainingStreak, plannerPrefsFromProfile, streakQuerySince } from "@/lib/streaks";
@@ -57,32 +59,69 @@ export function sparringRoundsFromSets(
   }, 0);
 }
 
+type VolumeSet = {
+  reps?: number | null;
+  loadValue?: number | null;
+  loadUnit?: string | null;
+  durationSeconds?: number | null;
+  logMode?: string | null;
+  completed?: boolean | null;
+  skipped?: boolean | null;
+};
+
 /**
- * Volume from sets the member actually logged.
- * A weight with a blank rep count still counts as one rep so a partial lift
- * does not show up as a session with zero load.
+ * Reps that count toward lifting load.
+ * Timed sets with no reps contribute 0. A suitcase carry logged as 50 lb × 20 s
+ * is time under a weight, not one rep, so a missing rep count is not treated as 1.
+ * Timed modes (`load_timed`, `timed`, `timed_round`) stay at 0 even if a count
+ * was stored — meters on a carry are not reps. Rep sets keep reps × the weight
+ * the athlete typed, including bodyweight-plus-added entered as one total.
+ */
+function liftingReps(set: VolumeSet) {
+  const mode = isLogMode(set.logMode) ? set.logMode : null;
+  if (mode && isDurationMode(mode)) return 0;
+  const seconds =
+    typeof set.durationSeconds === "number" &&
+    Number.isFinite(set.durationSeconds) &&
+    set.durationSeconds > 0
+      ? set.durationSeconds
+      : 0;
+  const reps =
+    typeof set.reps === "number" && Number.isFinite(set.reps) && set.reps > 0 ? set.reps : 0;
+  if (seconds > 0 && reps <= 0) return 0;
+  return reps;
+}
+
+/**
+ * Lifting volume from sets the member actually logged: reps × typed load.
+ * Timed sets with no reps contribute 0 (see liftingReps). Bagwork
+ * (rounds × minutes × RPE) is added beside this number, not inside it.
  */
 export function loggedSetVolume(
-  sets: Array<{
-    reps?: number | null;
-    loadValue?: number | null;
-    loadUnit?: string | null;
-    durationSeconds?: number | null;
-    logMode?: string | null;
-    completed?: boolean | null;
-    skipped?: boolean | null;
-  }>,
+  sets: VolumeSet[],
   displayUnit: LoadUnit,
   sessionStatus?: string | null,
 ) {
   return sets.reduce((sum, set) => {
     if (!setCountsForTotals(set, sessionStatus)) return sum;
-    if (set.logMode === "load_timed") return sum;
     if (set.loadValue == null) return sum;
-    const reps = set.reps != null && set.reps > 0 ? set.reps : 1;
+    const reps = liftingReps(set);
+    if (reps <= 0) return sum;
     return sum + volumeInUnit(reps, set.loadValue, set.loadUnit || displayUnit, displayUnit);
   }, 0);
 }
+
+/** One logged session on the current week, split into lifting and bagwork. */
+export type TelemetrySessionLoad = {
+  id: string;
+  name: string;
+  /** Civil day, YYYY-MM-DD. */
+  dayKey: string;
+  /** Reps × typed load. Timed sets with no reps are 0. */
+  lifting: number;
+  /** Bagwork rounds × minutes × RPE. */
+  bagwork: number;
+};
 
 export type HomeTelemetrySnapshot = {
   days: TelemetryDay[];
@@ -91,7 +130,27 @@ export type HomeTelemetrySnapshot = {
   weekSessions: number;
   streakCurrent: number;
   streakLongest: number;
+  sessionLoads: TelemetrySessionLoad[];
 };
+
+const SESSION_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const SESSION_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/** "Mon Oct 12" from a civil day key. UTC so the label cannot shift a day. */
+export function formatTelemetrySessionDate(dayKey: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dayKey);
+  if (!match) return dayKey;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  if (utc.getUTCFullYear() !== year || utc.getUTCMonth() !== month - 1 || utc.getUTCDate() !== day) {
+    return dayKey;
+  }
+  const weekday = SESSION_WEEKDAYS[utc.getUTCDay()] ?? "";
+  const monthName = SESSION_MONTHS[month - 1] ?? "";
+  return `${weekday} ${monthName} ${day}`;
+}
 
 export function formatTelemetryNumber(value: number) {
   if (!Number.isFinite(value)) return "0";
@@ -107,7 +166,13 @@ export function formatTelemetryNumber(value: number) {
 
 export function buildWeekTelemetry(input: {
   weekKeys: string[];
-  sessions: Array<{ dayKey: string; volume: number; bagLoad?: number }>;
+  sessions: Array<{
+    dayKey: string;
+    volume: number;
+    bagLoad?: number;
+    id?: string;
+    name?: string;
+  }>;
   rounds: Array<{ dayKey: string; rounds: number }>;
   streakCurrent: number;
   streakLongest: number;
@@ -122,12 +187,21 @@ export function buildWeekTelemetry(input: {
     sessions: 0,
   }));
   const byKey = new Map(days.map((day) => [day.key, day]));
+  const sessionLoads: TelemetrySessionLoad[] = [];
   for (const session of input.sessions) {
     const day = byKey.get(session.dayKey);
     if (!day) continue;
     day.load += session.volume;
     day.bagLoad += session.bagLoad ?? 0;
     day.sessions += 1;
+    const name = session.name?.trim() || "Session";
+    sessionLoads.push({
+      id: session.id ?? `${session.dayKey}:${sessionLoads.length}`,
+      name,
+      dayKey: session.dayKey,
+      lifting: session.volume,
+      bagwork: session.bagLoad ?? 0,
+    });
   }
   for (const row of input.rounds) {
     const day = byKey.get(row.dayKey);
@@ -145,6 +219,7 @@ export function buildWeekTelemetry(input: {
     weekSessions: days.reduce((sum, day) => sum + day.sessions, 0),
     streakCurrent: input.streakCurrent,
     streakLongest: input.streakLongest,
+    sessionLoads,
   };
 }
 
@@ -190,7 +265,10 @@ export async function getHomeTelemetry(input: {
         sets: loggedSetSome,
         performedAt: { gte: from, lt: to },
       },
+      orderBy: { performedAt: "asc" },
       select: {
+        id: true,
+        title: true,
         performedAt: true,
         createdAt: true,
         status: true,
@@ -200,6 +278,7 @@ export async function getHomeTelemetry(input: {
             reps: true,
             loadValue: true,
             loadUnit: true,
+            logMode: true,
             prescriptionKey: true,
             exerciseName: true,
             durationSeconds: true,
@@ -227,7 +306,14 @@ export async function getHomeTelemetry(input: {
   const sessions = weekSessions.map((session) => {
     const key = sessionCivilDay(session, timeZone);
     const volume = loggedSetVolume(session.sets, displayUnit, session.status);
-    return { dayKey: key, volume, bagLoad: bagworkTrainingLoadFromSession(session) };
+    const name = memberFacingTitle(session.title).trim();
+    return {
+      id: session.id,
+      name: name || "Session",
+      dayKey: key,
+      volume,
+      bagLoad: bagworkTrainingLoadFromSession(session),
+    };
   });
   const streak = buildTrainingStreak({
     completedDates: completed.map((row) => {
