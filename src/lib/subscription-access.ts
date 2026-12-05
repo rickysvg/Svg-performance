@@ -1,3 +1,17 @@
+import { normalizePlanId } from "@/lib/plans";
+
+/** Paid SVG Pro. A no-card trial has no subscription row, so it still sees Subscribe. VIP stays an upgrade. */
+export function isActiveProSubscription(input: {
+  status?: string | null;
+  plan?: string | null;
+  periodEnd?: Date | null;
+  now?: Date;
+}) {
+  if (!input.plan) return false;
+  if (!subscriptionGrantsAccess(input.status, input.periodEnd ?? null, input.now)) return false;
+  return normalizePlanId(input.plan) === "performance";
+}
+
 /** Paid access. past_due, unpaid, and canceled lock immediately. There is no grace period. */
 export function subscriptionGrantsAccess(
   status: string | null | undefined,

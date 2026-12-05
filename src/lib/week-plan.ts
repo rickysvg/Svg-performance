@@ -543,8 +543,27 @@ function arrangeCalendarDay(
   const sourceByDay = row?.sourceByDay ?? {};
   const hasMoves = Boolean(sessionDays && Object.keys(sessionDays).length > 0);
   if (!hasMoves) {
-    const source = sourceByDay[calendarWeekday] ?? calendarWeekday;
-    return planOnCalendarDay(built[source], calendarWeekday, source);
+    const source = sourceByDay[calendarWeekday];
+    // A one-way move shows the skeleton on the new day only.
+    // Leaving it on the original day printed Mobility and Cardio twice.
+    const parkedElsewhere =
+      !source && calendarDayForSource(sourceByDay, calendarWeekday) !== calendarWeekday;
+    if (parkedElsewhere) {
+      const template = built[calendarWeekday];
+      return planOnCalendarDay(
+        {
+          ...template,
+          active: false,
+          summary: "Off",
+          sessions: [{ kind: "rest", label: "Rest / skip" }],
+          skipReason: "Workouts from this day are on another day this week.",
+          movedFrom: undefined,
+        },
+        calendarWeekday,
+        calendarWeekday,
+      );
+    }
+    return planOnCalendarDay(built[source ?? calendarWeekday], calendarWeekday, source ?? calendarWeekday);
   }
   const training = placedTrainingSessions(built, sourceByDay, sessionDays ?? {}, calendarWeekday);
   const template = built[calendarWeekday];

@@ -283,6 +283,26 @@ describe("Core weekday planner", () => {
     expect(planForDate(prefs, sunday, APP_TIMEZONE, ontoSunday).active).toBe(true);
   });
 
+  it("keeps a one-way moved day off its original weekday", () => {
+    const prefs = {
+      primaryFocus: "mma" as const,
+      weeklyAvailability: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    };
+    const friday = new Date(2026, 8, 25, 10, 0, 0);
+    const sunday = new Date(2026, 8, 27, 10, 0, 0);
+    const start = weekStartKey(friday, APP_TIMEZONE);
+    const swaps = [{ weekStart: start, sourceByDay: { Friday: "Sunday" as const } }];
+    const onFriday = planForDate(prefs, friday, APP_TIMEZONE, swaps);
+    const onSunday = planForDate(prefs, sunday, APP_TIMEZONE, swaps);
+    const fridayTitles = onFriday.sessions.map((session) => session.title ?? session.label);
+    const sundayTitles = onSunday.sessions.map((session) => session.title ?? session.label);
+    expect(fridayTitles).toContain("Cardio — bike");
+    expect(fridayTitles).toContain("Mobility — easy hips");
+    expect(sundayTitles).not.toContain("Cardio — bike");
+    expect(sundayTitles).not.toContain("Mobility — easy hips");
+    expect(onSunday.active).toBe(false);
+  });
+
   it("moves one workout onto another day and leaves the rest of that day", () => {
     const prefs = {
       primaryFocus: "mma",

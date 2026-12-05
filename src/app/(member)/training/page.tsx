@@ -14,7 +14,7 @@ import { completedSessionIdsByLocalDay, offPlanMarksByLocalDay, partialLocalDayK
 import { chipDayRefs, chipMarksAfterPlans, chipPlanMarksByDay, withOverlaySessionIds } from "@/lib/chip-days";
 import { explicitStartHref, primaryTrainCta } from "@/lib/train-cta";
 import { sessionCompletionDay } from "@/lib/performed-at";
-import { draftHasResumeWork, sessionFinishSealed } from "@/lib/logged-work";
+import { draftHasResumeWork } from "@/lib/logged-work";
 import { calendarPlanDoses } from "@/lib/calendar";
 import { canUseFeature } from "@/lib/entitlements";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
@@ -24,7 +24,7 @@ import { blockWeekLabel } from "@/lib/plan-structure";
 import { isDeloadWeekIndex, isTestingWeekIndex, DELOAD_LABEL } from "@/lib/training-cycle";
 import { BikeZoneNote } from "@/components/training/BikeZoneNote";
 import { ContinueWorkoutButton } from "@/components/training/ContinueWorkoutButton";
-import { PendingWorkoutLink } from "@/components/training/PendingWorkoutControl";
+import { PendingSubmitButton, PendingWorkoutLink } from "@/components/training/PendingWorkoutControl";
 import { bikeZoneForDayNumber, emphasisAccessoryLine } from "@/lib/train-extras";
 import { beginnerPlyoBlock, floorPlyoBlock, plyoBlockFor, PLYO_MINUTES } from "@/lib/training-emphasis";
 import { normalizeWeightAccess } from "@/lib/weight-access";
@@ -57,8 +57,8 @@ import { SessionDetails } from "@/components/training/SessionDetails";
 import { EquipmentRow } from "@/components/training/EquipmentRow";
 import { equipmentForExercises, estimateSessionMinutes } from "@/lib/exercise-media";
 import { loggedSessionView } from "@/lib/logged-session-view";
-import { openLogsByProgramDay, todayStartAction } from "@/lib/today-start";
-import { withVisiblePlanExercises } from "@/lib/finish-plan";
+import { finishedProgramDayIds, openLogsByProgramDay, shortProgramSaves, todayStartAction } from "@/lib/today-start";
+import { visiblePartialLabel, withVisiblePlanExercises } from "@/lib/finish-plan";
 import { loadMemberExerciseEdits } from "@/lib/member-exercise-edits";
 import { trainingBlockKey } from "@/lib/exercise-swap";
 import { TodaySummary } from "@/components/training/TodaySummary";
@@ -80,6 +80,7 @@ import { CustomWorkoutCard } from "@/components/training/CustomWorkoutCard";
 import { RevertDayButton } from "@/components/training/RevertDayButton";
 import { LogPastWorkoutButton } from "@/components/training/LogPastWorkoutSheet";
 import { backfillDayState } from "@/lib/backfill-rules";
+import { resumeWorkoutAction } from "@/app/actions/workouts";
 
 function parseLevelParam(value: string | undefined): ScaleBand | null {
   if (value === "beginner" || value === "intermediate" || value === "advanced") {
@@ -202,15 +203,8 @@ export default async function TrainingPage({
       tz,
     ),
   );
-  const sealedProgramDayIds = (day: string) => {
-    const ids = new Set<string>();
-    for (const row of resumable) {
-      if (!row.programDayId || !sessionFinishSealed(row)) continue;
-      if (sessionCompletionDay(row, tz) !== day) continue;
-      ids.add(row.programDayId);
-    }
-    return ids;
-  };
+  const sealedProgramDayIds = (day: string) =>
+    finishedProgramDayIds(resumable, day, tz, planByDay, visibleEdits);
   const todayKey = dayKey(now, tz);
   const sealedToday = sealedProgramDayIds(todayKey);
   const todayAction = todayStartAction(
@@ -378,6 +372,7 @@ export default async function TrainingPage({
         nextDay: focusPlan.active ? null : nextActiveWeekday(prefs, date, tz, swaps),
         bagIndex: focusPlanned.findIndex((session) => session.kind === "skill"),
         plannedCount: focusPlanned.length,
+        shortSaves: shortProgramSaves(resumable, focusParam, tz, planByDay, visibleEdits),
       };
     }),
   );
@@ -508,6 +503,11 @@ export default async function TrainingPage({
               }),
             })
           : null;
+        const todayShort = focus.isToday
+          ? todayAction?.dayId
+            ? focus.shortSaves.get(todayAction.dayId)
+            : [...focus.shortSaves.values()][0]
+          : undefined;
         const cards = dayPlan.active ? focus.cards : focus.cards.filter((session) => session.kind !== "rest");
         return (
           <div
@@ -542,16 +542,36 @@ export default async function TrainingPage({
           primary
         />
       ) : trainCta ? (
-        <PendingWorkoutLink
-          href={trainCta.href}
-          prefetch={false}
-          label={trainCta.verb}
-          data-primary-train-cta
-          data-resume-workout={trainCta.verb === "Resume" ? "true" : undefined}
-          data-start-today={trainCta.verb === "Start" ? "true" : undefined}
-          data-prime-coach-audio
-          className="relative z-30 flex w-full touch-target scroll-mt-20 items-center justify-center rounded-full bg-accent px-4 text-center font-display text-sm leading-tight text-black"
-        />
+        <>
+          {focus.isToday && todayShort ? (
+            <p data-session-partial className="font-display text-sm uppercase tracking-wide text-[#FF3B3B]">
+              {visiblePartialLabel(todayShort.ticked, todayShort.planned)}
+            </p>
+          ) : null}
+          {focus.isToday && todayShort && trainCta.verb === "Start" ? (
+            <form action={resumeWorkoutAction} className="relative z-30 block w-full scroll-mt-20">
+              <input type="hidden" name="workoutId" value={todayShort.id} />
+              <PendingSubmitButton
+                label="Continue"
+                data-primary-train-cta
+                data-session-continue
+                data-prime-coach-audio
+                className="relative z-30 flex w-full touch-target items-center justify-center rounded-full bg-accent px-4 text-center font-display text-sm leading-tight text-black"
+              />
+            </form>
+          ) : (
+            <PendingWorkoutLink
+              href={trainCta.href}
+              prefetch={false}
+              label={trainCta.verb}
+              data-primary-train-cta
+              data-resume-workout={trainCta.verb === "Resume" ? "true" : undefined}
+              data-start-today={trainCta.verb === "Start" ? "true" : undefined}
+              data-prime-coach-audio
+              className="relative z-30 flex w-full touch-target scroll-mt-20 items-center justify-center rounded-full bg-accent px-4 text-center font-display text-sm leading-tight text-black"
+            />
+          )}
+        </>
       ) : focus.isToday && sealedToday.size > 0 ? (
         <p data-session-done className="font-display text-sm uppercase tracking-wide text-accent">
           Done
@@ -645,6 +665,7 @@ export default async function TrainingPage({
               dateLabel={planDateLabel}
               loggedView={session.loggedView}
               dayKey={focus.dayParam}
+              shortSave={session.dayId ? focus.shortSaves.get(session.dayId) ?? null : null}
             />
             {session.sessionKey && session.sourceWeekday && session.sourceWeekday !== dayPlan.weekday ? (
               <div className="mt-2">
