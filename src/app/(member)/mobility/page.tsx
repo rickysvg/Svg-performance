@@ -71,7 +71,7 @@ export default async function MobilityPage() {
           <h2 className="mt-1 text-2xl text-white">Mobility check-in</h2>
           <p className="mt-1 text-sm text-white/70">Sit-and-reach, splits, hips, ankles, kick height.</p>
         </Link>
-        <Link href="/mobility/progression" className="rounded-[1.5rem] border border-line bg-white px-4 py-4">
+        <Link href="/mobility/progression" className="rounded-[1.5rem] border border-line bg-card px-4 py-4">
           <p className="font-display text-xs uppercase tracking-[0.12em] text-accent">6 weeks</p>
           <h2 className="mt-1 text-2xl">Flexibility progression</h2>
           <p className="mt-1 text-sm text-muted">Front split, side split, and a controlled head-height kick.</p>

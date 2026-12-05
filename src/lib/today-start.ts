@@ -40,12 +40,102 @@ export type PlanDose = {
   exercises?: readonly { name?: string | null; sets?: number | null }[];
 };
 
+type VisibleEdits = { edits: MemberExerciseEdits; anchor?: Date | null } | null | undefined;
+
+function progressForProgramLog(
+  session: ResumableLog,
+  timeZone: string,
+  planByDay?: ReadonlyMap<string, PlanDose>,
+  visibleEdits?: VisibleEdits,
+) {
+  const exercises = session.programDay?.exercises ?? [];
+  const plan = session.programDayId ? planByDay?.get(session.programDayId) : undefined;
+  const names =
+    plan && plan.names.length > 0
+      ? [...plan.names]
+      : exercises.map((exercise) => exercise.name ?? "");
+  const scaledExercises =
+    plan?.exercises && plan.exercises.length > 0 ? plan.exercises : exercises;
+  const dose = plan && plan.dose > 0 ? plan.dose : undefined;
+  const shown = visibleEdits
+    ? visibleDoseForSession({
+        exercises: scaledExercises,
+        catalogDose: dose,
+        sessionId: session.id,
+        blockKey: trainingBlockKey(session.performedAt, timeZone, visibleEdits.anchor),
+        programSlug: session.programDay?.program?.slug,
+        dayNumber: session.programDay?.dayNumber,
+        edits: visibleEdits.edits,
+        loggedSets: session.sets,
+      })
+    : null;
+  return sessionProgress(session, {
+    dose: shown?.dose ?? dose,
+    names: shown?.names ?? names,
+    exercises: shown?.exercises ?? scaledExercises,
+  });
+}
+
+export type ShortProgramSave = {
+  id: string;
+  ticked: number;
+  planned: number;
+};
+
+/**
+ * A Save that stored status complete without finishing the prescription.
+ * Home and the calendar call that Partial. Train must not call it Done.
+ * The sealed row stays sealed; Start again opens a new logger.
+ */
+export function shortProgramSaves(
+  sessions: ResumableLog[],
+  onDay: string,
+  timeZone: string,
+  planByDay?: ReadonlyMap<string, PlanDose>,
+  visibleEdits?: VisibleEdits,
+) {
+  const map = new Map<string, ShortProgramSave>();
+  for (const session of sessions) {
+    if (!session.programDayId || session.status !== "complete") continue;
+    if (sessionCompletionDay(session, timeZone) !== onDay) continue;
+    const progress = progressForProgramLog(session, timeZone, planByDay, visibleEdits);
+    if (progress.done || progress.ticked <= 0) continue;
+    const current = map.get(session.programDayId);
+    if (current && current.ticked >= progress.ticked) continue;
+    map.set(session.programDayId, {
+      id: session.id,
+      ticked: progress.ticked,
+      planned: progress.planned,
+    });
+  }
+  return map;
+}
+
+/** Program days whose save actually finished the prescription. A short Save is not one of these. */
+export function finishedProgramDayIds(
+  sessions: ResumableLog[],
+  onDay: string,
+  timeZone: string,
+  planByDay?: ReadonlyMap<string, PlanDose>,
+  visibleEdits?: VisibleEdits,
+) {
+  const ids = new Set<string>();
+  for (const session of sessions) {
+    if (!session.programDayId || session.status !== "complete") continue;
+    if (sessionCompletionDay(session, timeZone) !== onDay) continue;
+    const progress = progressForProgramLog(session, timeZone, planByDay, visibleEdits);
+    if (progress.done) ids.add(session.programDayId);
+  }
+  return ids;
+}
+
 /**
  * Newest session on this civil day that is still open: a draft, a partial,
  * or a short save that did not finish the prescription. A finished day is omitted.
  * Sessions must be newest first. An empty draft, and a draft whose only numbers
  * are an unticked library prefill, never claim the day. A real partial save
  * still shows when a second tab started a newer blank draft.
+ * A status-complete short Save stays sealed, so it is not a Resume target.
  * `planByDay` is the scaled dose from `calendarPlanDoses`.
  */
 export function openLogsByProgramDay(
@@ -53,7 +143,7 @@ export function openLogsByProgramDay(
   onDay: string,
   timeZone: string,
   planByDay?: ReadonlyMap<string, PlanDose>,
-  visibleEdits?: { edits: MemberExerciseEdits; anchor?: Date | null } | null,
+  visibleEdits?: VisibleEdits,
 ) {
   const map = new Map<string, OpenProgramLog>();
   const finished = new Set<string>();
@@ -63,32 +153,7 @@ export function openLogsByProgramDay(
     if (session.status === "abandoned") continue;
     const untouchedDraft = session.status === "draft" && !draftHasResumeWork(session.sets);
     if (untouchedDraft) continue;
-    const exercises = session.programDay?.exercises ?? [];
-    const plan = planByDay?.get(session.programDayId);
-    const names =
-      plan && plan.names.length > 0
-        ? [...plan.names]
-        : exercises.map((exercise) => exercise.name ?? "");
-    const scaledExercises =
-      plan?.exercises && plan.exercises.length > 0 ? plan.exercises : exercises;
-    const dose = plan && plan.dose > 0 ? plan.dose : undefined;
-    const shown = visibleEdits
-      ? visibleDoseForSession({
-          exercises: scaledExercises,
-          catalogDose: dose,
-          sessionId: session.id,
-          blockKey: trainingBlockKey(session.performedAt, timeZone, visibleEdits.anchor),
-          programSlug: session.programDay?.program?.slug,
-          dayNumber: session.programDay?.dayNumber,
-          edits: visibleEdits.edits,
-          loggedSets: session.sets,
-        })
-      : null;
-    const progress = sessionProgress(session, {
-      dose: shown?.dose ?? dose,
-      names: shown?.names ?? names,
-      exercises: shown?.exercises ?? scaledExercises,
-    });
+    const progress = progressForProgramLog(session, timeZone, planByDay, visibleEdits);
     // Finish seals a full log and a short one. A Save draft is not sealed.
     if (sessionFinishSealed(session) || (session.status === "complete" && progress.done)) {
       finished.add(session.programDayId);

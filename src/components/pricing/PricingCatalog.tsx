@@ -28,11 +28,20 @@ function PlanCheckoutButton({
   canStartTrial,
   verified,
   userLoggedIn,
+  currentPro,
 }: {
   canStartTrial: boolean;
   verified: boolean;
   userLoggedIn: boolean;
+  currentPro: boolean;
 }) {
+  if (currentPro) {
+    return (
+      <p data-pro-current-plan className="text-sm font-semibold text-foreground">
+        Current plan
+      </p>
+    );
+  }
   return (
     <div className="space-y-3">
       {canStartTrial ? (
@@ -147,11 +156,14 @@ export function PricingCatalog({
   vipPhase = "apply",
   userLoggedIn,
   canStartTrial = false,
+  currentPro = false,
 }: {
   verified: boolean;
   vipPhase?: VipPricingPhase;
   userLoggedIn: boolean;
   canStartTrial?: boolean;
+  /** Paid Pro. Hides Subscribe on this card. VIP upgrade stays. */
+  currentPro?: boolean;
 }) {
   const coaching = PLAN_CATALOG.coaching;
 
@@ -205,6 +217,7 @@ export function PricingCatalog({
             canStartTrial={canStartTrial}
             verified={verified}
             userLoggedIn={userLoggedIn}
+            currentPro={currentPro}
           />
         </div>
       </article>
