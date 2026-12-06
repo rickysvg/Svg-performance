@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { prisma } from "@/lib/prisma";
 import { makeUser, resetDatabase } from "./helpers";
 import { getDemoProgram } from "@/lib/programs";
-import { APP_TIMEZONE } from "@/lib/timezone";
+import { APP_TIMEZONE, addZonedDays } from "@/lib/timezone";
 import { applyExerciseSwap, listSwapsForDay } from "@/lib/exercise-swap-store";
 import { trainingBlockKey } from "@/lib/exercise-swap";
 import { isLogMode } from "@/lib/exercise-log-mode";
@@ -239,15 +239,23 @@ describe("home and finish credit after a short or swapped log", () => {
       where: { userId: user.id },
       data: { timeZone: APP_TIMEZONE },
     });
-    const now = new Date();
-    const before = await getHomeToday(user.id, now, APP_TIMEZONE);
-    const planned = before.plannedSessions.find((session) => session.dayId);
+    const dose = (session: { day?: { exercises?: { sets?: number | null }[] } | null }) =>
+      (session.day?.exercises ?? []).reduce((sum, exercise) => sum + Math.max(0, exercise.sets ?? 0), 0);
+    let now = new Date();
+    let before = await getHomeToday(user.id, now, APP_TIMEZONE);
+    let planned = before.plannedSessions.find((session) => session.dayId && dose(session) > 2);
+    for (let step = 0; step < 7 && !planned?.dayId; step += 1) {
+      now = addZonedDays(now, 1, APP_TIMEZONE);
+      before = await getHomeToday(user.id, now, APP_TIMEZONE);
+      planned = before.plannedSessions.find((session) => session.dayId && dose(session) > 2);
+    }
     expect(planned?.dayId, "today needs a planned session").toBeTruthy();
     const session = await startWorkoutFromDay({
       userId: user.id,
       programDayId: planned!.dayId!,
       preferredUnits: "lb",
       timeZone: APP_TIMEZONE,
+      now,
     });
     expect(session.plannedSetCount ?? session.sets.length).toBeGreaterThan(2);
     const sample = session.sets.slice(0, 2);

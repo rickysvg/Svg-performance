@@ -9,6 +9,7 @@ import { planStructureGroups, planStructureLine } from "@/lib/plan-structure";
 import type { ResolvedPlanSession } from "@/lib/week-plan";
 import { HoldToMove, WorkoutMoveButton } from "@/components/training/WorkoutMove";
 import { ContinueWorkoutButton } from "@/components/training/ContinueWorkoutButton";
+import { resumeWorkoutAction } from "@/app/actions/workouts";
 import type { OpenProgramLog } from "@/lib/today-start";
 import { visiblePartialLabel } from "@/lib/finish-plan";
 import type { LoggedSessionView } from "@/lib/logged-session-view";
@@ -45,6 +46,7 @@ export function PlanSessionCard({
   dateLabel,
   loggedView = null,
   dayKey,
+  shortSave = null,
 }: {
   session: ResolvedPlanSession;
   highlight?: boolean;
@@ -62,6 +64,8 @@ export function PlanSessionCard({
   loggedView?: LoggedSessionView | null;
   /** Civil day, so the detail page opens the same logged session. */
   dayKey?: string;
+  /** A short Save. Continue reopens that same logger. */
+  shortSave?: { id: string; ticked: number; planned: number } | null;
 }) {
   const kind = KIND_LABEL[session.kind];
   const exercises = (session.day?.exercises ?? []) as DayExercise[];
@@ -234,6 +238,11 @@ export function PlanSessionCard({
           {visiblePartialLabel(resume?.ticked, resume?.planned)}
         </p>
       ) : null}
+      {!partial && !completed && shortSave ? (
+        <p data-session-partial className="mt-4 font-display text-xs uppercase tracking-wide text-[#FF3B3B]">
+          {visiblePartialLabel(shortSave.ticked, shortSave.planned)}
+        </p>
+      ) : null}
       {partial && completed && resume?.progress ? (
         <p data-session-progress className="mt-3 text-sm font-semibold text-accent">
           {resume.progress}
@@ -267,6 +276,18 @@ export function PlanSessionCard({
                 highlight ? "bg-accent text-black" : "bg-accent text-black"
               }`}
             />
+          ) : null}
+          {!partial && !completed && shortSave ? (
+            <form action={resumeWorkoutAction}>
+              <input type="hidden" name="workoutId" value={shortSave.id} />
+              <button
+                type="submit"
+                data-session-continue
+                className="touch-target inline-flex items-center justify-center rounded-full bg-accent px-4 text-sm text-black"
+              >
+                Continue
+              </button>
+            </form>
           ) : null}
         </div>
       ) : href ? (

@@ -7,6 +7,7 @@ import { PricingCatalog } from "@/components/pricing/PricingCatalog";
 import { getCurrentUser } from "@/lib/session";
 import { getProfileForUser } from "@/lib/profile";
 import { getEffectiveSubscription } from "@/lib/access";
+import { isActiveProSubscription } from "@/lib/subscription-access";
 import { getEffectivePlanId } from "@/lib/entitlements";
 import { PLAN_CATALOG } from "@/lib/plans";
 import {
@@ -77,6 +78,15 @@ export default async function PricingPage() {
             vipPhase={vipPhase}
             userLoggedIn={Boolean(user)}
             canStartTrial={canStartTrial}
+            currentPro={
+              subscription
+                ? isActiveProSubscription({
+                    status: subscription.status,
+                    plan: subscription.plan,
+                    periodEnd: subscription.currentPeriodEnd,
+                  })
+                : false
+            }
           />
         </div>
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   detectNewPrs,
   epley1rm,
+  finishPrLines,
   newPrExerciseCount,
   type DatedSetLike,
 } from "@/lib/personal-bests";
@@ -88,6 +89,12 @@ describe("personal record detection", () => {
     const prs = detectNewPrs(prior, next, "lb");
     expect(prs.some((row) => row.kind === "longest" && row.value === 160)).toBe(true);
     expect(prs.find((row) => row.kind === "longest")?.headline).toBe("2:40");
+  });
+
+  it("names a bodyweight hold on the finish screen", () => {
+    const prs = detectNewPrs([], [hold("Neck extension hold", 15, "2026-12-05T18:00:00Z")], "lb");
+    expect(newPrExerciseCount(prs)).toBe(1);
+    expect(finishPrLines(prs)).toEqual(["Neck extension hold · 0:15"]);
   });
 
   it("does not count bike intervals as a personal record or a hold", () => {

@@ -280,6 +280,21 @@ export function newPrExerciseCount(prs: Array<{ exerciseName: string; kind?: str
   ).size;
 }
 
+/** Finish-screen lines. A hold reads "Neck extension hold · 0:15", not only a count. */
+export function finishPrLines(prs: Array<{ exerciseName: string; kind?: string; headline: string }>) {
+  const lines: string[] = [];
+  const seen = new Set<string>();
+  for (const pr of prs) {
+    if (pr.kind === "most_rounds") continue;
+    const name = pr.exerciseName.trim();
+    const headline = pr.headline.trim();
+    if (!name || !headline || seen.has(name)) continue;
+    seen.add(name);
+    lines.push(`${name} · ${headline}`);
+  }
+  return lines;
+}
+
 export function detectNewPrs(
   priorSets: DatedSetLike[],
   sessionSets: DatedSetLike[],

@@ -44,6 +44,7 @@ export function WorkoutWinScreen({
   statusLabel,
   editSeed = null,
   timeZone,
+  prLines = [],
 }: {
   dateLine: string;
   sessionNumber: number;
@@ -70,6 +71,8 @@ export function WorkoutWinScreen({
   /** Logged-later sessions edit in the past-workout sheet. A live finish reopens the logger. */
   editSeed?: BackfillFormSeed | null;
   timeZone?: string;
+  /** Exercise and mark, such as "Neck extension hold · 0:15". */
+  prLines?: string[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -193,6 +196,15 @@ export function WorkoutWinScreen({
           </ul>
         ) : null}
         <SessionFeelPicker workoutId={workoutId} current={difficultyRating} />
+        {prLines.length > 0 ? (
+          <ul data-win-prs className="mt-3 w-full space-y-1 text-left text-sm">
+            {prLines.map((line) => (
+              <li key={line} data-win-pr>
+                {line}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <p className="mt-4 flex flex-wrap justify-center gap-x-3 gap-y-1 text-sm">
           {tiles.map((tile) => (
             <span key={tile.key} data-win-stat={tile.key}>

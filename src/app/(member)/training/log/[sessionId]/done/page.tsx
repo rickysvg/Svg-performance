@@ -10,11 +10,13 @@ import { prescribedDayFocus, scaleBandFromPrefs } from "@/lib/training-scale";
 import { activePlanWeekIndex } from "@/lib/fight-camp";
 import { defaultSavedWorkoutName } from "@/lib/my-workout-plan";
 import { detectNewPrsForSession, evaluateBadgesForUser, newPrExerciseCount } from "@/lib/progress-companion";
+import { finishPrLines } from "@/lib/personal-bests";
 import { isLiftLadderId } from "@/lib/badges";
 import { gymExerciseKey } from "@/lib/gym-exercise";
 import { creditsByExerciseName, liftBadgeExerciseName } from "@/lib/session-credits";
 import { parseUnlockQuery } from "@/lib/badge-unlocks";
 import {
+  daySessionIds,
   formatWorkoutCompleteDate,
   sessionOrdinal,
   workoutCompleteShareStats,
@@ -135,7 +137,26 @@ export default async function WorkoutDonePage({
     detectNewPrsForSession(user.id, sessionId, unit),
     prisma.workoutSession.findMany({
       where: { userId: user.id, status: { in: ["complete", "partial"] }, sets: loggedSetSome },
-      select: { id: true },
+      select: {
+        id: true,
+        status: true,
+        performedAt: true,
+        dayPlanId: true,
+        programDayId: true,
+        sets: {
+          select: {
+            completed: true,
+            skipped: true,
+            reps: true,
+            loadValue: true,
+            durationSeconds: true,
+            exerciseName: true,
+            notes: true,
+            prescriptionKey: true,
+            logMode: true,
+          },
+        },
+      },
       orderBy: { performedAt: "asc" },
     }),
     evaluateBadgesForUser(user.id, unit),
@@ -207,8 +228,13 @@ export default async function WorkoutDonePage({
         dateLine={formatWorkoutCompleteDate(civilDayInstant(view.session.performedAt, tz), tz)}
         sessionNumber={sessionOrdinal(
           sessionId,
-          completeIds.map((row) => row.id),
+          daySessionIds(completeIds, dayKey(performed, tz), tz, {
+            id: sessionId,
+            programDayId: owned.programDayId,
+            dayPlanId: owned.dayPlanId,
+          }),
         )}
+        prLines={finishPrLines(prs)}
         tiles={tiles}
         shareTitle={memberFacingTitle(view.session.title)}
         shareStats={workoutCompleteShareStats(tiles)}

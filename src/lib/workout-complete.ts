@@ -3,7 +3,8 @@ import { textIsBikeWorkout } from "@/lib/timer-session";
 import { bikeChoiceFromKey, bikeTimerRoundCount } from "@/lib/bike-chooser";
 import { bikeEffortSeconds } from "@/lib/bike-interval-timer";
 import { isShadowName, resolveLogMode } from "@/lib/exercise-log-mode";
-import { setCountsForTotals } from "@/lib/logged-work";
+import { setCountsForTotals, setIsTicked, setIsUntickedPrefill, type CountedSet } from "@/lib/logged-work";
+import { sessionCompletionDay } from "@/lib/performed-at";
 import {
   formatShareDuration,
   formatShareVolume,
@@ -28,6 +29,64 @@ export type WorkoutCompleteTile = {
 export function sessionOrdinal(sessionId: string, completeIdsInOrder: string[]) {
   const index = completeIdsInOrder.indexOf(sessionId);
   return index >= 0 ? index + 1 : completeIdsInOrder.length;
+}
+
+type OrdinalSet = CountedSet & {
+  exerciseName?: string | null;
+  notes?: string | null;
+  prescriptionKey?: string | null;
+  logMode?: string | null;
+};
+
+export type OrdinalSession = {
+  id: string;
+  status: string;
+  performedAt: Date;
+  /** Applied My Workouts row. It is not a second program session. */
+  dayPlanId?: string | null;
+  programDayId?: string | null;
+  sets: OrdinalSet[];
+};
+
+function setCountsForDayOrdinal(set: OrdinalSet, status: string) {
+  if (!setCountsForTotals(set, status) || setIsUntickedPrefill(set)) return false;
+  // A checked set, a typed load, or a note is a real log.
+  // Printed reps on an untouched day-plan row are not.
+  if (setIsTicked(set)) return true;
+  if (set.loadValue != null) return true;
+  if ((set.notes ?? "").trim().length > 0) return true;
+  return false;
+}
+
+/**
+ * Sessions that count toward "Session N" on one civil day.
+ * Another day's log, a draft, an untouched day plan, and a moved row that
+ * never got a real set do not take a number.
+ */
+export function daySessionIds(
+  sessions: readonly OrdinalSession[],
+  day: string,
+  timeZone: string,
+  viewed?: { id: string; programDayId?: string | null; dayPlanId?: string | null },
+) {
+  return sessions
+    .filter((session) => session.status === "complete" || session.status === "partial")
+    .filter((session) => sessionCompletionDay(session, timeZone) === day)
+    .filter((session) => {
+      const real = session.sets.some((set) => setCountsForDayOrdinal(set, session.status));
+      const viewedWork =
+        viewed != null &&
+        session.id === viewed.id &&
+        session.sets.some((set) => setCountsForTotals(set, session.status));
+      if (!real && !viewedWork) return false;
+      if (!viewed || session.id === viewed.id) return true;
+      // The day plan is not a second session beside the program log.
+      if (session.dayPlanId && !session.programDayId && viewed.programDayId && !viewed.dayPlanId) {
+        return false;
+      }
+      return true;
+    })
+    .map((session) => session.id);
 }
 
 export function formatWorkoutCompleteDate(date: Date, timeZone?: string) {
