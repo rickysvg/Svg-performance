@@ -452,6 +452,194 @@ export function releasePulledSession(
   });
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Mon Dec 7" for a weekday inside `weekStart`. */
+export function moveBackDayLabel(weekday: string, weekStart: string) {
+  if (!isPlanWeekday(weekday)) return weekday;
+  const date = shiftDayKey(weekStart, WEEKDAYS.indexOf(weekday));
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return weekday;
+  const month = MONTHS[Number(match[2]) - 1] ?? "";
+  return `${weekday.slice(0, 3)} ${month} ${Number(match[3])}`;
+}
+
+/**
+ * Week a pulled session was planned on, when it is showing in `sittingWeekStart`.
+ * An import records the week directly. A later week that still hides the key is
+ * the same signal after Move back cleared the pin and left the session on a past day.
+ */
+export function sessionPullOrigin(
+  swaps: WeekPlanSwap[],
+  sessionKey: string,
+  sittingWeekStart: string,
+): { weekStart: string; weekday: PlanWeekday } | null {
+  if (!isSessionKey(sessionKey)) return null;
+  const weekday = sessionHomeWeekday(sessionKey);
+  if (!weekday) return null;
+  const sitting = swaps.find((row) => row.weekStart === sittingWeekStart);
+  const imported = sitting?.imported?.find((item) => item.sessionKey === sessionKey);
+  if (imported && imported.fromWeekStart !== sittingWeekStart) {
+    return { weekStart: imported.fromWeekStart, weekday };
+  }
+  const later = swaps
+    .filter((row) => row.weekStart > sittingWeekStart && row.suppressed?.includes(sessionKey))
+    .map((row) => row.weekStart)
+    .sort();
+  const originWeek = later[later.length - 1];
+  if (!originWeek) return null;
+  return { weekStart: originWeek, weekday };
+}
+
+/** Session key → original week, for every key that is sitting outside that week. */
+export function pullOriginMap(swaps: WeekPlanSwap[], sittingWeekStarts: string[]) {
+  const keys = new Set<string>();
+  for (const row of swaps) {
+    for (const item of row.imported ?? []) keys.add(item.sessionKey);
+    for (const key of Object.keys(row.sessionDays ?? {})) keys.add(key);
+    for (const key of row.suppressed ?? []) keys.add(key);
+  }
+  const map: Record<string, { weekStart: string; weekday: PlanWeekday }> = {};
+  for (const key of keys) {
+    for (const sitting of sittingWeekStarts) {
+      const origin = sessionPullOrigin(swaps, key, sitting);
+      if (origin && origin.weekStart !== sitting) {
+        map[key] = origin;
+        break;
+      }
+    }
+  }
+  return map;
+}
+
+function editWeek(
+  swaps: WeekPlanSwap[],
+  weekStart: string,
+  edit: (row: WeekPlanSwap | undefined) => {
+    sourceByDay: Partial<Record<PlanWeekday, PlanWeekday>>;
+    sessionDays: Partial<Record<string, PlanWeekday>>;
+    manual: Iterable<string> | undefined;
+    suppressed: string[];
+    imported: ImportedSession[];
+  },
+) {
+  const row = swaps.find((item) => item.weekStart === weekStart);
+  const rest = swaps.filter((item) => item.weekStart !== weekStart);
+  const next = edit(row);
+  const built = planRow(weekStart, next.sourceByDay, next.sessionDays, next.manual, {
+    suppressed: next.suppressed,
+    imported: next.imported,
+  });
+  return built ? [...rest, built] : rest;
+}
+
+/**
+ * Put a workout pulled across weeks back on its original week and day.
+ * The week it was sitting on hides that key, so it does not fall onto the past
+ * weekday of the same name. Workout logs are not touched.
+ */
+export function restorePulledSession(
+  swaps: WeekPlanSwap[],
+  sessionKey: string,
+  sittingWeekStart: string,
+  toDay?: PlanWeekday,
+) {
+  if (!isSessionKey(sessionKey)) return swaps;
+  const origin = sessionPullOrigin(swaps, sessionKey, sittingWeekStart);
+  if (!origin || origin.weekStart === sittingWeekStart) return swaps;
+  const landing = toDay && isPlanWeekday(toDay) ? toDay : origin.weekday;
+  const holders = new Set<string>();
+  for (const row of swaps) {
+    if (row.weekStart === origin.weekStart) continue;
+    if (row.sessionDays?.[sessionKey]) holders.add(row.weekStart);
+    if (row.imported?.some((item) => item.sessionKey === sessionKey)) holders.add(row.weekStart);
+  }
+  if (sittingWeekStart !== origin.weekStart) holders.add(sittingWeekStart);
+
+  let next = editWeek(swaps, origin.weekStart, (row) => {
+    const sessionDays = { ...(row?.sessionDays ?? {}) };
+    const manual = new Set(row?.manualSessions ?? []);
+    if (landing === origin.weekday) {
+      delete sessionDays[sessionKey];
+      manual.delete(sessionKey);
+    } else {
+      sessionDays[sessionKey] = landing;
+      manual.add(sessionKey);
+    }
+    return {
+      sourceByDay: { ...(row?.sourceByDay ?? {}) },
+      sessionDays,
+      manual,
+      suppressed: (row?.suppressed ?? []).filter((key) => key !== sessionKey),
+      imported: (row?.imported ?? []).filter((item) => item.sessionKey !== sessionKey),
+    };
+  });
+  for (const week of holders) {
+    next = editWeek(next, week, (row) => {
+      const sessionDays = { ...(row?.sessionDays ?? {}) };
+      delete sessionDays[sessionKey];
+      return {
+        sourceByDay: { ...(row?.sourceByDay ?? {}) },
+        sessionDays,
+        manual: (row?.manualSessions ?? []).filter((key) => key !== sessionKey),
+        suppressed: [...new Set([...(row?.suppressed ?? []).filter((key) => key !== sessionKey), sessionKey])].sort(),
+        imported: (row?.imported ?? []).filter((item) => item.sessionKey !== sessionKey),
+      };
+    });
+  }
+  return next;
+}
+
+/** "this week" when the session stayed in the week on screen. Otherwise the week it came from. */
+export function overrideWeekPhrase(originWeekStart: string | null | undefined, shownWeekStart: string) {
+  if (!originWeekStart || originWeekStart === shownWeekStart) return "this week";
+  if (shiftDayKey(shownWeekStart, 7) === originWeekStart) return "next week";
+  if (shiftDayKey(originWeekStart, 7) === shownWeekStart) return "last week";
+  return "another week";
+}
+
+/**
+ * Override line for a session that is not on its planned day.
+ * Home weekday in the home week returns null, so a label cannot linger after Move back.
+ */
+export function movedWorkoutPhrase(input: {
+  sourceWeekday?: string | null;
+  calendarWeekday: string;
+  originWeekStart?: string | null;
+  shownWeekStart: string;
+}) {
+  const source = input.sourceWeekday ?? "";
+  const dayMoved = Boolean(source && source !== input.calendarWeekday);
+  const weekMoved = Boolean(input.originWeekStart && input.originWeekStart !== input.shownWeekStart);
+  if (!dayMoved && !weekMoved) return null;
+  const dayName = source || input.calendarWeekday;
+  return `${dayName}’s workout, ${overrideWeekPhrase(input.originWeekStart, input.shownWeekStart)}`;
+}
+
+/** Day heading. Blank once every session on that day is back on its planned weekday. */
+export function dayMovedPhrase(input: {
+  movedFrom?: string | null;
+  weekday: string;
+  shownWeekStart: string;
+  sessionKeys?: Array<string | undefined>;
+  swaps: WeekPlanSwap[];
+}) {
+  if (!input.movedFrom || input.movedFrom === input.weekday) return null;
+  const origins = new Set<string>();
+  for (const key of input.sessionKeys ?? []) {
+    if (!key) continue;
+    const origin = sessionPullOrigin(input.swaps, key, input.shownWeekStart);
+    if (origin && origin.weekStart !== input.shownWeekStart) origins.add(origin.weekStart);
+  }
+  const originWeek = origins.size === 1 ? [...origins][0] : null;
+  return movedWorkoutPhrase({
+    sourceWeekday: input.movedFrom,
+    calendarWeekday: input.weekday,
+    originWeekStart: originWeek,
+    shownWeekStart: input.shownWeekStart,
+  });
+}
+
 export function clearWeekSwap(swaps: WeekPlanSwap[], weekStart: string) {
   return swaps.filter((row) => row.weekStart !== weekStart);
 }

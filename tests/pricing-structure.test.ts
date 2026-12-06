@@ -192,6 +192,8 @@ describe("owner-approved three-plan pricing", () => {
     expect(read("src/app/pricing/page.tsx")).not.toContain("recorded ");
     expect(read("src/app/pricing/page.tsx")).toContain("academy members and Pro subscribers");
     expect(read("src/app/pricing/page.tsx")).toContain("Gymdesk dues");
+    expect(read("src/app/pricing/page.tsx")).toContain("hideLogout");
+    expect(read("src/components/AppHeader.tsx")).toContain("hideLogout");
     expect(read("src/lib/billing.ts")).toContain("Stripe is not configured.");
     expect(read("src/lib/billing.ts")).not.toContain("Paid plans coming soon.");
   });

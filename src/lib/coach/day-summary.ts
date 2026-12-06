@@ -521,7 +521,17 @@ function sessionLine(session: DaySummarySession, index: number) {
     const word = isConditioningTitle(session.title) ? "Conditioning" : "Cardio";
     return `${lead}${word}. ${cues || session.title}`;
   }
-  if (session.kind === "mobility") return `${lead}Mobility. ${cues || session.title}`;
+  if (session.kind === "mobility") {
+    const title = session.title.trim();
+    const named = /^Mobility\s*[—–-]/.test(title)
+      ? title
+      : title
+        ? `Mobility — ${title.replace(/^Mobility\s*[—–-]\s*/i, "")}`
+        : "Mobility";
+    const stripped = title.replace(/^Mobility\s*[—–-]\s*/i, "").trim();
+    const extra = session.cues.filter((cue) => cue && cue !== stripped && cue !== title && cue !== named);
+    return extra.length > 0 ? `${lead}${named}. ${extra.join(" ")}` : `${lead}${named}`;
+  }
   return `${lead}${session.title}. ${cues}`;
 }
 

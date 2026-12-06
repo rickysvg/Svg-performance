@@ -43,7 +43,15 @@ import { normalizeWeightAccess } from "@/lib/weight-access";
 import { getSessionIntentSeqForUser, getWeekPlanSwapsForUser } from "@/lib/week-plan-swap-store";
 import { easeWeekStripDays } from "@/lib/recovery-ease";
 import { campPlanWeekIndex, getActiveCampSnapshot } from "@/lib/fight-camp";
-import { isPlanWeekday, sessionHomeWeekday, weekStartInRange, weekStartKey } from "@/lib/week-plan-swaps";
+import {
+  dayMovedPhrase,
+  isPlanWeekday,
+  pullOriginMap,
+  sessionHomeWeekday,
+  sessionPullOrigin,
+  weekStartInRange,
+  weekStartKey,
+} from "@/lib/week-plan-swaps";
 import { completedSessionIdsByLocalDay, offPlanMarksByLocalDay, partialLocalDayKeys, partialProgramIdsByLocalDay } from "@/lib/chip-completion";
 import { chipDayRefs, chipMarksAfterPlans, chipPlanMarksByDay, withOverlaySessionIds } from "@/lib/chip-days";
 import { listDayPlansForUser } from "@/lib/my-workouts";
@@ -207,23 +215,28 @@ export default async function TrainingCalendarPage({
           const loggedSessions = workouts.filter(
             (item) => item.status === "complete" || subtitleShowsPartial(item.subtitle),
           );
+          const movedPhrase = dayMovedPhrase({
+            movedFrom: focus.movedFrom || focusPlan.movedFrom,
+            weekday: focusPlan.weekday,
+            shownWeekStart: week.weekStart,
+            sessionKeys: workouts.map((item) => item.sessionKey),
+            swaps,
+          });
           return (
             <CalendarFocusGate key={focusKey} dayParam={focusKey}>
               <section data-selected-day-plan className="space-y-2">
                 <p className="font-display text-xs uppercase tracking-wide text-accent">
                   {formatCalendarHeading(focus.date, now, tz)}
                   {statusSuffix}
-                  {focus.movedFrom || focusPlan.movedFrom
-                    ? ` · ${(focus.movedFrom || focusPlan.movedFrom)}’s workout`
-                    : ""}
+                  {movedPhrase ? ` · ${movedPhrase}` : ""}
                   {focusPlan.mesoLabel ? ` · ${focusPlan.mesoLabel}` : ""}
                 </p>
                 <h2 className="text-lg" data-calendar-day-summary>
                   {focus.summary || focusPlan.summary}
                 </h2>
-                {focus.movedFrom || focusPlan.movedFrom ? (
+                {movedPhrase ? (
                   <p className="text-sm text-muted" data-moved-workout>
-                    {(focus.movedFrom || focusPlan.movedFrom)}’s workout, on {focusPlan.weekday} this week.
+                    {movedPhrase}.
                   </p>
                 ) : null}
                 {loggedSessions.map((item, itemIndex) => {
@@ -250,13 +263,19 @@ export default async function TrainingCalendarPage({
                 })}
                 {workouts.map((item) => {
                   const home = item.sessionKey ? sessionHomeWeekday(item.sessionKey) : null;
-                  if (!item.sessionKey || !home || home === focusPlan.weekday) return null;
+                  const origin = item.sessionKey
+                    ? sessionPullOrigin(swaps, item.sessionKey, week.weekStart)
+                    : null;
+                  const crossWeek = Boolean(origin && origin.weekStart !== week.weekStart);
+                  if (!item.sessionKey || !home) return null;
+                  if (!crossWeek && home === focusPlan.weekday) return null;
                   return (
                     <MoveBackButton
                       key={item.sessionKey}
                       sessionKey={item.sessionKey}
                       weekStart={week.weekStart}
                       home={home}
+                      originWeekStart={crossWeek ? origin?.weekStart : undefined}
                     />
                   );
                 })}
@@ -338,6 +357,10 @@ export default async function TrainingCalendarPage({
         timeZone={tz}
         level={levelOverride}
         moves={moves}
+        pullOrigins={pullOriginMap(
+          swaps,
+          markedWeeks.map((week) => week.weekStart),
+        )}
         todayWeekStart={currentWeek}
         todayWeekday={weekdayName(now, tz)}
         intentSeqs={intentSeqs}

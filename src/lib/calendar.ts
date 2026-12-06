@@ -32,6 +32,7 @@ import { readTimerFieldsByIds } from "@/lib/workout-timer-columns";
 import { listDayPlansForUser } from "@/lib/my-workouts";
 import { summaryAfterDayPlans, withDayPlans } from "@/lib/my-workout-plan";
 import { getWeekPlanSwapsForUser } from "@/lib/week-plan-swap-store";
+import { movedWorkoutPhrase, sessionPullOrigin, weekStartKey } from "@/lib/week-plan-swaps";
 import {
   APP_TIMEZONE,
   addZonedDays,
@@ -689,7 +690,7 @@ async function loadCalendarSchedule(
     const plan = eased.plan;
     day.summary = plan.summary;
     day.active = plan.active;
-    day.movedFrom = plan.movedFrom;
+    day.movedFrom = plan.movedFrom && plan.movedFrom !== plan.weekday ? plan.movedFrom : undefined;
     day.easeNote = plan.easeNote ?? null;
     day.coachCheckIn = eased.checkIn;
     const resolved = resolvePlanSessions(plan, {
@@ -798,10 +799,16 @@ async function loadCalendarSchedule(
             .filter((name) => name.length > 0),
         ),
       ];
-      const origin =
-        session.sourceWeekday && session.sourceWeekday !== calendarWeekday
-          ? session.sourceWeekday
-          : plan.movedFrom;
+      const shownWeek = weekStartKey(day.date, tz);
+      const pulled =
+        session.sessionKey != null ? sessionPullOrigin(swaps, session.sessionKey, shownWeek) : null;
+      const originWeek = pulled && pulled.weekStart !== shownWeek ? pulled.weekStart : null;
+      const phrase = movedWorkoutPhrase({
+        sourceWeekday: session.sourceWeekday ?? null,
+        calendarWeekday,
+        originWeekStart: originWeek,
+        shownWeekStart: shownWeek,
+      });
       const statusName = workoutStatusName(session.kind);
       day.activities.push({
         kind: "workout",
@@ -814,8 +821,8 @@ async function loadCalendarSchedule(
               ? sessionStatusLine(statusName, "Missed")
               : notDoneInstead
                 ? `Not done — you logged ${loggedInsteadName(insteadNames)} instead. Tap Move to reschedule.`
-                : origin
-                  ? `${session.label} — ${origin}’s workout, this week.`
+                : phrase
+                  ? `${session.label} — ${phrase}`
                   : session.label,
         href,
         status: sessionDone ? "complete" : "scheduled",

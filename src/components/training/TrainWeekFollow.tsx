@@ -14,6 +14,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { TrainWeekChangeContext, type WeekChange } from "@/components/training/WeekStrip";
 import { WorkoutMoveProvider } from "@/components/training/WorkoutMove";
 import type { MoveDayChoice } from "@/lib/week-plan";
+import type { PlanWeekday } from "@/lib/week-plan-swaps";
 import { neighborWeekDayParams, sameWeekdayDayParam, trainDayHref, type CarouselChipDay } from "@/lib/week-carousel";
 import { prefetchWeekRoute, scheduleWeekPrefetch, type WeekPrefetchRouter } from "@/lib/week-prefetch";
 
@@ -51,6 +52,7 @@ export function TrainWeekFollow({
   initialWeekStart,
   level,
   moves,
+  pullOrigins = {},
   todayWeekStart,
   todayWeekday,
   intentSeqs = {},
@@ -61,6 +63,7 @@ export function TrainWeekFollow({
   initialWeekStart: string;
   level: string | null;
   moves: Record<string, TrainMoveBundle>;
+  pullOrigins?: Record<string, { weekStart: string; weekday: PlanWeekday }>;
   todayWeekStart?: string;
   todayWeekday?: string;
   /** Highest accepted move/undo sequence per session. Later clicks outrank it. */
@@ -135,6 +138,8 @@ export function TrainWeekFollow({
         editable={Boolean(move?.editable)}
         weekStart={weekStart}
         days={move?.days ?? []}
+        pullOrigins={pullOrigins}
+        weekDays={moves}
         todayWeekStart={todayWeekStart}
         todayWeekday={todayWeekday}
         intentFloor={intentSeqs}

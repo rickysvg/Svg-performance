@@ -20,7 +20,9 @@ import {
   placedWeekdayForSession,
   pullSessionOntoWeek,
   releasePulledSession,
+  restorePulledSession,
   sessionHomeWeekday,
+  sessionPullOrigin,
   suppressSession,
   pruneAutoRolledSwaps,
   pruneWeekPlanSwaps,
@@ -220,12 +222,19 @@ async function relocatedSwaps(input: {
 }) {
   const { existing, weekStart, sessionKey, toDay, fromWeekStart, intent, timeZone } = input;
   if (!isPlanWeekday(toDay)) return existing;
-  if (!fromWeekStart) return moveSessionOnPlan(existing, weekStart, sessionKey, toDay);
   if (intent === "restore") {
-    const released = releasePulledSession(existing, fromWeekStart, weekStart, sessionKey);
-    const home = sessionHomeWeekday(sessionKey);
-    return home ? moveSessionOnPlan(released, weekStart, sessionKey, home) : released;
+    const origin = sessionPullOrigin(existing, sessionKey, weekStart);
+    if (origin && origin.weekStart !== weekStart) {
+      return restorePulledSession(existing, sessionKey, weekStart, toDay);
+    }
+    if (fromWeekStart) {
+      const released = releasePulledSession(existing, fromWeekStart, weekStart, sessionKey);
+      const home = sessionHomeWeekday(sessionKey);
+      return home ? moveSessionOnPlan(released, weekStart, sessionKey, home) : released;
+    }
+    return moveSessionOnPlan(existing, weekStart, sessionKey, toDay);
   }
+  if (!fromWeekStart) return moveSessionOnPlan(existing, weekStart, sessionKey, toDay);
   const [profile, account] = await Promise.all([
     getProfileForUser(input.userId),
     prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } }),
@@ -551,7 +560,9 @@ export async function moveWorkoutHomeForUser(
   const existing = await getWeekPlanSwapsForUser(userId);
   const row = existing.find((item) => item.weekStart === weekStart);
   const sitting = placedWeekdayForSession(row?.sourceByDay ?? {}, row?.sessionDays, sessionKey);
-  if (sitting === home) {
+  const origin = sessionPullOrigin(existing, sessionKey, weekStart);
+  const crossWeek = Boolean(origin && origin.weekStart !== weekStart);
+  if (sitting === home && !crossWeek) {
     throw new AppError("PLAN", "That workout is already on its original day.");
   }
   const saved = await placeSessionIntentForUser({
