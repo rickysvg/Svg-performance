@@ -49,7 +49,8 @@ describe("load card breakdown", () => {
     expect(panel.textContent).toContain("1425 lb");
     expect(panel.textContent).toContain("Bagwork");
     expect(panel.textContent).toContain("84");
-    expect(panel.className).toContain("bg-white");
+    expect(panel.className).toContain("bg-black/60");
+    expect(panel.className).not.toContain("bg-white");
     expect(panel.querySelector("[data-load-session='lift'] .font-display")?.textContent).toBe("Strength");
 
     await act(async () => {

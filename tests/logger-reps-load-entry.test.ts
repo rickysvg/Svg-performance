@@ -121,6 +121,22 @@ describe("logger reps then lbs keyboard entry", () => {
     expect(committed.textContent).toBe("||0");
     expect(nextLoadEntry("1245").load).toBeNull();
   });
+
+  it("unchecks an over-max load and clears the error when the field is emptied", async () => {
+    const { reps, lbs, committed } = renderEntry();
+    await typeChars(reps, "8");
+    await typeChars(lbs, "135200");
+    expect(lbs.value).toBe("135200");
+    expect(mount.querySelector("[data-testid='logger-lbs-error']")?.textContent).toBe("Lbs max is 1000.");
+    expect(committed.textContent).toBe("8||0");
+    expect(mount.querySelector<HTMLInputElement>('[data-testid="logger-done"]')?.checked).toBe(false);
+    await act(async () => {
+      setNativeValue(lbs, "");
+      lbs.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
+    });
+    expect(lbs.value).toBe("");
+    expect(mount.querySelector("[data-testid='logger-lbs-error']")).toBeNull();
+  });
 });
 
 describe("sets without reps do not earn credit", () => {

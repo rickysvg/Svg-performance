@@ -1105,12 +1105,17 @@ export function WorkoutLogForm({
     };
   }, [restTimer]);
 
-  function updateSet(id: string, patch: Partial<WorkoutSet>) {
+  function updateSet(id: string, patch: Partial<WorkoutSet>, options?: { reject?: boolean }) {
     noteLoggerActivity(session.id);
     const current = setsRef.current.length > 0 ? setsRef.current : sets;
     const target = current.find((set) => set.id === id);
     if (target) setActiveName(target.exerciseName);
-    const nextSets = current.map((set) => (set.id === id ? withEntryTick({ ...set, ...patch }) : set));
+    const nextSets = current.map((set) => {
+      if (set.id !== id) return set;
+      const merged = { ...set, ...patch };
+      if (options?.reject) return { ...merged, completed: false };
+      return withEntryTick(merged);
+    });
     const next = nextSets.find((set) => set.id === id) ?? null;
     setsRef.current = nextSets;
     setSets(nextSets);
@@ -1382,7 +1387,16 @@ export function WorkoutLogForm({
         .map((set) => bikeChoiceFromKey(set.prescriptionKey))
         .find((row) => row != null) ?? null;
     const titleField = formRef.current?.querySelector<HTMLTextAreaElement>("[data-workout-title]");
-    if (titleField) titleField.value = nextGeneratedBikeTitle(titleField.value, previous, choice);
+    if (titleField) {
+      titleField.value = nextGeneratedBikeTitle(titleField.value, previous, choice, [
+        exerciseName,
+        memberFacingTitle(exerciseName),
+        session.title,
+        memberFacingTitle(session.title),
+        session.programDay?.title ?? "",
+        memberFacingTitle(session.programDay?.title ?? ""),
+      ]);
+    }
     setRestByName((current) => ({ ...current, [exerciseName]: 0 }));
     const nextRest = restTimer?.exerciseName === exerciseName ? null : restTimer;
     if (nextRest !== restTimer) setRestTimer(nextRest);
@@ -1668,7 +1682,8 @@ export function WorkoutLogForm({
               className="font-display min-h-[3.4rem] w-full min-w-0 resize-none bg-transparent text-2xl leading-tight tracking-wide break-words whitespace-normal outline-none"
             />
           </label>
-          {session.programDay?.title ? (
+          {session.programDay?.title &&
+          !sets.some((set) => bikeChoiceFromKey(set.prescriptionKey)) ? (
             <p className="text-sm text-muted">{memberFacingTitle(session.programDay.title)}</p>
           ) : null}
         </div>
@@ -1775,7 +1790,6 @@ export function WorkoutLogForm({
                 formVideoPending: false,
               }
             : addedPlan);
-          const title = planned?.name ?? name;
           const mode = resolveLogMode({
             logMode: group[0]?.logMode ?? planned?.logMode,
             name,
@@ -1785,6 +1799,7 @@ export function WorkoutLogForm({
           const bikeChoice =
             bikeChoiceFromKey(group[0]?.prescriptionKey) ??
             (storedPlan?.reps ? parseBikeRecipe(storedPlan.reps) : null);
+          const title = bikeChoice?.name?.trim() || planned?.name || name;
           const bikeBase = bike
             ? (bikeSessionForLogger(
                 isBikeIntervalName(name) ? name : "Assault bike intervals",
@@ -2287,7 +2302,7 @@ export function WorkoutLogForm({
                           parse={parseLoadDraft}
                           onCommit={(loadValue, error) => {
                             setLoadError(error);
-                            updateSet(set.id, { loadValue });
+                            updateSet(set.id, { loadValue }, { reject: Boolean(error) });
                           }}
                         />
                       )}

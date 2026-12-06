@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { findDemoTrainingCatalog } from "@/lib/programs";
 import { loggedSetSome } from "@/lib/logged-work";
-import { planForDate, resolvePlanSessions, type PlannerPrefs } from "@/lib/week-plan";
+import { coreWeekHasSessionKey, planForDate, resolvePlanSessions, type PlannerPrefs } from "@/lib/week-plan";
 import { scaleDemoCatalog } from "@/lib/training-scale";
 import { civilDayInstant } from "@/lib/performed-at";
 import { memberFacingTitle } from "@/lib/member-copy";
@@ -18,7 +18,10 @@ import {
   moveSessionOnPlan,
   parseWeekPlanSwaps,
   placedWeekdayForSession,
+  pullSessionOntoWeek,
+  releasePulledSession,
   sessionHomeWeekday,
+  suppressSession,
   pruneAutoRolledSwaps,
   pruneWeekPlanSwaps,
   shiftDayKey,
@@ -205,6 +208,35 @@ export async function commitSessionIntentIfNewer(input: {
   return (await updateIntentIfNewer(prisma, input)) === 1;
 }
 
+async function relocatedSwaps(input: {
+  userId: string;
+  existing: WeekPlanSwap[];
+  weekStart: string;
+  sessionKey: string;
+  toDay: string;
+  fromWeekStart: string;
+  intent: SessionIntentKind;
+  timeZone: string;
+}) {
+  const { existing, weekStart, sessionKey, toDay, fromWeekStart, intent, timeZone } = input;
+  if (!isPlanWeekday(toDay)) return existing;
+  if (!fromWeekStart) return moveSessionOnPlan(existing, weekStart, sessionKey, toDay);
+  if (intent === "restore") {
+    const released = releasePulledSession(existing, fromWeekStart, weekStart, sessionKey);
+    const home = sessionHomeWeekday(sessionKey);
+    return home ? moveSessionOnPlan(released, weekStart, sessionKey, home) : released;
+  }
+  const [profile, account] = await Promise.all([
+    getProfileForUser(input.userId),
+    prisma.user.findUnique({ where: { id: input.userId }, select: { email: true } }),
+  ]);
+  const prefs = prefsFromProfile(profile, account?.email);
+  if (coreWeekHasSessionKey(prefs, weekStart, sessionKey, timeZone)) {
+    return moveSessionOnPlan(suppressSession(existing, fromWeekStart, sessionKey), weekStart, sessionKey, toDay);
+  }
+  return pullSessionOntoWeek(existing, fromWeekStart, weekStart, sessionKey, toDay);
+}
+
 /**
  * Put one session on an explicit weekday if this sequence is still the latest.
  * A lower sequence is ignored, even when its request finishes last.
@@ -215,12 +247,18 @@ export async function placeSessionIntentForUser(input: {
   sessionKey: string;
   weekStart: string;
   toDay: string;
+  /**
+   * Set when Do today pulls a workout out of a later week.
+   * `weekStart` is the week that contains today. This is the week the card left.
+   */
+  fromWeekStart?: string;
   /** Omit to assign the next sequence from the row at write time. */
   intentSeq?: number;
   now?: Date;
   intent: SessionIntentKind;
 }): Promise<{ applied: boolean; swaps: WeekPlanSwap[]; seq: number }> {
   const { userId, sessionKey, weekStart, toDay, intent } = input;
+  const fromWeekStart = input.fromWeekStart && input.fromWeekStart !== weekStart ? input.fromWeekStart : "";
   const requestedSeq = input.intentSeq;
   const now = input.now ?? new Date();
   if (requestedSeq != null && (!Number.isInteger(requestedSeq) || requestedSeq < 1)) {
@@ -234,6 +272,7 @@ export async function placeSessionIntentForUser(input: {
   }
   const timeZone = await timeZoneForUser(userId);
   assertEditableWeek(weekStart, now, timeZone);
+  if (fromWeekStart) assertEditableWeek(fromWeekStart, now, timeZone);
   if (intent === "move") {
     const destination = shiftDayKey(weekStart, WEEKDAYS.indexOf(toDay));
     if (destination < dayKey(now, timeZone)) {
@@ -273,7 +312,17 @@ export async function placeSessionIntentForUser(input: {
       return { applied: true, swaps: existing, seq: stored };
     }
     const intentSeq = requestedSeq ?? stored + 1;
-    const next = pruneWeekPlanSwaps(moveSessionOnPlan(existing, weekStart, sessionKey, toDay), anchor);
+    const placed = await relocatedSwaps({
+      userId,
+      existing,
+      weekStart,
+      sessionKey,
+      toDay,
+      fromWeekStart,
+      intent,
+      timeZone,
+    });
+    const next = pruneWeekPlanSwaps(placed, anchor);
     if (completedThisWeek > 0 && JSON.stringify(next) !== JSON.stringify(existing)) {
       const done = await loggedSessionKeys(userId, weekStart, existing, timeZone);
       assertSessionsOpen(done, [sessionKey]);

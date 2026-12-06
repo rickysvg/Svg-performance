@@ -89,6 +89,8 @@ export function CalendarWeekFollow({
   initialWeekStart,
   level,
   moves,
+  todayWeekStart,
+  todayWeekday,
   intentSeqs = {},
   rearrange,
   logPastDayKeys = [],
@@ -105,6 +107,8 @@ export function CalendarWeekFollow({
   initialWeekStart: string;
   level: string | null;
   moves: Record<string, CalendarMoveBundle>;
+  todayWeekStart?: string;
+  todayWeekday?: string;
   /** Highest accepted move/undo sequence per session. Later clicks outrank it. */
   intentSeqs?: Record<string, number>;
   /** Kept for the page that still decides whether the viewed week can be edited. */
@@ -209,6 +213,8 @@ export function CalendarWeekFollow({
         editable={Boolean(move?.editable)}
         weekStart={weekStart}
         days={move?.days ?? []}
+        todayWeekStart={todayWeekStart}
+        todayWeekday={todayWeekday}
         intentFloor={intentSeqs}
         onCommitted={() => {
           router.refresh();

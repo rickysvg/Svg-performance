@@ -1,4 +1,5 @@
 import { isBikeIntervalName } from "@/lib/bike-sessions";
+import { bikeChoiceFromKey } from "@/lib/bike-chooser";
 import { isShadowName, resolveLogMode } from "@/lib/exercise-log-mode";
 import { configuredRoundTotal } from "@/lib/round-session";
 import {
@@ -176,6 +177,23 @@ function mixedProgressText(
   return `${setsTicked}/${setsTarget} ${unitWord(setsTarget, "sets")} · ${roundsTicked}/${roundsTarget} ${unitWord(roundsTarget, "rounds")} · ${done ? "Done" : "Partial"}`;
 }
 
+function completedIntervalCount(session: ProgressSession, configured: number, ticked: number) {
+  if (configured <= 0 || ticked >= configured || session.status !== "complete") return ticked;
+  const choice = session.sets.map((set) => bikeChoiceFromKey(set.prescriptionKey)).find((row) => row != null);
+  const work = choice ? Math.max(1, Math.round(choice.spec.workSeconds)) : 0;
+  const duration = session.sets.reduce((sum, set) => {
+    if (!setIsTicked(set)) return sum;
+    return sum + (typeof set.durationSeconds === "number" && set.durationSeconds > 0 ? set.durationSeconds : 0);
+  }, 0);
+  if (work > 0 && duration > 0) {
+    const full = work * configured;
+    if (duration + work / 2 >= full) return configured;
+    return Math.min(configured, Math.max(ticked, Math.round(duration / work)));
+  }
+  // No clock and fewer ticked rows than the token: those rows are the intervals done.
+  return ticked;
+}
+
 export function sessionProgress(session: ProgressSession, dose?: ProgressDose | null): SessionProgress {
   const ticked = tickedSetCount(session.sets);
   const programExercises = [...(dose?.exercises ?? session.programDay?.exercises ?? [])];
@@ -191,9 +209,9 @@ export function sessionProgress(session: ProgressSession, dose?: ProgressDose | 
   if (roundOrBikeSession(session)) {
     const fromPlan = roundPlanFromExercises(session, programExercises) || (catalogDose > 0 && programExercises.length === 1 ? catalogDose : 0);
     const configured = configuredRoundTotal(session.sets);
-    // A finished ride keeps the new structure. One stored row against a
-    // 31-round token is still the whole ride, not 1/31.
-    if (session.status === "complete" && configured > ticked && configured > 0) counted = configured;
+    // A finished ride whose clock covers the structure still counts every round.
+    // One ticked interval (Work 0:30 of a 10-round bike) stays that one interval.
+    counted = completedIntervalCount(session, configured, ticked);
     // The interval token is the round count. A newer structure (6 sets) replaces
     // a stale plan total. A plan set-count of 1 must not paint 16 finished
     // rounds as 16/1, so logged rounds still count.

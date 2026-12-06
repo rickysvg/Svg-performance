@@ -233,7 +233,8 @@ describe("assault bike backfill of 2×8 @ 15/15", () => {
       bikeTargetNeedsPreset: mustPickBike && plannedBike && !isAssault2x8(bikeTarget),
       historyDaySteps: 0,
     });
-    // Wednesday's programmed ride is 1×3 @ 10/50, so 2×8 is the preset, not the prefill.
+    // Wednesday's programmed ride is 1×3 @ 10/50. The sheet still opens on 2×8,
+    // and Save writes that. Plan is a separate tap.
     expect(preview.programs.map((program) => program.title)).toEqual(["Cardio — bike"]);
     expect(bikeTarget).toMatchObject({
       sets: 1,
@@ -244,12 +245,12 @@ describe("assault bike backfill of 2×8 @ 15/15", () => {
     });
     expect(planIsAssault2x8).toBe(false);
     expect(mustPickBike).toBe(false);
-    expect(calendarTaps).toBe(3);
-    expect(historyTaps).toBe(3);
-    expect(bikeBackfillTapCount({ planIsAssault2x8: false, mustPickBike: false, historyDaySteps: 1 })).toBe(4);
+    expect(calendarTaps).toBe(2);
+    expect(historyTaps).toBe(2);
+    expect(bikeBackfillTapCount({ planIsAssault2x8: false, mustPickBike: false, historyDaySteps: 1 })).toBe(3);
     expect(bikeBackfillTapCount({ planIsAssault2x8: true, mustPickBike: false })).toBe(2);
-    expect(bikeBackfillTapCount({ planIsAssault2x8: false, mustPickBike: false })).toBe(3);
-    expect(bikeBackfillTapCount({ planIsAssault2x8: false, mustPickBike: true })).toBe(3);
+    expect(bikeBackfillTapCount({ planIsAssault2x8: false, mustPickBike: false })).toBe(2);
+    expect(bikeBackfillTapCount({ planIsAssault2x8: false, mustPickBike: true })).toBe(2);
     expect(
       bikeBackfillTapCount({
         planIsAssault2x8: false,
@@ -257,7 +258,7 @@ describe("assault bike backfill of 2×8 @ 15/15", () => {
         bikeTargetNeedsPreset: true,
         historyDaySteps: 1,
       }),
-    ).toBe(5);
+    ).toBe(3);
 
     const saved = await createBackfillWorkout({
       userId: user.id,

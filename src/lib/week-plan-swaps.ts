@@ -9,6 +9,14 @@ export type PlanWeekday = (typeof WEEKDAYS)[number];
  * `sessionDays` places one skeleton workout on a calendar weekday.
  * A session key is `Weekday:program-slug:dayNumber` (or `Weekday:kind:index`).
  */
+/** A workout pulled from a later week onto a day in this week. */
+export type ImportedSession = {
+  sessionKey: string;
+  toDay: PlanWeekday;
+  /** Monday of the week the workout was pulled from. */
+  fromWeekStart: string;
+};
+
 export type WeekPlanSwap = {
   /** Monday of the week, YYYY-MM-DD in the member’s zone. */
   weekStart: string;
@@ -19,11 +27,40 @@ export type WeekPlanSwap = {
    * Pins without this flag are removed on read. They were not a choice.
    */
   manualSessions?: string[];
+  /**
+   * Skeleton keys hidden on this week because Do today pulled them onto an earlier week.
+   * The row stays. A real workout log is never deleted.
+   */
+  suppressed?: string[];
+  /** Workouts from a later week showing on a day here. */
+  imported?: ImportedSession[];
 };
 
 const WEEK_START = /^\d{4}-\d{2}-\d{2}$/;
 const SESSION_KEY =
   /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday):[a-z0-9-]+:[a-z0-9-]+$/i;
+
+function cleanKeyList(raw: unknown) {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter((key): key is string => typeof key === "string" && isSessionKey(key)))].sort();
+}
+
+function cleanImported(raw: unknown): ImportedSession[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ImportedSession[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as { sessionKey?: unknown; toDay?: unknown; fromWeekStart?: unknown };
+    if (typeof row.sessionKey !== "string" || !isSessionKey(row.sessionKey)) continue;
+    if (typeof row.toDay !== "string" || !isPlanWeekday(row.toDay)) continue;
+    if (typeof row.fromWeekStart !== "string" || !WEEK_START.test(row.fromWeekStart)) continue;
+    if (seen.has(row.sessionKey)) continue;
+    seen.add(row.sessionKey);
+    out.push({ sessionKey: row.sessionKey, toDay: row.toDay, fromWeekStart: row.fromWeekStart });
+  }
+  return out.sort((a, b) => (a.sessionKey < b.sessionKey ? -1 : 1));
+}
 
 export function isSessionKey(value: string) {
   return SESSION_KEY.test(value);
@@ -76,12 +113,23 @@ export function parseWeekPlanSwaps(raw: string | null | undefined): WeekPlanSwap
           .filter((key) => Boolean(cleanSessions[key]))
           .sort()
       : [];
-    if (Object.keys(clean).length === 0 && Object.keys(cleanSessions).length === 0) continue;
+    const suppressed = cleanKeyList((row as { suppressed?: unknown }).suppressed);
+    const imported = cleanImported((row as { imported?: unknown }).imported);
+    if (
+      Object.keys(clean).length === 0 &&
+      Object.keys(cleanSessions).length === 0 &&
+      suppressed.length === 0 &&
+      imported.length === 0
+    ) {
+      continue;
+    }
     swaps.push({
       weekStart,
       sourceByDay: clean,
       ...(Object.keys(cleanSessions).length > 0 ? { sessionDays: cleanSessions } : {}),
       ...(manualSessions.length > 0 ? { manualSessions } : {}),
+      ...(suppressed.length > 0 ? { suppressed } : {}),
+      ...(imported.length > 0 ? { imported } : {}),
     });
   }
   return swaps;
@@ -99,15 +147,27 @@ function planRow(
   sourceByDay: Partial<Record<PlanWeekday, PlanWeekday>>,
   sessionDays: Partial<Record<string, PlanWeekday>>,
   manual: Iterable<string> | undefined,
+  extra?: { suppressed?: string[]; imported?: ImportedSession[] },
 ): WeekPlanSwap | null {
   const hasSessions = Object.keys(sessionDays).length > 0;
-  if (Object.keys(sourceByDay).length === 0 && !hasSessions) return null;
+  const suppressed = cleanKeyList(extra?.suppressed);
+  const imported = cleanImported(extra?.imported);
+  if (
+    Object.keys(sourceByDay).length === 0 &&
+    !hasSessions &&
+    suppressed.length === 0 &&
+    imported.length === 0
+  ) {
+    return null;
+  }
   const manualSessions = manualForSessions(manual, sessionDays);
   return {
     weekStart,
     sourceByDay,
     ...(hasSessions ? { sessionDays } : {}),
     ...(manualSessions.length > 0 ? { manualSessions } : {}),
+    ...(suppressed.length > 0 ? { suppressed } : {}),
+    ...(imported.length > 0 ? { imported } : {}),
   };
 }
 
@@ -143,7 +203,10 @@ export function pruneAutoRolledSwaps(swaps: WeekPlanSwap[]) {
       if (!day || !manual.has(key)) continue;
       sessionDays[key] = day;
     }
-    const built = planRow(row.weekStart, row.sourceByDay, sessionDays, manual);
+    const built = planRow(row.weekStart, row.sourceByDay, sessionDays, manual, {
+      suppressed: row.suppressed,
+      imported: row.imported,
+    });
     if (built) next.push(built);
   }
   return next;
@@ -202,7 +265,13 @@ export function swapWeekdays(
   if (sourceA === b) delete next[b];
   else next[b] = sourceA;
   const sessionDays = flipSessionDays(row?.sessionDays, a, b) ?? {};
-  const built = planRow(weekStart, next, sessionDays, row?.manualSessions);
+  const imported = (row?.imported ?? []).map((item) =>
+    item.toDay === a ? { ...item, toDay: b } : item.toDay === b ? { ...item, toDay: a } : item,
+  );
+  const built = planRow(weekStart, next, sessionDays, row?.manualSessions, {
+    suppressed: row?.suppressed,
+    imported,
+  });
   if (!built) return rest;
   return [...rest, built];
 }
@@ -271,6 +340,26 @@ export function sessionMoveCaution(input: {
   return null;
 }
 
+/** Hide one skeleton key on a week. The pin, if any, stays so Undo can show it again. */
+export function suppressSession(swaps: WeekPlanSwap[], weekStart: string, sessionKey: string): WeekPlanSwap[] {
+  if (!WEEK_START.test(weekStart) || !isSessionKey(sessionKey)) return swaps;
+  const rest = swaps.filter((row) => row.weekStart !== weekStart);
+  const current = swaps.find((row) => row.weekStart === weekStart);
+  const suppressed = [...new Set([...(current?.suppressed ?? []), sessionKey])].sort();
+  const built = planRow(
+    weekStart,
+    { ...(current?.sourceByDay ?? {}) },
+    { ...(current?.sessionDays ?? {}) },
+    current?.manualSessions,
+    {
+      suppressed,
+      imported: (current?.imported ?? []).filter((item) => item.sessionKey !== sessionKey),
+    },
+  );
+  if (!built) return rest;
+  return [...rest, built];
+}
+
 /** Put one skeleton workout on a calendar weekday. Sending it home clears the pin. */
 export function moveSessionOnPlan(
   swaps: WeekPlanSwap[],
@@ -297,9 +386,70 @@ export function moveSessionOnPlan(
     sessionDays[sessionKey] = toDay;
     manual.add(sessionKey);
   }
-  const built = planRow(weekStart, sourceByDay, sessionDays, manual);
+  const built = planRow(weekStart, sourceByDay, sessionDays, manual, {
+    suppressed: current?.suppressed,
+    imported: (current?.imported ?? []).filter((item) => item.sessionKey !== sessionKey),
+  });
   if (!built) return rest;
   return [...rest, built];
+}
+
+/**
+ * Pull one workout from a later week onto a day in an earlier week.
+ * The later week hides that key. The earlier week shows it on `toDay`.
+ * Nothing is deleted from workout logs.
+ */
+export function pullSessionOntoWeek(
+  swaps: WeekPlanSwap[],
+  fromWeekStart: string,
+  toWeekStart: string,
+  sessionKey: string,
+  toDay: PlanWeekday,
+): WeekPlanSwap[] {
+  if (
+    !WEEK_START.test(fromWeekStart) ||
+    !WEEK_START.test(toWeekStart) ||
+    fromWeekStart === toWeekStart ||
+    !isSessionKey(sessionKey) ||
+    !isPlanWeekday(toDay)
+  ) {
+    return swaps;
+  }
+  const from = swaps.find((row) => row.weekStart === fromWeekStart);
+  const to = swaps.find((row) => row.weekStart === toWeekStart);
+  const fromSuppressed = [...new Set([...(from?.suppressed ?? []), sessionKey])].sort();
+  const toImported = [
+    ...(to?.imported ?? []).filter((item) => item.sessionKey !== sessionKey),
+    { sessionKey, toDay, fromWeekStart },
+  ];
+  const rest = swaps.filter((row) => row.weekStart !== fromWeekStart && row.weekStart !== toWeekStart);
+  const fromBuilt = planRow(fromWeekStart, from?.sourceByDay ?? {}, { ...(from?.sessionDays ?? {}) }, from?.manualSessions, {
+    suppressed: fromSuppressed,
+    imported: (from?.imported ?? []).filter((item) => item.sessionKey !== sessionKey),
+  });
+  const toBuilt = planRow(toWeekStart, to?.sourceByDay ?? {}, { ...(to?.sessionDays ?? {}) }, to?.manualSessions, {
+    suppressed: (to?.suppressed ?? []).filter((key) => key !== sessionKey),
+    imported: toImported,
+  });
+  return [...rest, ...(fromBuilt ? [fromBuilt] : []), ...(toBuilt ? [toBuilt] : [])];
+}
+
+/** Undo a pull. The workout shows on its later week again. Logs stay. */
+export function releasePulledSession(
+  swaps: WeekPlanSwap[],
+  fromWeekStart: string,
+  toWeekStart: string,
+  sessionKey: string,
+): WeekPlanSwap[] {
+  if (!isSessionKey(sessionKey)) return swaps;
+  return swaps.flatMap((row) => {
+    if (row.weekStart !== fromWeekStart && row.weekStart !== toWeekStart) return [row];
+    const built = planRow(row.weekStart, row.sourceByDay, { ...(row.sessionDays ?? {}) }, row.manualSessions, {
+      suppressed: (row.suppressed ?? []).filter((key) => key !== sessionKey),
+      imported: (row.imported ?? []).filter((item) => item.sessionKey !== sessionKey),
+    });
+    return built ? [built] : [];
+  });
 }
 
 export function clearWeekSwap(swaps: WeekPlanSwap[], weekStart: string) {

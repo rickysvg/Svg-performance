@@ -338,6 +338,8 @@ export default async function TrainingCalendarPage({
         timeZone={tz}
         level={levelOverride}
         moves={moves}
+        todayWeekStart={currentWeek}
+        todayWeekday={weekdayName(now, tz)}
         intentSeqs={intentSeqs}
         rearrange={canEditWeek}
       >
