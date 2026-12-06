@@ -174,7 +174,12 @@ export function WorkoutMoveProvider({
     let next: Record<string, string> | null = null;
     for (const key of keys) {
       const sitting = days.find((day) => day.sessions.some((session) => session.sessionKey === key))?.weekday;
-      if (!sitting || sitting !== current[key]) continue;
+      if (!sitting) continue;
+      const target = current[key] ?? "";
+      const namedDay = /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/.test(target);
+      // A weekday overlay stays until the server list agrees. "away" drops once the
+      // server has the session on any day, so a pulled card is not hidden forever.
+      if (namedDay && sitting !== target) continue;
       next = next ?? { ...current };
       delete next[key];
     }

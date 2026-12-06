@@ -640,6 +640,61 @@ export function dayMovedPhrase(input: {
   });
 }
 
+function weekShowsSession(row: WeekPlanSwap | undefined, sessionKey: string) {
+  if (!row) return true;
+  return !row.suppressed?.includes(sessionKey);
+}
+
+/**
+ * A move override must leave the session on a day the calendar can draw.
+ * A pin or import hidden by suppression is uncovered.
+ * A key suppressed on every recorded week, with nowhere else to render, is
+ * shown again on the latest of those weeks (its original planned week).
+ * Weeks with no row still show their own skeleton, so a single suppression is left alone.
+ */
+export function revealHiddenSessions(swaps: WeekPlanSwap[]): WeekPlanSwap[] {
+  const keys = new Set<string>();
+  for (const row of swaps) {
+    for (const key of row.suppressed ?? []) keys.add(key);
+  }
+  let next = swaps;
+  for (const key of keys) {
+    if (!isSessionKey(key)) continue;
+    const buried = next.find(
+      (row) =>
+        row.suppressed?.includes(key) &&
+        (Boolean(row.sessionDays?.[key]) || row.imported?.some((item) => item.sessionKey === key)),
+    );
+    if (buried) {
+      next = editWeek(next, buried.weekStart, (row) => ({
+        sourceByDay: { ...(row?.sourceByDay ?? {}) },
+        sessionDays: { ...(row?.sessionDays ?? {}) },
+        manual: row?.manualSessions,
+        suppressed: (row?.suppressed ?? []).filter((item) => item !== key),
+        imported: row?.imported ?? [],
+      }));
+      continue;
+    }
+    const rows = next.filter((row) => row.weekStart);
+    if (rows.length < 2) continue;
+    if (rows.some((row) => weekShowsSession(row, key))) continue;
+    const origin = rows
+      .filter((row) => row.suppressed?.includes(key))
+      .map((row) => row.weekStart)
+      .sort()
+      .at(-1);
+    if (!origin) continue;
+    next = editWeek(next, origin, (row) => ({
+      sourceByDay: { ...(row?.sourceByDay ?? {}) },
+      sessionDays: { ...(row?.sessionDays ?? {}) },
+      manual: row?.manualSessions,
+      suppressed: (row?.suppressed ?? []).filter((item) => item !== key),
+      imported: row?.imported ?? [],
+    }));
+  }
+  return next;
+}
+
 export function clearWeekSwap(swaps: WeekPlanSwap[], weekStart: string) {
   return swaps.filter((row) => row.weekStart !== weekStart);
 }
