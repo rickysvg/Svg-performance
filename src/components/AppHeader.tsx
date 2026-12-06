@@ -101,6 +101,7 @@ export function AppHeader({
   showAdmin = false,
   homeHref,
   hideMemberLinks = false,
+  hideLogout = false,
   placement = "top",
   currentPath,
 }: {
@@ -109,6 +110,8 @@ export function AppHeader({
   showAdmin?: boolean;
   homeHref?: string;
   hideMemberLinks?: boolean;
+  /** Pricing keeps sign-out on Profile. The header there does not repeat it. */
+  hideLogout?: boolean;
   placement?: "top" | "bottom";
   currentPath?: string;
 }) {
@@ -240,11 +243,13 @@ export function AppHeader({
                 </Link>
               </>
             ) : null}
-            <form action={logoutAction} className="shrink-0">
-              <button type="submit" className={chipClass(false, docked)}>
-                Log out
-              </button>
-            </form>
+            {hideLogout ? null : (
+              <form action={logoutAction} className="shrink-0">
+                <button type="submit" className={chipClass(false, docked)}>
+                  Log out
+                </button>
+              </form>
+            )}
           </nav>
         ) : (
           <nav aria-label="Account" className="flex shrink-0 items-center gap-1.5">

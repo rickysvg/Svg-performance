@@ -31,7 +31,7 @@ import type { MoveDayChoice, MoveSessionChoice } from "@/lib/week-plan";
 import { Toast } from "@/components/Toast";
 import { onSheetBackdropMouseDown, useSheetBehavior } from "@/components/useSheetBehavior";
 import { REMOVE_TOAST_MS } from "@/components/training/RemoveToast";
-import { futureWorkoutPulledBack, sessionMoveCaution } from "@/lib/week-plan-swaps";
+import { futureWorkoutPulledBack, sessionMoveCaution, type PlanWeekday } from "@/lib/week-plan-swaps";
 
 type OpenMove = {
   sessionKey: string;
@@ -76,6 +76,8 @@ export function WorkoutMoveProvider({
   editable,
   weekStart,
   days,
+  pullOrigins,
+  weekDays,
   todayWeekStart,
   todayWeekday,
   intentFloor,
@@ -85,6 +87,10 @@ export function WorkoutMoveProvider({
   editable: boolean;
   weekStart: string;
   days: MoveDayChoice[];
+  /** Sessions pulled out of a later week. Move back returns them to that week. */
+  pullOrigins?: Record<string, { weekStart: string; weekday: PlanWeekday }>;
+  /** Day lists for every rendered week, so a pulled session can land on its original week. */
+  weekDays?: Record<string, { days: MoveDayChoice[] }>;
   /** Monday and weekday of the real today, even when this list is another week. */
   todayWeekStart?: string;
   todayWeekday?: string;
@@ -216,23 +222,40 @@ export function WorkoutMoveProvider({
     if (undo) setToast({ id: ++toastSerial.current, message, undo });
   }
 
-  async function commitMove(sessionKey: string, toDay: string, message: string, pullFrom?: string) {
+  async function commitMove(
+    sessionKey: string,
+    toDay: string,
+    message: string,
+    pullFrom?: string,
+    restoreWeek?: string,
+  ) {
     const from = sittingWeekday(sessionKey);
     const seq = nextIntentSeq(sessionKey);
     const previous = placementsRef.current;
-    if (pullFrom) setPlacement(sessionKey, "away");
+    if (pullFrom || restoreWeek) setPlacement(sessionKey, "away");
     else if (from) setPlacement(sessionKey, toDay);
     setError(null);
     beginSaving();
     try {
-      const result = await submitPlanIntent({
-        sessionKey,
-        weekStart: pullFrom && todayWeekStart ? todayWeekStart : weekStart,
-        toDay,
-        ...(pullFrom ? { fromWeekStart: pullFrom } : {}),
-        intentSeq: seq,
-        intent: "move",
-      });
+      const result = await submitPlanIntent(
+        restoreWeek
+          ? {
+              sessionKey,
+              weekStart,
+              toDay,
+              fromWeekStart: restoreWeek,
+              intentSeq: seq,
+              intent: "restore",
+            }
+          : {
+              sessionKey,
+              weekStart: pullFrom && todayWeekStart ? todayWeekStart : weekStart,
+              toDay,
+              ...(pullFrom ? { fromWeekStart: pullFrom } : {}),
+              intentSeq: seq,
+              intent: "move",
+            },
+      );
       if (!acceptIntent(sessionKey, seq, result)) return;
       if (result.error) {
         commitPlacements(previous);
@@ -352,7 +375,11 @@ export function WorkoutMoveProvider({
   async function moveHome(sessionKey: string, targetWeek: string, home: string) {
     const seq = nextIntentSeq(sessionKey);
     const previous = placementsRef.current;
-    const next = placementAfterMoveBack(previous, sessionKey, home);
+    const origin = pullOrigins?.[sessionKey];
+    const crossWeek = Boolean(origin && origin.weekStart !== targetWeek);
+    const next = crossWeek
+      ? { ...previous, [sessionKey]: "away" }
+      : placementAfterMoveBack(previous, sessionKey, home);
     commitPlacements(next);
     beginSaving();
     try {
@@ -360,6 +387,7 @@ export function WorkoutMoveProvider({
         sessionKey,
         weekStart: targetWeek,
         toDay: home,
+        ...(crossWeek && origin ? { fromWeekStart: origin.weekStart } : {}),
         intentSeq: seq,
         intent: "restore",
       });
@@ -450,6 +478,14 @@ export function WorkoutMoveProvider({
       )
     : [];
   const pending = saving || undoing || intentPending > 0;
+  const pulled = target ? pullOrigins?.[target.sessionKey] : undefined;
+  const originWeek = pulled && pulled.weekStart !== weekStart ? pulled.weekStart : "";
+  const moveDays = [
+    ...days.map((day) => ({ ...day, planWeekStart: weekStart })),
+    ...(originWeek
+      ? (weekDays?.[originWeek]?.days ?? []).map((day) => ({ ...day, planWeekStart: originWeek }))
+      : []),
+  ];
 
   return (
     <WorkoutMoveContext.Provider
@@ -591,20 +627,44 @@ export function WorkoutMoveProvider({
             ) : null}
             <ul className="mt-3 space-y-2">
               {mode === "move"
-                ? days.map((day) => {
-                    const current = day.weekday === target.fromWeekday;
+                ? moveDays.map((day) => {
+                    const onThisWeek = day.planWeekStart === weekStart;
+                    const originHome = Boolean(
+                      pulled && day.planWeekStart === pulled.weekStart && day.weekday === pulled.weekday,
+                    );
+                    const current = onThisWeek && day.weekday === target.fromWeekday;
                     const pastDay = day.isPast && !day.isToday;
-                    const blocked =
-                      pastDay || futureWorkoutPulledBack(target.sessionKey, day.weekday, todayName);
+                    const blocked = originHome
+                      ? false
+                      : onThisWeek
+                        ? pastDay || futureWorkoutPulledBack(target.sessionKey, day.weekday, todayName)
+                        : pastDay;
                     const disabled = saving || current || blocked;
                     return (
-                      <li key={day.weekday}>
+                      <li key={`${day.planWeekStart}-${day.weekday}`}>
                         <button
-                          data-testid={`training-move-day-${day.weekday}`}
+                          data-testid={
+                            onThisWeek
+                              ? `training-move-day-${day.weekday}`
+                              : `training-move-origin-${day.weekday}`
+                          }
                           type="button"
                           data-move-day={day.weekday}
+                          data-move-week={day.planWeekStart}
                           disabled={disabled}
-                          onClick={() => requestMove(day.weekday, `Moved to ${day.weekday}.`)}
+                          onClick={() => {
+                            if (!onThisWeek) {
+                              commitMove(
+                                target.sessionKey,
+                                day.weekday,
+                                `Moved to ${day.label}.`,
+                                undefined,
+                                day.planWeekStart,
+                              );
+                              return;
+                            }
+                            requestMove(day.weekday, `Moved to ${day.weekday}.`);
+                          }}
                           className="flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border border-line px-3 py-2 text-left disabled:opacity-45"
                         >
                           <span className="min-w-0">

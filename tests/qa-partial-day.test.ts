@@ -97,6 +97,38 @@ describe("partial day and session number", () => {
     expect(sessionOrdinal("today", ids)).toBe(1);
   });
 
+  it("numbers a partial lift and a later bike by the order they were saved", () => {
+    const sessions = [
+      {
+        id: "lift",
+        status: "partial",
+        performedAt: new Date("2026-12-06T15:00:00.000Z"),
+        programDayId: "lift-1",
+        dayPlanId: null,
+        sets: [set({ exerciseName: "Back squat", completed: true, reps: 5, loadValue: 135 })],
+      },
+      {
+        id: "bike",
+        status: "complete",
+        performedAt: new Date("2026-12-06T18:00:00.000Z"),
+        programDayId: "bike-1",
+        dayPlanId: null,
+        sets: [set({ exerciseName: "Assault bike intervals", completed: false, durationSeconds: 600 })],
+      },
+    ];
+    const viewed = { programDayId: "lift-1", dayPlanId: null };
+    const asLift = daySessionIds(sessions, "2026-12-06", zone, { id: "lift", ...viewed });
+    const asBike = daySessionIds(sessions, "2026-12-06", zone, {
+      id: "bike",
+      programDayId: "bike-1",
+      dayPlanId: null,
+    });
+    expect(asLift).toEqual(["lift", "bike"]);
+    expect(asBike).toEqual(["lift", "bike"]);
+    expect(sessionOrdinal("lift", asLift)).toBe(1);
+    expect(sessionOrdinal("bike", asBike)).toBe(2);
+  });
+
   it("shows Current plan only for an active Pro subscription", () => {
     expect(
       isActiveProSubscription({

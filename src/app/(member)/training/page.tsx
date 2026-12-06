@@ -45,7 +45,13 @@ import {
   carouselWeekStrips,
   packCarouselWeeks,
 } from "@/lib/week-carousel";
-import { weekStartInRange, weekStartKey } from "@/lib/week-plan-swaps";
+import {
+  dayMovedPhrase,
+  pullOriginMap,
+  sessionPullOrigin,
+  weekStartInRange,
+  weekStartKey,
+} from "@/lib/week-plan-swaps";
 import { scaleBandFromPrefs, scaleDemoCatalog, type ScaleBand } from "@/lib/training-scale";
 import { Suspense } from "react";
 import { WeekStrip } from "@/components/training/WeekStrip";
@@ -460,6 +466,10 @@ export default async function TrainingPage({
         initialWeekStart={viewedWeek}
         level={levelOverride}
         moves={moves}
+        pullOrigins={pullOriginMap(
+          swaps,
+          markedWeeks.map((week) => week.weekStart),
+        )}
         todayWeekStart={weekStartKey(now, tz)}
         todayWeekday={weekdayInAppZone(now, tz)}
         intentSeqs={intentSeqs}
@@ -511,6 +521,13 @@ export default async function TrainingPage({
             : [...focus.shortSaves.values()][0]
           : undefined;
         const cards = dayPlan.active ? focus.cards : focus.cards.filter((session) => session.kind !== "rest");
+        const movedPhrase = dayMovedPhrase({
+          movedFrom: dayPlan.movedFrom,
+          weekday: dayPlan.weekday,
+          shownWeekStart: focus.weekStart,
+          sessionKeys: dayPlan.sessions.map((session) => session.sessionKey),
+          swaps,
+        });
         return (
           <div
             key={focus.weekStart}
@@ -583,7 +600,7 @@ export default async function TrainingPage({
         <div data-session-phase="first">
           <p className="font-display text-xs uppercase tracking-wide text-accent" data-day-heading>
             {planDateLabel}
-            {dayPlan.movedFrom ? ` · ${dayPlan.movedFrom}’s workout` : ""}
+            {movedPhrase ? ` · ${movedPhrase}` : ""}
           </p>
           <h2 className={`mt-1 text-lg${focus.replaced ? " normal-case" : ""}`}>
             {focus.replaced
@@ -594,9 +611,9 @@ export default async function TrainingPage({
                   ? `Rest · next up ${focus.nextDay}`
                   : "Rest day"}
           </h2>
-          {dayPlan.movedFrom ? (
+          {movedPhrase ? (
             <p className="mt-1 text-sm text-muted" data-moved-workout>
-              {dayPlan.movedFrom}’s workout, on {dayPlan.weekday} this week.
+              {movedPhrase}.
             </p>
           ) : null}
           {dayPlan.skipReason && !dayPlan.active ? (
@@ -669,15 +686,22 @@ export default async function TrainingPage({
               dayKey={focus.dayParam}
               shortSave={session.dayId ? focus.shortSaves.get(session.dayId) ?? null : null}
             />
-            {session.sessionKey && session.sourceWeekday && session.sourceWeekday !== dayPlan.weekday ? (
-              <div className="mt-2">
-                <MoveBackButton
-                  sessionKey={session.sessionKey}
-                  weekStart={focus.weekStart}
-                  home={session.sourceWeekday}
-                />
-              </div>
-            ) : null}
+            {(() => {
+              if (!session.sessionKey || !session.sourceWeekday) return null;
+              const origin = sessionPullOrigin(swaps, session.sessionKey, focus.weekStart);
+              const crossWeek = Boolean(origin && origin.weekStart !== focus.weekStart);
+              if (!crossWeek && session.sourceWeekday === dayPlan.weekday) return null;
+              return (
+                <div className="mt-2">
+                  <MoveBackButton
+                    sessionKey={session.sessionKey}
+                    weekStart={focus.weekStart}
+                    home={session.sourceWeekday}
+                    originWeekStart={crossWeek ? origin?.weekStart : undefined}
+                  />
+                </div>
+              );
+            })()}
           </div>
         ))}
         {focus.dayPlans.map((plan) => (

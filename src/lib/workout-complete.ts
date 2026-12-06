@@ -3,7 +3,13 @@ import { textIsBikeWorkout } from "@/lib/timer-session";
 import { bikeChoiceFromKey, bikeTimerRoundCount } from "@/lib/bike-chooser";
 import { bikeEffortSeconds } from "@/lib/bike-interval-timer";
 import { isShadowName, resolveLogMode } from "@/lib/exercise-log-mode";
-import { setCountsForTotals, setIsTicked, setIsUntickedPrefill, type CountedSet } from "@/lib/logged-work";
+import {
+  setCountsForTotals,
+  setHasLoggedWork,
+  setIsTicked,
+  setIsUntickedPrefill,
+  type CountedSet,
+} from "@/lib/logged-work";
 import { sessionCompletionDay } from "@/lib/performed-at";
 import {
   formatShareDuration,
@@ -28,7 +34,7 @@ export type WorkoutCompleteTile = {
 
 export function sessionOrdinal(sessionId: string, completeIdsInOrder: string[]) {
   const index = completeIdsInOrder.indexOf(sessionId);
-  return index >= 0 ? index + 1 : completeIdsInOrder.length;
+  return index >= 0 ? index + 1 : completeIdsInOrder.length + 1;
 }
 
 type OrdinalSet = CountedSet & {
@@ -49,13 +55,17 @@ export type OrdinalSession = {
 };
 
 function setCountsForDayOrdinal(set: OrdinalSet, status: string) {
-  if (!setCountsForTotals(set, status) || setIsUntickedPrefill(set)) return false;
-  // A checked set, a typed load, or a note is a real log.
-  // Printed reps on an untouched day-plan row are not.
+  if (set.skipped) return false;
+  if (!setHasLoggedWork(set)) return false;
+  // Printed reps on an untouched row are not a saved session.
+  // A finished save still counts a duration or a rep the member kept.
+  if (setIsUntickedPrefill(set) && status !== "complete") return false;
   if (setIsTicked(set)) return true;
   if (set.loadValue != null) return true;
   if ((set.notes ?? "").trim().length > 0) return true;
-  return false;
+  if (typeof set.reps === "number" && set.reps > 0) return true;
+  if (typeof set.durationSeconds === "number" && set.durationSeconds > 0) return true;
+  return setCountsForTotals(set, status);
 }
 
 /**

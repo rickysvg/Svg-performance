@@ -25,7 +25,11 @@ import {
 import {
   futureWorkoutPulledBack,
   moveSessionOnPlan,
+  movedWorkoutPhrase,
   pullSessionOntoWeek,
+  restorePulledSession,
+  sessionPullOrigin,
+  suppressSession,
   parseWeekPlanSwaps,
   pruneAutoRolledSwaps,
   pruneWeekPlanSwaps,
@@ -45,7 +49,7 @@ import {
   swapWeekPlanForUser,
   swapWorkoutForUser,
 } from "@/lib/week-plan-swap-store";
-import { getCalendarSchedule } from "@/lib/calendar";
+import { getCalendarSchedule, keepEachSessionOnce } from "@/lib/calendar";
 import { startWorkoutFromDay, updateWorkoutSessionForUser } from "@/lib/workouts";
 import { makeUser, resetDatabase } from "./helpers";
 
@@ -360,6 +364,144 @@ describe("Core weekday planner", () => {
     const onNextMonday = planForDate(prefs, nextMonday, APP_TIMEZONE, swaps);
     expect(onSunday.sessions.map((session) => session.sessionKey)).toContain(liftKey);
     expect(onNextMonday.sessions.map((session) => session.sessionKey)).not.toContain(liftKey);
+  });
+
+  it("sends a cross-week Move back to the original week, not the past weekday", () => {
+    const prefs = {
+      primaryFocus: "mma" as const,
+      trainingFocus: "martial_arts_sc" as const,
+      experienceLevel: "intermediate" as const,
+      outsideTraining: [],
+      planAnchor: new Date("2026-11-07T22:20:07.617Z"),
+    };
+    const thisMonday = new Date(2026, 10, 30, 12, 0, 0);
+    const thisTuesday = new Date(2026, 11, 1, 12, 0, 0);
+    const thisSunday = new Date(2026, 11, 6, 12, 0, 0);
+    const nextMonday = new Date(2026, 11, 7, 12, 0, 0);
+    const nextTuesday = new Date(2026, 11, 8, 12, 0, 0);
+    const nextThursday = new Date(2026, 11, 10, 12, 0, 0);
+    const thisWeek = weekStartKey(thisSunday, APP_TIMEZONE);
+    const nextWeek = weekStartKey(nextMonday, APP_TIMEZONE);
+    const keysOn = (date: Date, swaps: ReturnType<typeof pullSessionOntoWeek>) =>
+      planForDate(prefs, date, APP_TIMEZONE, swaps)
+        .sessions.map((session) => session.sessionKey)
+        .filter((key): key is string => Boolean(key));
+    const lift1 =
+      planForDate(prefs, nextMonday, APP_TIMEZONE).sessions.find((session) => session.kind === "strength")
+        ?.sessionKey ?? "";
+    const lift2 =
+      planForDate(prefs, nextTuesday, APP_TIMEZONE).sessions.find((session) => session.kind === "strength")
+        ?.sessionKey ?? "";
+    const lift3 =
+      planForDate(prefs, nextThursday, APP_TIMEZONE).sessions.find((session) => session.kind === "strength")
+        ?.sessionKey ?? "";
+    expect(lift1.startsWith("Monday:")).toBe(true);
+    expect(lift2.startsWith("Tuesday:")).toBe(true);
+    expect(lift3.startsWith("Thursday:")).toBe(true);
+
+    // Do today on next week's lifts uses the shared key: hide next week and pin this week to Sunday.
+    let pulled = suppressSession([], nextWeek, lift1);
+    pulled = moveSessionOnPlan(pulled, thisWeek, lift1, "Sunday");
+    pulled = suppressSession(pulled, nextWeek, lift2);
+    pulled = moveSessionOnPlan(pulled, thisWeek, lift2, "Sunday");
+    expect(keysOn(thisSunday, pulled)).toEqual(expect.arrayContaining([lift1, lift2]));
+    expect(keysOn(nextMonday, pulled)).not.toContain(lift1);
+    expect(keysOn(nextTuesday, pulled)).not.toContain(lift2);
+    expect(sessionPullOrigin(pulled, lift1, thisWeek)?.weekStart).toBe(nextWeek);
+    expect(
+      movedWorkoutPhrase({
+        sourceWeekday: "Monday",
+        calendarWeekday: "Sunday",
+        originWeekStart: nextWeek,
+        shownWeekStart: thisWeek,
+      }),
+    ).toBe("Monday’s workout, next week");
+    expect(
+      movedWorkoutPhrase({
+        sourceWeekday: "Thursday",
+        calendarWeekday: "Thursday",
+        originWeekStart: sessionPullOrigin(pulled, lift3, nextWeek)?.weekStart ?? null,
+        shownWeekStart: nextWeek,
+      }),
+    ).toBeNull();
+
+    const restored = restorePulledSession(restorePulledSession(pulled, lift1, thisWeek, "Monday"), lift2, thisWeek, "Tuesday");
+    expect(keysOn(nextMonday, restored)).toContain(lift1);
+    expect(keysOn(nextTuesday, restored)).toContain(lift2);
+    expect(keysOn(thisSunday, restored)).not.toContain(lift1);
+    expect(keysOn(thisSunday, restored)).not.toContain(lift2);
+    expect(keysOn(thisMonday, restored)).not.toContain(lift1);
+    expect(keysOn(thisTuesday, restored)).not.toContain(lift2);
+    expect(planForDate(prefs, nextMonday, APP_TIMEZONE, restored).summary).not.toBe("Off");
+    expect(planForDate(prefs, nextThursday, APP_TIMEZONE, restored).movedFrom).toBeUndefined();
+    expect(keysOn(nextThursday, restored)).toContain(lift3);
+    expect(
+      movedWorkoutPhrase({
+        sourceWeekday: "Thursday",
+        calendarWeekday: "Thursday",
+        originWeekStart: sessionPullOrigin(restored, lift3, nextWeek)?.weekStart ?? null,
+        shownWeekStart: nextWeek,
+      }),
+    ).toBeNull();
+    expect(
+      movedWorkoutPhrase({
+        sourceWeekday: "Monday",
+        calendarWeekday: "Wednesday",
+        originWeekStart: null,
+        shownWeekStart: thisWeek,
+      }),
+    ).toBe("Monday’s workout, this week");
+  });
+
+  it("recovers a past-day override by sending it back to the original week", () => {
+    const prefs = {
+      primaryFocus: "mma" as const,
+      trainingFocus: "martial_arts_sc" as const,
+      experienceLevel: "intermediate" as const,
+      outsideTraining: [],
+      planAnchor: new Date("2026-11-07T22:20:07.617Z"),
+    };
+    const thisMonday = new Date(2026, 10, 30, 12, 0, 0);
+    const nextMonday = new Date(2026, 11, 7, 12, 0, 0);
+    const thisWeek = weekStartKey(thisMonday, APP_TIMEZONE);
+    const nextWeek = weekStartKey(nextMonday, APP_TIMEZONE);
+    const liftKey =
+      planForDate(prefs, nextMonday, APP_TIMEZONE).sessions.find((session) => session.kind === "strength")
+        ?.sessionKey ?? "";
+    // Move back already cleared the pin, so the lift sits on this past Monday and next Monday is Off.
+    const broken = suppressSession([], nextWeek, liftKey);
+    expect(
+      planForDate(prefs, thisMonday, APP_TIMEZONE, broken).sessions.map((session) => session.sessionKey),
+    ).toContain(liftKey);
+    expect(
+      planForDate(prefs, nextMonday, APP_TIMEZONE, broken).sessions.map((session) => session.sessionKey),
+    ).not.toContain(liftKey);
+    const origin = sessionPullOrigin(broken, liftKey, thisWeek);
+    expect(origin).toEqual({ weekStart: nextWeek, weekday: "Monday" });
+    const recovered = restorePulledSession(broken, liftKey, thisWeek, "Monday");
+    expect(
+      planForDate(prefs, nextMonday, APP_TIMEZONE, recovered).sessions.map((session) => session.sessionKey),
+    ).toContain(liftKey);
+    expect(
+      planForDate(prefs, thisMonday, APP_TIMEZONE, recovered).sessions.map((session) => session.sessionKey),
+    ).not.toContain(liftKey);
+    expect(planForDate(prefs, nextMonday, APP_TIMEZONE, recovered).summary).not.toBe("Off");
+  });
+
+  it("keeps one copy of a session key when a move leaves it on two days", () => {
+    const key = "Monday:demo-strength-base:1";
+    const days = keepEachSessionOnce([
+      {
+        weekday: "Monday",
+        activities: [{ kind: "workout", sessionKey: key, weekday: "Monday" }],
+      },
+      {
+        weekday: "Wednesday",
+        activities: [{ kind: "workout", sessionKey: key, weekday: "Wednesday" }],
+      },
+    ]);
+    expect(days[0]?.activities).toEqual([]);
+    expect(days[1]?.activities.map((activity) => activity.sessionKey)).toEqual([key]);
   });
 
   it("moves one workout onto another day and leaves the rest of that day", () => {

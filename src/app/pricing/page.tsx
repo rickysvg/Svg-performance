@@ -32,7 +32,7 @@ export default async function PricingPage() {
 
   return (
     <div className="min-h-full bg-background text-foreground">
-      <AppHeader email={user?.email} />
+      <AppHeader email={user?.email} hideLogout />
       <main className="mx-auto max-w-3xl px-4 py-10">
         <p className="font-display text-xs uppercase tracking-[0.06em] text-accent">App plans</p>
         <h1 className="mt-2 text-3xl text-foreground">SVG Performance pricing</h1>

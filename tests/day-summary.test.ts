@@ -128,6 +128,25 @@ describe("today's coach summary script", () => {
     expect(summaryWordCount(sparring)).toBeLessThan(110);
   });
 
+  it("keeps Sunday mobility in the session title, not a lowercased period", () => {
+    const script = templateDaySummary(
+      factsFor({
+        plan: plan({ weekday: "Sunday", summary: "Mobility" }),
+        sessions: [
+          session({
+            kind: "mobility",
+            title: "Mobility — easy hips",
+            label: "Mobility — easy hips",
+            subtitle: "Easy range. No hard effort.",
+            sourceWeekday: "Sunday",
+          }),
+        ],
+      }),
+    );
+    expect(script).toContain("Mobility — easy hips");
+    expect(script).not.toContain("Mobility. easy hips");
+  });
+
   it("drops a model reply that is too short and keeps a spoken one", () => {
     const fallback = "Ricky here. Friday. You have bag work. Show up.";
     expect(chooseSpokenScript("Too short.", fallback, "train")).toBe(fallback);
