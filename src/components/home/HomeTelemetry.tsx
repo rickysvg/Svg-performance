@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { TelemetryChart } from "@/components/design/TelemetryChart";
+import { LoadCard } from "@/components/home/LoadCard";
 import {
   formatTelemetryNumber,
   trainingLoadForDay,
@@ -112,13 +113,12 @@ export function HomeTelemetry({
         </div>
       </div>
 
-      <div className={`grid grid-cols-2 ${compact ? "mt-2 gap-1.5" : "mt-4 gap-2"}`}>
-        <Stat
-          compact={compact}
-          label="Load"
-          value={formatTelemetryNumber(trainingLoad)}
-          unit={hasBagLoad ? "lb + bag load" : "lb volume"}
-        />
+      <LoadCard
+        compact={compact}
+        value={formatTelemetryNumber(trainingLoad)}
+        unit={hasBagLoad ? "lb + bag load" : "lb volume"}
+        sessions={data.sessionLoads}
+      >
         <Stat compact={compact} label="Rounds" value={String(data.weekRounds)} unit="sparring" />
         <Stat compact={compact} label="Sessions" value={String(data.weekSessions)} unit="logged" />
         <Stat
@@ -127,7 +127,7 @@ export function HomeTelemetry({
           value={String(data.streakCurrent)}
           unit={`best ${data.streakLongest}`}
         />
-      </div>
+      </LoadCard>
 
       <div className={compact ? "mt-2 space-y-2" : "mt-4 space-y-4"}>
         <TelemetryChart
