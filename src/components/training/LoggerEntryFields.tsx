@@ -63,8 +63,10 @@ export function LoggerDraftInput({
         value={text}
         onFocus={() => setFocused(true)}
         onBlur={() => {
+          const invalid = draft != null && parse(draft).error.length > 0;
           setFocused(false);
           setDraft(null);
+          if (invalid) onCommit(parse(value).commit, "");
         }}
         onChange={(event) => {
           const next = parse(event.target.value);
@@ -108,6 +110,7 @@ export function LoadRepsEntry({
   /** A late autosave snapshot. Focused drafts must ignore it. */
   forced?: { reps: number | null; loadValue: number | null } | null;
 }) {
+  const [loadError, setLoadError] = useState("");
   const [row, setRow] = useState<EntryRow>({
     reps: null,
     loadValue: null,
@@ -142,8 +145,20 @@ export function LoadRepsEntry({
         inputMode="decimal"
         value={row.loadValue == null ? "" : String(row.loadValue)}
         parse={parseLoadDraft}
-        onCommit={(loadValue) => setRow((current) => withEntryTick({ ...current, loadValue }))}
+        onCommit={(loadValue, error) => {
+          setLoadError(error);
+          setRow((current) => {
+            const next = { ...current, loadValue };
+            if (error) return { ...next, completed: false };
+            return withEntryTick(next);
+          });
+        }}
       />
+      {loadError ? (
+        <p role="alert" data-testid="logger-lbs-error">
+          {loadError}
+        </p>
+      ) : null}
       <input type="checkbox" readOnly checked={row.completed} data-testid="logger-done" />
       <span data-testid="logger-committed">
         {`${row.reps ?? ""}|${row.loadValue ?? ""}|${row.completed ? "1" : "0"}`}

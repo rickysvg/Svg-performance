@@ -308,9 +308,17 @@ export function generatedBikeTitle(choice: BikeChoice) {
  * A structure change rewrites the title only when it still is the label for
  * the previous choice. A name the member typed stays.
  */
-export function nextGeneratedBikeTitle(current: string, previous: BikeChoice | null, next: BikeChoice) {
+export function nextGeneratedBikeTitle(
+  current: string,
+  previous: BikeChoice | null,
+  next: BikeChoice,
+  /** Program titles a choice replaces. A name the member typed is not in this list. */
+  replaceable: readonly string[] = [],
+) {
   const posted = current.trim();
   const nextTitle = generatedBikeTitle(next);
+  const aliases = new Set(replaceable.map((title) => title.trim()).filter((title) => title.length > 0));
+  if (aliases.has(posted)) return next.name.trim() || nextTitle;
   const generated = !posted || posted === "Steady ride" || posted.startsWith("Steady ride · ");
   if (!previous) return generated ? nextTitle : posted;
   if (generated || posted === generatedBikeTitle(previous)) return nextTitle;

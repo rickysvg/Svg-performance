@@ -36,6 +36,8 @@ export function applySessionPlacements<T extends PlacementActivity>(
       if (!target || !activity.sessionKey) return true;
       const home = day.weekday ?? activity.weekday;
       if (!home || target === home) return true;
+      // "away" hides a card pulled onto another week until the server list refreshes.
+      if (!/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/.test(target)) return false;
       moved.set(activity.sessionKey, { ...activity, weekday: target });
       return false;
     }),

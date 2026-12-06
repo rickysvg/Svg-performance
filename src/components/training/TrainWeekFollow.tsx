@@ -51,6 +51,8 @@ export function TrainWeekFollow({
   initialWeekStart,
   level,
   moves,
+  todayWeekStart,
+  todayWeekday,
   intentSeqs = {},
   weeks = [],
   selectedDay = "",
@@ -59,6 +61,8 @@ export function TrainWeekFollow({
   initialWeekStart: string;
   level: string | null;
   moves: Record<string, TrainMoveBundle>;
+  todayWeekStart?: string;
+  todayWeekday?: string;
   /** Highest accepted move/undo sequence per session. Later clicks outrank it. */
   intentSeqs?: Record<string, number>;
   weeks?: readonly { weekStart: string; days: readonly CarouselChipDay[] }[];
@@ -131,6 +135,8 @@ export function TrainWeekFollow({
         editable={Boolean(move?.editable)}
         weekStart={weekStart}
         days={move?.days ?? []}
+        todayWeekStart={todayWeekStart}
+        todayWeekday={todayWeekday}
         intentFloor={intentSeqs}
         onCommitted={() => {
           router.refresh();

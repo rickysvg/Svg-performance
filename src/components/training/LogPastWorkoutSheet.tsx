@@ -132,23 +132,17 @@ function sameStructure(left: IntervalStructure, right: IntervalStructure) {
 }
 
 /**
- * Taps once the day is already on screen.
- * A 2×8 plan, or a day with no plan, is open + Save. The bike default is that ride.
- * A different structure is open + the 2×8 preset + Save.
- * A non-bike plan is open + Bike + Save, because Bike applies the 2×8 default.
- * When that day still has a different bike target, the preset is a fourth tap.
- * History opens on yesterday. Each step further back is one more tap.
+ * The sheet opens on 2×8 @ 15/15. Save writes that, including on a day whose
+ * plan is a different bike. Plan is a separate tap. History starts on yesterday.
  */
 export function bikeBackfillTapCount(input: {
-  planIsAssault2x8: boolean;
-  mustPickBike: boolean;
+  planIsAssault2x8?: boolean;
+  mustPickBike?: boolean;
   bikeTargetNeedsPreset?: boolean;
   historyDaySteps?: number;
 }) {
   const steps = Math.max(0, Math.round(input.historyDaySteps ?? 0));
-  if (input.planIsAssault2x8) return 2 + steps;
-  if (input.mustPickBike && input.bikeTargetNeedsPreset) return 4 + steps;
-  return 3 + steps;
+  return 2 + steps;
 }
 
 function defaultStructure(kind: string, _bagRounds: number): IntervalStructure {
@@ -382,7 +376,11 @@ function LogPastWorkoutSheet({
   const [state, formAction, pending] = useActionState<BackfillFormState, FormData>(action, {});
 
   const kind: BackfillKind = chip === "plan" ? (plannedKind(preview) ?? "bike") : chip;
-  const chipPick = useRef<{ dayKey: string; chip: BackfillKind | "plan" | null }>({ dayKey, chip: null });
+  // The opening 2×8 is already on screen. A late preview must not replace it.
+  const chipPick = useRef<{ dayKey: string; chip: BackfillKind | "plan" | null }>({
+    dayKey,
+    chip: openingPlan ? "plan" : "bike",
+  });
 
   function selectDay(nextKey: string) {
     chipPick.current = { dayKey: nextKey, chip };

@@ -1073,12 +1073,27 @@ export type WeekArchiveRow = {
   deltaLabel: string;
 };
 
+function roundedMinutes(seconds: number) {
+  return Math.round(Math.max(0, seconds) / 60);
+}
+
 function archiveDelta(current: PeriodMetrics, previous: PeriodMetrics) {
   if (current.trainingLoad > 0 || previous.trainingLoad > 0) {
     return {
       delta: periodDelta(current.trainingLoad, previous.trainingLoad),
       deltaMode: "percent" as const,
       deltaLabel: "load",
+    };
+  }
+  // The row prints training time ("2m") when there is no lifting load.
+  // Equal session counts must not say Same while those minutes went down.
+  const currentMinutes = roundedMinutes(current.trainingSeconds);
+  const previousMinutes = roundedMinutes(previous.trainingSeconds);
+  if (currentMinutes > 0 || previousMinutes > 0) {
+    return {
+      delta: periodDelta(currentMinutes, previousMinutes),
+      deltaMode: "percent" as const,
+      deltaLabel: "time",
     };
   }
   if (current.sessions > 0 || previous.sessions > 0) {

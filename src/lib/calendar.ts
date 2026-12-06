@@ -495,6 +495,36 @@ export function subtitleShowsPartial(subtitle: string) {
   return subtitle.startsWith("Partial") || subtitle.includes("· Partial");
 }
 
+/**
+ * One session key shows on one day. A move keeps the copy that left its home
+ * weekday. A second copy on the old day is hidden. Logs without a key stay.
+ */
+export function keepEachSessionOnce<T extends { kind: string; sessionKey?: string; weekday?: string }>(
+  days: Array<{ weekday?: string; activities: T[] }>,
+) {
+  const placed = new Map<string, number>();
+  days.forEach((day, index) => {
+    for (const activity of day.activities) {
+      if (activity.kind !== "workout" || !activity.sessionKey) continue;
+      const home = activity.sessionKey.split(":")[0] ?? "";
+      const weekday = activity.weekday || day.weekday || "";
+      if (weekday && weekday !== home) placed.set(activity.sessionKey, index);
+    }
+  });
+  const seen = new Set<string>();
+  return days.map((day, index) => ({
+    ...day,
+    activities: day.activities.filter((activity) => {
+      if (activity.kind !== "workout" || !activity.sessionKey) return true;
+      const preferred = placed.get(activity.sessionKey);
+      if (preferred != null && preferred !== index) return false;
+      if (seen.has(activity.sessionKey)) return false;
+      seen.add(activity.sessionKey);
+      return true;
+    }),
+  }));
+}
+
 export function subtitleShowsMissed(subtitle: string) {
   return subtitle.startsWith("Missed") || subtitle.includes("· Missed");
 }
@@ -938,6 +968,11 @@ async function loadCalendarSchedule(
   const titles = [skill?.title, strength?.title].filter((title): title is string => Boolean(title));
 
   const coach = resolveAiCoach(profile?.aiCoachId);
+  const uniqueDays = keepEachSessionOnce(days);
+  for (let index = 0; index < days.length; index += 1) {
+    const next = uniqueDays[index];
+    if (next) days[index] = { ...days[index]!, activities: next.activities };
+  }
   return {
     programTitle: titles.join(" · ") || null,
     days,

@@ -22,6 +22,8 @@ export type SessionUndoTarget = {
   sessionKey: string;
   weekStart: string;
   toDay: string;
+  /** Later week a Do today pull came from. Undo puts the workout back there. */
+  fromWeekStart?: string;
 };
 
 export function sessionUndoTarget(target: SessionUndoTarget) {
@@ -35,7 +37,14 @@ export function readSessionUndoTarget(raw: string): SessionUndoTarget | null {
     if (typeof parsed.sessionKey !== "string" || !parsed.sessionKey) return null;
     if (typeof parsed.weekStart !== "string" || !parsed.weekStart) return null;
     if (typeof parsed.toDay !== "string" || !parsed.toDay) return null;
-    return { sessionKey: parsed.sessionKey, weekStart: parsed.weekStart, toDay: parsed.toDay };
+    const fromWeekStart =
+      typeof parsed.fromWeekStart === "string" && parsed.fromWeekStart ? parsed.fromWeekStart : undefined;
+    return {
+      sessionKey: parsed.sessionKey,
+      weekStart: parsed.weekStart,
+      toDay: parsed.toDay,
+      ...(fromWeekStart ? { fromWeekStart } : {}),
+    };
   } catch {
     return null;
   }

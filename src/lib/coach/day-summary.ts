@@ -399,7 +399,7 @@ export function buildDaySummaryFacts(input: {
         const home = session.sourceWeekday === "Sunday" ? "Sunday" : "Wednesday";
         const picked = namedBike ?? pickBikeSessionForPlan(home, input.weekIndex ?? 0);
         const dosed = planBikeDose(picked, scaleBand(input.experienceLevel), input.weekIndex ?? 0);
-        const bikeLine = dosed.focus.replace(/—/g, ",").replace(/(\d+)s\b/g, "$1 seconds");
+        const bikeLine = dosed.focus.replace(/\s*—\s*/g, ", ").replace(/(\d+)s\b/g, "$1 seconds");
         cues.push(bikeLine);
         lines.push(bikeLine);
         const extra = bikeCueBeyondFocus(dosed.focus, dosed.notes);

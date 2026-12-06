@@ -460,6 +460,8 @@ export default async function TrainingPage({
         initialWeekStart={viewedWeek}
         level={levelOverride}
         moves={moves}
+        todayWeekStart={weekStartKey(now, tz)}
+        todayWeekday={weekdayInAppZone(now, tz)}
         intentSeqs={intentSeqs}
         selectedDay={dayParam}
         weeks={markedWeeks}

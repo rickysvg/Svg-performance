@@ -25,6 +25,7 @@ import {
 import {
   futureWorkoutPulledBack,
   moveSessionOnPlan,
+  pullSessionOntoWeek,
   parseWeekPlanSwaps,
   pruneAutoRolledSwaps,
   pruneWeekPlanSwaps,
@@ -301,6 +302,64 @@ describe("Core weekday planner", () => {
     expect(sundayTitles).not.toContain("Cardio — bike");
     expect(sundayTitles).not.toContain("Mobility — easy hips");
     expect(onSunday.active).toBe(false);
+  });
+
+  it("shows the QA week's moved bike on Friday only and keeps Sunday's own ride", () => {
+    const prefs = {
+      primaryFocus: "mma" as const,
+      trainingFocus: "martial_arts_sc" as const,
+      experienceLevel: "intermediate" as const,
+      outsideTraining: [],
+      planAnchor: new Date("2026-11-07T22:20:07.617Z"),
+    };
+    const friday = new Date(2026, 11, 4, 12, 0, 0);
+    const sunday = new Date(2026, 11, 6, 12, 0, 0);
+    const wednesday = new Date(2026, 11, 2, 12, 0, 0);
+    const start = weekStartKey(friday, APP_TIMEZONE);
+    const swaps = [
+      {
+        weekStart: start,
+        sourceByDay: {},
+        sessionDays: { "Wednesday:demo-strength-base:5": "Friday" as const },
+        manualSessions: ["Wednesday:demo-strength-base:5"],
+      },
+    ];
+    const keys = (date: Date) =>
+      planForDate(prefs, date, APP_TIMEZONE, swaps)
+        .sessions.map((session) => session.sessionKey)
+        .filter((key): key is string => Boolean(key));
+    const fridayKeys = keys(friday);
+    const sundayKeys = keys(sunday);
+    const wednesdayKeys = keys(wednesday);
+    expect(fridayKeys).toContain("Wednesday:demo-strength-base:5");
+    expect(wednesdayKeys).not.toContain("Wednesday:demo-strength-base:5");
+    expect(sundayKeys).not.toContain("Wednesday:demo-strength-base:5");
+    expect(new Set([...fridayKeys, ...sundayKeys, ...wednesdayKeys]).size).toBe(
+      fridayKeys.length + sundayKeys.length + wednesdayKeys.length,
+    );
+  });
+
+  it("pulls next week's lift onto this Sunday and hides it next Monday", () => {
+    const prefs = {
+      primaryFocus: "mma" as const,
+      trainingFocus: "martial_arts_sc" as const,
+      experienceLevel: "intermediate" as const,
+      outsideTraining: [],
+      planAnchor: new Date("2026-11-07T22:20:07.617Z"),
+    };
+    const thisSunday = new Date(2026, 11, 6, 12, 0, 0);
+    const nextMonday = new Date(2026, 11, 7, 12, 0, 0);
+    const thisWeek = weekStartKey(thisSunday, APP_TIMEZONE);
+    const nextWeek = weekStartKey(nextMonday, APP_TIMEZONE);
+    const liftKey =
+      planForDate(prefs, nextMonday, APP_TIMEZONE).sessions.find((session) => session.kind === "strength")
+        ?.sessionKey ?? "";
+    expect(liftKey.startsWith("Monday:")).toBe(true);
+    const swaps = pullSessionOntoWeek([], nextWeek, thisWeek, liftKey, "Sunday");
+    const onSunday = planForDate(prefs, thisSunday, APP_TIMEZONE, swaps);
+    const onNextMonday = planForDate(prefs, nextMonday, APP_TIMEZONE, swaps);
+    expect(onSunday.sessions.map((session) => session.sessionKey)).toContain(liftKey);
+    expect(onNextMonday.sessions.map((session) => session.sessionKey)).not.toContain(liftKey);
   });
 
   it("moves one workout onto another day and leaves the rest of that day", () => {

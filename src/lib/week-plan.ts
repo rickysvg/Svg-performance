@@ -34,11 +34,14 @@ import {
   addZonedDays,
   mondayOfZoned,
   weekdayInZone,
+  zonedCivilToUtc,
   zonedParts,
 } from "@/lib/timezone";
 import {
   calendarDayForSource,
+  sessionHomeWeekday,
   weekStartKey,
+  type ImportedSession,
   type WeekPlanSwap,
 } from "@/lib/week-plan-swaps";
 
@@ -532,11 +535,84 @@ function placedTrainingSessions(
   return placed;
 }
 
+function importedSlot(
+  prefs: PlannerPrefs,
+  timeZone: string,
+  item: ImportedSession,
+): PlanSessionSlot | null {
+  const home = sessionHomeWeekday(item.sessionKey);
+  if (!home) return null;
+  const [year, month, day] = item.fromWeekStart.split("-").map(Number);
+  if (!year || !month || !day) return null;
+  const monday = zonedCivilToUtc(year, month, day, timeZone);
+  const built = buildCoreWeekPlan(prefs, weekIndexFor(prefs, monday, timeZone));
+  const sessions = stampSessions(built[home].sessions, home);
+  const slot = sessions.find((session) => session.sessionKey === item.sessionKey);
+  return slot ? { ...slot, sourceWeekday: home } : null;
+}
+
+/**
+ * A pulled workout shows on its new day only.
+ * `suppressed` hides the leftover on the week it left.
+ * `imported` shows a later week's workout on this week.
+ * Real workout logs are not touched.
+ */
+function applyPullOverrides(
+  plan: DayPlan,
+  calendarWeekday: PlanWeekday,
+  row: WeekPlanSwap | undefined,
+  prefs: PlannerPrefs,
+  timeZone: string,
+): DayPlan {
+  if (!row) return plan;
+  const suppressed = new Set(row.suppressed ?? []);
+  const kept = plan.sessions.filter((session) => !session.sessionKey || !suppressed.has(session.sessionKey));
+  const extras: PlanSessionSlot[] = [];
+  for (const item of row.imported ?? []) {
+    if (item.toDay !== calendarWeekday || suppressed.has(item.sessionKey)) continue;
+    if (kept.some((session) => session.sessionKey === item.sessionKey)) continue;
+    if (extras.some((session) => session.sessionKey === item.sessionKey)) continue;
+    const slot = importedSlot(prefs, timeZone, item);
+    if (slot) extras.push(slot);
+  }
+  const sessions = [...kept.filter((session) => session.kind !== "rest"), ...extras];
+  const before = plan.sessions.filter((session) => session.kind !== "rest").map((session) => session.sessionKey);
+  const after = sessions.map((session) => session.sessionKey);
+  if (extras.length === 0 && before.length === after.length && before.every((key, index) => key === after[index])) {
+    return plan;
+  }
+  if (sessions.length === 0) {
+    return {
+      ...plan,
+      active: false,
+      summary: "Off",
+      sessions: [{ kind: "rest", label: "Rest / skip" }],
+      skipReason: plan.skipReason ?? "Workouts from this day are on another day this week.",
+      movedFrom: undefined,
+    };
+  }
+  const sources = new Set(
+    sessions.map((slot) => slot.sourceWeekday).filter((day): day is PlanWeekday => Boolean(day)),
+  );
+  const only = sources.size === 1 ? [...sources][0] : undefined;
+  return {
+    ...plan,
+    active: true,
+    optionalDay: sessions.every((slot) => slot.optional),
+    summary: summaryWithOutside(summaryForSessions(sessions, calendarWeekday, true), plan.outside),
+    sessions,
+    skipReason: undefined,
+    movedFrom: only && only !== calendarWeekday ? only : undefined,
+  };
+}
+
 function arrangeCalendarDay(
   built: Record<PlanWeekday, DayPlan>,
   calendarWeekday: PlanWeekday,
   weekStart: string,
   swaps: WeekPlanSwap[],
+  prefs: PlannerPrefs,
+  timeZone: string,
 ): DayPlan {
   const row = swaps.find((item) => item.weekStart === weekStart);
   const sessionDays = row?.sessionDays;
@@ -550,46 +626,58 @@ function arrangeCalendarDay(
       !source && calendarDayForSource(sourceByDay, calendarWeekday) !== calendarWeekday;
     if (parkedElsewhere) {
       const template = built[calendarWeekday];
-      return planOnCalendarDay(
-        {
-          ...template,
-          active: false,
-          summary: "Off",
-          sessions: [{ kind: "rest", label: "Rest / skip" }],
-          skipReason: "Workouts from this day are on another day this week.",
-          movedFrom: undefined,
-        },
+      return applyPullOverrides(
+        planOnCalendarDay(
+          {
+            ...template,
+            active: false,
+            summary: "Off",
+            sessions: [{ kind: "rest", label: "Rest / skip" }],
+            skipReason: "Workouts from this day are on another day this week.",
+            movedFrom: undefined,
+          },
+          calendarWeekday,
+          calendarWeekday,
+        ),
         calendarWeekday,
-        calendarWeekday,
+        row,
+        prefs,
+        timeZone,
       );
     }
-    return planOnCalendarDay(built[source ?? calendarWeekday], calendarWeekday, source ?? calendarWeekday);
+    return applyPullOverrides(
+      planOnCalendarDay(built[source ?? calendarWeekday], calendarWeekday, source ?? calendarWeekday),
+      calendarWeekday,
+      row,
+      prefs,
+      timeZone,
+    );
   }
   const training = placedTrainingSessions(built, sourceByDay, sessionDays ?? {}, calendarWeekday);
   const template = built[calendarWeekday];
   const templateTraining = template.sessions.filter((slot) => slot.kind !== "rest");
   if (training.length === 0) {
-    if (templateTraining.length === 0) {
-      return planOnCalendarDay(template, calendarWeekday, calendarWeekday);
-    }
-    return planOnCalendarDay(
-      {
-        ...template,
-        active: false,
-        summary: "Off",
-        sessions: [{ kind: "rest", label: "Rest / skip" }],
-        skipReason: "Workouts from this day are on another day this week.",
-        movedFrom: undefined,
-      },
-      calendarWeekday,
-      calendarWeekday,
-    );
+    const empty = templateTraining.length === 0
+      ? planOnCalendarDay(template, calendarWeekday, calendarWeekday)
+      : planOnCalendarDay(
+          {
+            ...template,
+            active: false,
+            summary: "Off",
+            sessions: [{ kind: "rest", label: "Rest / skip" }],
+            skipReason: "Workouts from this day are on another day this week.",
+            movedFrom: undefined,
+          },
+          calendarWeekday,
+          calendarWeekday,
+        );
+    return applyPullOverrides(empty, calendarWeekday, row, prefs, timeZone);
   }
   const sources = new Set(
     training.map((slot) => slot.sourceWeekday).filter((day): day is PlanWeekday => Boolean(day)),
   );
   const only = sources.size === 1 ? [...sources][0] : undefined;
-  return {
+  const placed = {
     ...template,
     weekday: calendarWeekday,
     active: true,
@@ -602,6 +690,23 @@ function arrangeCalendarDay(
     skipReason: undefined,
     movedFrom: only && only !== calendarWeekday ? only : undefined,
   };
+  return applyPullOverrides(placed, calendarWeekday, row, prefs, timeZone);
+}
+
+/** True when this week's skeleton includes the key, before any move. */
+export function coreWeekHasSessionKey(
+  prefs: PlannerPrefs,
+  weekStart: string,
+  sessionKey: string,
+  timeZone = APP_TIMEZONE,
+) {
+  const home = sessionHomeWeekday(sessionKey);
+  if (!home) return false;
+  const [year, month, day] = weekStart.split("-").map(Number);
+  if (!year || !month || !day) return false;
+  const monday = zonedCivilToUtc(year, month, day, timeZone);
+  const built = buildCoreWeekPlan(prefs, weekIndexFor(prefs, monday, timeZone));
+  return stampSessions(built[home].sessions, home).some((session) => session.sessionKey === sessionKey);
 }
 
 export function planForDate(
@@ -612,7 +717,7 @@ export function planForDate(
 ): DayPlan {
   const calendarWeekday = weekdayInAppZone(date, timeZone);
   const built = buildCoreWeekPlan(prefs, weekIndexFor(prefs, date, timeZone));
-  return arrangeCalendarDay(built, calendarWeekday, weekStartKey(date, timeZone), swaps);
+  return arrangeCalendarDay(built, calendarWeekday, weekStartKey(date, timeZone), swaps, prefs, timeZone);
 }
 
 export function nextActiveDate(
@@ -686,7 +791,7 @@ export function weekStrip(
   const built = buildCoreWeekPlan(prefs, weekIndexFor(prefs, anchor, timeZone));
   return WEEKDAYS.map((weekday, index) => {
     const date = addZonedDays(monday, index, timeZone);
-    const plan = arrangeCalendarDay(built, weekday, weekStart, swaps);
+    const plan = arrangeCalendarDay(built, weekday, weekStart, swaps, prefs, timeZone);
     const dayParam = formatDayParam(date, timeZone);
     return {
       weekday,

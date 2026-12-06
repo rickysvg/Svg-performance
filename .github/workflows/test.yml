@@ -11,7 +11,10 @@ permissions:
 jobs:
   unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The suite is sequential (fileParallelism: false) and each file migrates
+    # SQLite in setup. A full run is about 13 minutes locally and was still
+    # passing files when the old 20-minute job limit cancelled it.
+    timeout-minutes: 40
     env:
       TZ: UTC
       # Dummy SQLite URL. tests/setup.ts points Prisma at prisma/test.db,

@@ -76,6 +76,8 @@ export function WorkoutMoveProvider({
   editable,
   weekStart,
   days,
+  todayWeekStart,
+  todayWeekday,
   intentFloor,
   onCommitted,
   children,
@@ -83,6 +85,9 @@ export function WorkoutMoveProvider({
   editable: boolean;
   weekStart: string;
   days: MoveDayChoice[];
+  /** Monday and weekday of the real today, even when this list is another week. */
+  todayWeekStart?: string;
+  todayWeekday?: string;
   /** Highest sequence the server has stored. Clicks on this page start above it. */
   intentFloor?: Record<string, number>;
   /** Parent refreshes the list. Undo stays available while that refresh is in flight. */
@@ -211,18 +216,20 @@ export function WorkoutMoveProvider({
     if (undo) setToast({ id: ++toastSerial.current, message, undo });
   }
 
-  async function commitMove(sessionKey: string, toDay: string, message: string) {
+  async function commitMove(sessionKey: string, toDay: string, message: string, pullFrom?: string) {
     const from = sittingWeekday(sessionKey);
     const seq = nextIntentSeq(sessionKey);
     const previous = placementsRef.current;
-    if (from) setPlacement(sessionKey, toDay);
+    if (pullFrom) setPlacement(sessionKey, "away");
+    else if (from) setPlacement(sessionKey, toDay);
     setError(null);
     beginSaving();
     try {
       const result = await submitPlanIntent({
         sessionKey,
-        weekStart,
+        weekStart: pullFrom && todayWeekStart ? todayWeekStart : weekStart,
         toDay,
+        ...(pullFrom ? { fromWeekStart: pullFrom } : {}),
         intentSeq: seq,
         intent: "move",
       });
@@ -239,7 +246,14 @@ export function WorkoutMoveProvider({
       }
       finish(
         message,
-        from ? sessionUndoTarget({ sessionKey, weekStart, toDay: from }) : undefined,
+        from
+          ? sessionUndoTarget({
+              sessionKey,
+              weekStart: pullFrom && todayWeekStart ? todayWeekStart : weekStart,
+              toDay: from,
+              ...(pullFrom ? { fromWeekStart: pullFrom } : {}),
+            })
+          : undefined,
       );
       refreshIfSettled();
     } finally {
@@ -381,6 +395,7 @@ export function WorkoutMoveProvider({
           sessionKey: targetDay.sessionKey,
           weekStart: targetDay.weekStart,
           toDay: targetDay.toDay,
+          ...(targetDay.fromWeekStart ? { fromWeekStart: targetDay.fromWeekStart } : {}),
           intentSeq: seq,
           intent: "restore",
         });
@@ -423,7 +438,8 @@ export function WorkoutMoveProvider({
   }
 
   const today = days.find((day) => day.isToday);
-  const todayName = today?.weekday ?? null;
+  const todayName = todayWeekday || today?.weekday || null;
+  const sameWeekAsToday = !todayWeekStart || todayWeekStart === weekStart;
   const fromDay = target ? days.find((day) => day.weekday === target.fromWeekday) : undefined;
   const swapLocked = Boolean(fromDay && fromDay.isPast && !fromDay.isToday);
   const swapTargets = target
@@ -486,14 +502,21 @@ export function WorkoutMoveProvider({
               interchangeable through the week.
             </p>
             <div aria-label={`Move ${target.title}`} className="mt-4 space-y-2">
-              {today &&
-              target.fromWeekday !== today.weekday &&
-              !futureWorkoutPulledBack(target.sessionKey, today.weekday, todayName) ? (
+              {todayName &&
+              (target.fromWeekday !== todayName || !sameWeekAsToday) &&
+              !futureWorkoutPulledBack(target.sessionKey, todayName, todayName) ? (
                 <button
                   type="button"
                   data-move-today
                   disabled={saving}
-                  onClick={() => requestMove(today.weekday, "Moved to today.")}
+                  onClick={() => {
+                    const landing = days.find((day) => day.weekday === todayName);
+                    const note = landing ? landingCaution(target.heavy, landing) : null;
+                    const pullFrom = sameWeekAsToday ? undefined : weekStart;
+                    guarded(note, () =>
+                      commitMove(target.sessionKey, todayName, "Moved to today.", pullFrom),
+                    );
+                  }}
                   className="flex min-h-11 w-full items-center justify-center rounded-full bg-accent px-4 text-sm font-semibold text-black disabled:opacity-60"
                 >
                   Do today

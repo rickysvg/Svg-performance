@@ -18,19 +18,19 @@ export function LoadSessionBreakdown({ sessions }: { sessions: TelemetrySessionL
         <li
           key={session.id}
           data-load-session={session.id}
-          className="min-w-0 border-t border-black/15 pt-2 first:border-t-0 first:pt-0"
+          className="min-w-0 border-t border-white/10 pt-2 first:border-t-0 first:pt-0"
         >
           <p className="truncate font-display text-base uppercase leading-none tracking-wide">{session.name}</p>
-          <p className="mt-1 font-telemetry text-[10px] uppercase tracking-[0.14em] text-black/55">
+          <p className="mt-1 font-telemetry text-[10px] uppercase tracking-[0.14em] text-white/55">
             {formatTelemetrySessionDate(session.dayKey)}
           </p>
           <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 font-telemetry text-[11px] uppercase tracking-[0.08em]">
             <span>
-              <span className="text-black/70">Lifting </span>
+              <span className="text-white/70">Lifting </span>
               <span className="bg-[#CBF805] px-1 text-black">{formatSessionLoad(session.lifting)} lb</span>
             </span>
             <span>
-              <span className="text-black/70">Bagwork </span>
+              <span className="text-white/70">Bagwork </span>
               <span className="bg-[#CBF805] px-1 text-black">{formatSessionLoad(session.bagwork)}</span>
             </span>
           </p>
@@ -87,7 +87,7 @@ export function LoadCard({
         id={panelId}
         data-load-breakdown
         hidden={!open}
-        className={`col-span-2 border border-black bg-white text-black ${compact ? "px-2 py-2" : "px-3 py-3"}`}
+        className={`col-span-2 rounded-2xl border border-white/10 bg-black/60 text-white ${compact ? "px-2 py-2" : "px-3 py-3"}`}
       >
         <h3 className="font-display text-sm uppercase leading-none tracking-wide">By session</h3>
         <LoadSessionBreakdown sessions={sessions} />

@@ -160,4 +160,29 @@ describe("History, Calendar, and the finish screen share one progress line", () 
     expect(historySessionText(shadow)).toBe("2/2 rounds · Done");
     expect(calendarSessionText(shadow)).toBe(finishSessionText(shadow));
   });
+
+  it("counts one ticked interval of a 10-round bike as partial", () => {
+    const one = {
+      status: "complete",
+      plannedSetCount: 10,
+      sets: [
+        {
+          exerciseName: "Assault bike intervals",
+          completed: true,
+          reps: null,
+          loadValue: null,
+          durationSeconds: 30,
+          prescriptionKey: "timer#bw:thirty-thirty",
+          logMode: "timed_round" as const,
+        },
+      ],
+    };
+    expect(historySessionText(one)).toBe("1/10 rounds · Partial");
+    expect(bikeHistoryStatusLine(one).done).toBe(false);
+    const full = {
+      ...one,
+      sets: [{ ...one.sets[0], durationSeconds: 300 }],
+    };
+    expect(historySessionText(full)).toBe("10/10 rounds · Done");
+  });
 });

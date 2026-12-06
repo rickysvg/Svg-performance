@@ -7,6 +7,7 @@ type IncomingIntent = {
   sessionKey: string;
   weekStart: string;
   toDay: string;
+  fromWeekStart?: string;
   intentSeq: number;
   intent: SessionIntentKind;
 };
@@ -23,10 +24,12 @@ function readIntent(value: unknown): IncomingIntent | null {
   if (typeof item.intentSeq !== "number" || !Number.isInteger(item.intentSeq) || item.intentSeq < 1) {
     return null;
   }
+  const fromWeekStart = typeof item.fromWeekStart === "string" && item.fromWeekStart ? item.fromWeekStart : undefined;
   return {
     sessionKey: item.sessionKey,
     weekStart: item.weekStart,
     toDay: item.toDay,
+    ...(fromWeekStart ? { fromWeekStart } : {}),
     intentSeq: item.intentSeq,
     intent: item.intent,
   };
@@ -57,6 +60,7 @@ export async function POST(request: Request) {
           sessionKey: item.sessionKey,
           weekStart: item.weekStart,
           toDay: item.toDay,
+          fromWeekStart: item.fromWeekStart,
           intentSeq: item.intentSeq,
           intent: item.intent,
         });
