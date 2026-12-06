@@ -27,6 +27,23 @@ describe("calendar placement overlay", () => {
     expect(applySessionPlacements(days, { cardio: "Sunday" })).toBe(days);
   });
 
+  it("keeps a Do today card the server already moved off its home day", () => {
+    const key = "Monday:demo-strength-base:12";
+    const week = [
+      {
+        weekday: "Monday",
+        activities: [{ sessionKey: key, title: "Lift 1", weekday: "Monday" }],
+      },
+      {
+        weekday: "Sunday",
+        activities: [{ sessionKey: key, title: "Lift 1", weekday: "Sunday" }],
+      },
+    ];
+    const shown = applySessionPlacements(week, { [key]: "away" });
+    expect(shown.find((day) => day.weekday === "Monday")?.activities).toEqual([]);
+    expect(shown.find((day) => day.weekday === "Sunday")?.activities.map((row) => row.title)).toEqual(["Lift 1"]);
+  });
+
   it("puts a moved card back on Friday while the server list still shows today", () => {
     const week = [
       { weekday: "Friday", activities: [] as { sessionKey: string; title: string; weekday: string }[] },

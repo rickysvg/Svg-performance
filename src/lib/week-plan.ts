@@ -39,6 +39,7 @@ import {
 } from "@/lib/timezone";
 import {
   calendarDayForSource,
+  revealHiddenSessions,
   sessionHomeWeekday,
   weekStartKey,
   type ImportedSession,
@@ -614,7 +615,8 @@ function arrangeCalendarDay(
   prefs: PlannerPrefs,
   timeZone: string,
 ): DayPlan {
-  const row = swaps.find((item) => item.weekStart === weekStart);
+  const healed = revealHiddenSessions(swaps);
+  const row = healed.find((item) => item.weekStart === weekStart);
   const sessionDays = row?.sessionDays;
   const sourceByDay = row?.sourceByDay ?? {};
   const hasMoves = Boolean(sessionDays && Object.keys(sessionDays).length > 0);

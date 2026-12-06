@@ -28,6 +28,7 @@ import {
   movedWorkoutPhrase,
   pullSessionOntoWeek,
   restorePulledSession,
+  revealHiddenSessions,
   sessionPullOrigin,
   suppressSession,
   parseWeekPlanSwaps,
@@ -502,6 +503,72 @@ describe("Core weekday planner", () => {
     ]);
     expect(days[0]?.activities).toEqual([]);
     expect(days[1]?.activities.map((activity) => activity.sessionKey)).toEqual([key]);
+  });
+
+  it("puts a cross-week Do today on this Sunday and Move back on the original Monday", () => {
+    const prefs = {
+      primaryFocus: "mma" as const,
+      trainingFocus: "martial_arts_sc" as const,
+      experienceLevel: "intermediate" as const,
+      outsideTraining: [],
+      planAnchor: new Date("2026-11-07T22:20:07.617Z"),
+    };
+    const thisSunday = new Date(2026, 11, 6, 12, 0, 0);
+    const nextMonday = new Date(2026, 11, 7, 12, 0, 0);
+    const thisWeek = weekStartKey(thisSunday, APP_TIMEZONE);
+    const nextWeek = weekStartKey(nextMonday, APP_TIMEZONE);
+    const liftKey =
+      planForDate(prefs, nextMonday, APP_TIMEZONE).sessions.find((session) => session.kind === "strength")
+        ?.sessionKey ?? "";
+    const keysOn = (date: Date, swaps: ReturnType<typeof suppressSession>) =>
+      planForDate(prefs, date, APP_TIMEZONE, swaps)
+        .sessions.map((session) => session.sessionKey)
+        .filter((key): key is string => Boolean(key));
+    const pulled = moveSessionOnPlan(suppressSession([], nextWeek, liftKey), thisWeek, liftKey, "Sunday");
+    expect(keysOn(thisSunday, pulled)).toContain(liftKey);
+    expect(keysOn(nextMonday, pulled)).not.toContain(liftKey);
+    const back = restorePulledSession(pulled, liftKey, thisWeek, "Monday");
+    expect(keysOn(nextMonday, back)).toContain(liftKey);
+    expect(keysOn(thisSunday, back)).not.toContain(liftKey);
+  });
+
+  it("shows a session again when every recorded week hides its move override", () => {
+    const prefs = {
+      primaryFocus: "mma" as const,
+      trainingFocus: "martial_arts_sc" as const,
+      experienceLevel: "intermediate" as const,
+      outsideTraining: [],
+      planAnchor: new Date("2026-11-07T22:20:07.617Z"),
+    };
+    const thisSunday = new Date(2026, 11, 6, 12, 0, 0);
+    const thisMonday = new Date(2026, 10, 30, 12, 0, 0);
+    const nextMonday = new Date(2026, 11, 7, 12, 0, 0);
+    const thisWeek = weekStartKey(thisSunday, APP_TIMEZONE);
+    const nextWeek = weekStartKey(nextMonday, APP_TIMEZONE);
+    const liftKey =
+      planForDate(prefs, nextMonday, APP_TIMEZONE).sessions.find((session) => session.kind === "strength")
+        ?.sessionKey ?? "";
+    const buried = suppressSession(
+      suppressSession(moveSessionOnPlan([], thisWeek, liftKey, "Sunday"), thisWeek, liftKey),
+      nextWeek,
+      liftKey,
+    );
+    const keysOn = (date: Date) =>
+      planForDate(prefs, date, APP_TIMEZONE, buried)
+        .sessions.map((session) => session.sessionKey)
+        .filter((key): key is string => Boolean(key));
+    expect(keysOn(thisSunday)).toContain(liftKey);
+    expect(keysOn(nextMonday)).not.toContain(liftKey);
+    const hidden = suppressSession(suppressSession([], thisWeek, liftKey), nextWeek, liftKey);
+    expect(revealHiddenSessions(hidden).find((row) => row.weekStart === nextWeek)?.suppressed ?? []).not.toContain(
+      liftKey,
+    );
+    expect(
+      planForDate(prefs, nextMonday, APP_TIMEZONE, hidden).sessions.map((session) => session.sessionKey),
+    ).toContain(liftKey);
+    expect(
+      planForDate(prefs, thisMonday, APP_TIMEZONE, hidden).sessions.map((session) => session.sessionKey),
+    ).not.toContain(liftKey);
   });
 
   it("moves one workout onto another day and leaves the rest of that day", () => {
