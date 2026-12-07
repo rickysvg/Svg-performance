@@ -41,7 +41,7 @@ import { bagFocusLines } from "@/lib/bag-themes";
 import { MethodExplainer } from "@/components/training/MethodExplainer";
 import { RirHint } from "@/components/training/RirHint";
 import { hasRirCue } from "@/lib/rir";
-import { isDeloadWeekIndex, DELOAD_LABEL } from "@/lib/training-cycle";
+import { isDeloadWeekIndex, isTestingWeekIndex, DELOAD_LABEL, TESTING_LABEL } from "@/lib/training-cycle";
 import { BikeZoneNote } from "@/components/training/BikeZoneNote";
 import { bikeZoneForDayNumber } from "@/lib/train-extras";
 import { beginnerPlyoBlock, floorPlyoBlock, plyoBlockFor, PLYO_MINUTES } from "@/lib/training-emphasis";
@@ -93,6 +93,7 @@ export default async function TrainingDayPage({
     scaleMoment,
     tz,
     profile?.onboardingCompletedAt ?? null,
+    now,
   );
   const camp = planned.camp;
   const campWeek = camp && camp.weightClass.trim() ? campPlanWeekIndex(camp) : null;
@@ -108,6 +109,7 @@ export default async function TrainingDayPage({
           timeZone: tz,
           anchor: profile?.onboardingCompletedAt ?? null,
           campWeekIndex: campWeek,
+          campPhase: camp?.phase ?? null,
         })
       : null;
     if (preview && preview.dayNumber !== raw.dayNumber) {
@@ -328,6 +330,14 @@ export default async function TrainingDayPage({
 
         {deload ? (
           <p className="rounded-2xl bg-accent px-4 py-3 text-sm text-black">{DELOAD_LABEL}</p>
+        ) : null}
+        {camp?.phase === "taper" ? (
+          <p className="rounded-2xl bg-accent px-4 py-3 text-sm text-black">
+            Fight week. Less volume. Keep the speed.
+          </p>
+        ) : null}
+        {isTestingWeekIndex(weekIndex) && camp?.phase !== "taper" ? (
+          <p className="rounded-2xl border border-line px-4 py-3 text-sm">{TESTING_LABEL}</p>
         ) : null}
         <MoreIntensityOffer show={intensity.showOffer} />
 

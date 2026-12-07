@@ -51,11 +51,6 @@ const programDayInclude = {
 };
 
 export async function getProgramDayById(dayId: string) {
-  const existing = await prisma.programDay.findUnique({
-    where: { id: dayId },
-    include: programDayInclude,
-  });
-  if (existing) return existing;
   await ensureDemoCatalog();
   const day = await prisma.programDay.findUnique({
     where: { id: dayId },
