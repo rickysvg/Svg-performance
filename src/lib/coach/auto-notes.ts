@@ -1,3 +1,4 @@
+import { formatDateOnly } from "@/lib/date-only";
 import { prisma } from "@/lib/prisma";
 import { getMemberCoachThread } from "@/lib/coach/chat";
 import { authoringCoachId } from "@/lib/coach/author";
@@ -133,13 +134,6 @@ function dateFromKey(key: string, timeZone: string) {
   return zonedCivilToUtc(year ?? 1970, month ?? 1, day ?? 1, timeZone);
 }
 
-function civilKey(date: Date) {
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
 async function fightKeyFor(userId: string, nextFightDate: Date | null) {
   const camp = await prisma.fightCamp.findUnique({
     where: { userId },
@@ -148,7 +142,7 @@ async function fightKeyFor(userId: string, nextFightDate: Date | null) {
   if (camp && camp.status === "active" && !camp.cancelledAt && camp.fightDateKey) {
     return camp.fightDateKey;
   }
-  return nextFightDate ? civilKey(nextFightDate) : null;
+  return formatDateOnly(nextFightDate) || null;
 }
 
 function maxLoad(

@@ -2,6 +2,7 @@ import { mkdir, writeFile, readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { AppError, ForbiddenError, NotFoundError } from "@/lib/errors";
+import { dateOnlyToUtcNoon, mondayKeyFromDateOnly } from "@/lib/date-only";
 import { mondayOf } from "@/lib/home";
 import { getEffectivePlanId } from "@/lib/entitlements";
 import { planHasFeature } from "@/lib/plans";
@@ -81,8 +82,9 @@ export async function upsertFocusVideo(input: {
   if (!title) {
     throw new AppError("FOCUS", "Give the video a title.");
   }
-  const weekStart = mondayOf(new Date(input.weekStart));
-  if (Number.isNaN(weekStart.getTime())) {
+  const mondayKey = mondayKeyFromDateOnly(input.weekStart);
+  const weekStart = mondayKey ? dateOnlyToUtcNoon(mondayKey) : null;
+  if (!weekStart || Number.isNaN(weekStart.getTime())) {
     throw new AppError("FOCUS", "Pick a week start date.");
   }
   const status = input.status === "published" ? "published" : "draft";

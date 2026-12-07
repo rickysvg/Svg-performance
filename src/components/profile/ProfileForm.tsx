@@ -21,6 +21,7 @@ import {
 } from "@/lib/constants";
 import { OutsideTrainingFields } from "@/components/profile/OutsideTrainingFields";
 import { defaultLiftDays, resolveOutsideDays } from "@/lib/member-plan";
+import { formatDateOnly } from "@/lib/date-only";
 import type { ProfileRecord } from "@/lib/profile";
 import { timezoneSelectOptions } from "@/lib/timezone";
 
@@ -486,11 +487,7 @@ export function ProfileForm({
             data-testid="profile-next-fight-date"
             name="nextFightDate"
             type="date"
-            defaultValue={
-              profile.nextFightDate
-                ? `${profile.nextFightDate.getFullYear()}-${String(profile.nextFightDate.getMonth() + 1).padStart(2, "0")}-${String(profile.nextFightDate.getDate()).padStart(2, "0")}`
-                : ""
-            }
+            defaultValue={formatDateOnly(profile.nextFightDate)}
             className="mt-1 w-full rounded-xl border border-line bg-background px-3 py-3"
           />
         </label>

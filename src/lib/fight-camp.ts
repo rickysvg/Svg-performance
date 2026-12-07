@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/errors";
 import { canUseFeature } from "@/lib/entitlements";
 import { DEMO_SKILL_PROGRAM_SLUG } from "@/lib/programs";
-import { dayKey } from "@/lib/timezone";
+import { dateOnlyToUtcNoon, parseDateOnly } from "@/lib/date-only";
+import { APP_TIMEZONE, dayKey, isValidTimeZone } from "@/lib/timezone";
 import { FRIDAY_CONDITIONING_LABEL, isGppStrengthDay } from "@/lib/mesocycle";
 import { planWeekIndex, type DayPlan, type PlanSessionSlot } from "@/lib/week-plan";
 import {
@@ -117,22 +118,15 @@ export function isTemplateWeeks(value: number): value is CampTemplateWeeks {
 }
 
 export function parseFightDateKey(value: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!match) {
+  const trimmed = value.trim();
+  if (!/^(\d{4})-(\d{2})-(\d{2})$/.test(trimmed)) {
     throw new AppError("CAMP", "Enter a fight date.");
   }
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const utc = new Date(Date.UTC(year, month - 1, day));
-  if (
-    utc.getUTCFullYear() !== year ||
-    utc.getUTCMonth() !== month - 1 ||
-    utc.getUTCDate() !== day
-  ) {
+  const key = parseDateOnly(trimmed);
+  if (!key) {
     throw new AppError("CAMP", "That fight date is not a real calendar day.");
   }
-  return `${match[1]}-${match[2]}-${match[3]}`;
+  return key;
 }
 
 export function cleanWeightClass(value: string): string {
@@ -195,7 +189,7 @@ export async function activePlanWeekIndex(
   anchor?: Date | null,
 ) {
   const camp = await getActiveCampSnapshot(userId, date, timeZone);
-  if (camp && camp.weightClass.trim()) {
+  if (camp) {
     const campWeek = campPlanWeekIndex(camp);
     if (campWeek != null) return { weekIndex: campWeek, camp };
   }
@@ -522,7 +516,7 @@ export async function saveFightCampForUser(
   const templateWeeks = selectTemplateWeeks(daysToFight);
   const weightClass = cleanWeightClass(input.weightClass);
   const discipline = parseDiscipline(input.discipline);
-  return prisma.fightCamp.upsert({
+  const saved = await prisma.fightCamp.upsert({
     where: { userId },
     create: {
       userId,
@@ -541,6 +535,68 @@ export async function saveFightCampForUser(
       cancelledAt: null,
     },
   });
+  const storedDate = dateOnlyToUtcNoon(fightDateKey);
+  if (storedDate) {
+    await prisma.profile.updateMany({
+      where: { userId },
+      data: { nextFightDate: storedDate },
+    });
+  }
+  return saved;
+}
+
+/**
+ * Profile fight date and the training camp are one calendar day.
+ * A date starts the camp. Weight class is optional; an existing camp class is kept.
+ * Clearing the date ends the camp, the same as turning the training switch off.
+ * Members without fight-camp access keep the profile date and do not get a camp row.
+ */
+export async function applyProfileFightDateToCamp(
+  userId: string,
+  fightDateKey: string | null,
+  now: Date,
+  timeZone: string,
+) {
+  const allowed = await canUseFeature(userId, "fight_camp", now);
+  if (!allowed) return;
+  const zone = timeZone && isValidTimeZone(timeZone) ? timeZone : APP_TIMEZONE;
+  const existing = await getFightCampRow(userId);
+  if (
+    fightDateKey &&
+    existing?.status === "active" &&
+    !existing.cancelledAt &&
+    existing.fightDateKey === fightDateKey
+  ) {
+    return;
+  }
+  if (!fightDateKey) {
+    if (existing?.status === "active") {
+      await prisma.fightCamp.update({
+        where: { userId },
+        data: { status: "cancelled", cancelledAt: now },
+      });
+    }
+    return;
+  }
+  const todayKey = dayKey(now, zone);
+  if (daysBetweenKeys(todayKey, fightDateKey) < 0) {
+    if (existing?.status === "active") {
+      await prisma.fightCamp.update({
+        where: { userId },
+        data: { status: "cancelled", cancelledAt: now },
+      });
+    }
+    return;
+  }
+  const weightClass = existing?.weightClass.trim() ?? "";
+  const discipline =
+    existing && isFightDiscipline(existing.discipline) ? existing.discipline : "";
+  await saveFightCampForUser(
+    userId,
+    { fightDate: fightDateKey, weightClass, discipline },
+    now,
+    zone,
+  );
 }
 
 export async function cancelFightCampForUser(userId: string, now = new Date()) {
@@ -549,8 +605,13 @@ export async function cancelFightCampForUser(userId: string, now = new Date()) {
   if (!row || row.status !== "active") {
     throw new AppError("CAMP", "No active fight camp to cancel.");
   }
-  return prisma.fightCamp.update({
+  const saved = await prisma.fightCamp.update({
     where: { userId },
     data: { status: "cancelled", cancelledAt: now },
   });
+  await prisma.profile.updateMany({
+    where: { userId },
+    data: { nextFightDate: null },
+  });
+  return saved;
 }

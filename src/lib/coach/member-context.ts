@@ -1,3 +1,4 @@
+import { formatDateOnly } from "@/lib/date-only";
 import { FOCUS_OPTIONS, GOAL_OPTIONS, WEEKDAYS } from "@/lib/constants";
 import { disciplineLabel } from "@/lib/fight-disciplines";
 import { daysBetweenKeys, getFightCampRow } from "@/lib/fight-camp";
@@ -187,7 +188,7 @@ export async function loadMemberContext(
     ]);
     const today = dayKey(new Date(), timeZone);
     const campDate = camp?.fightDateKey?.trim() || "";
-    const profileDate = profile?.nextFightDate ? dayKey(profile.nextFightDate, timeZone) : "";
+    const profileDate = formatDateOnly(profile?.nextFightDate);
     const fightDate = campDate || profileDate;
     const daysOut = /^\d{4}-\d{2}-\d{2}$/.test(fightDate)
       ? daysBetweenKeys(today, fightDate)

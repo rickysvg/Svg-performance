@@ -83,7 +83,7 @@ export default async function TrainingDayPage({
       : now;
   const planned = await activePlanWeekIndex(user.id, now, tz, profile?.onboardingCompletedAt ?? null);
   const camp = planned.camp;
-  const campWeek = camp && camp.weightClass.trim() ? campPlanWeekIndex(camp) : null;
+  const campWeek = camp ? campPlanWeekIndex(camp) : null;
   const weekIndex =
     campWeek ?? planWeekIndex(scaleMoment, tz, profile?.onboardingCompletedAt ?? null);
   let day;

@@ -17,15 +17,21 @@ describe("fight camp row", () => {
     });
   });
 
-  it("keeps the label and the switch on one control", () => {
+  it("makes the visible switch the control, including keyboard", () => {
     const source = readFileSync("src/components/training/FightCampOptIn.tsx", "utf8");
     const start = source.indexOf("data-fight-camp-row");
-    const end = source.indexOf("</label>", start);
+    const end = source.indexOf("</button>", start);
     const row = source.slice(start, end);
     expect(row).toContain("I have a fight coming up");
     expect(row).toContain('data-testid="training-fight-camp"');
     expect(row).toContain("data-fight-camp-switch");
+    expect(row).toContain('role="switch"');
+    expect(row).toContain("aria-checked");
+    expect(row).toContain('type="button"');
+    expect(row).toContain('event.key !== " " && event.key !== "Enter"');
     expect(row).toContain("Turn this on, then save the fight");
     expect(row).toContain("preventDefault");
+    expect(row).not.toContain("pointer-events-none");
+    expect(row).not.toContain("sr-only");
   });
 });

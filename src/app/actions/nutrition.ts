@@ -14,6 +14,7 @@ import {
 import { hasActivityOnLocalDay } from "@/lib/home";
 import { publicErrorMessage } from "@/lib/errors";
 import { timeZoneForUser } from "@/lib/profile";
+import { dateOnlyToUtcNoon, parseDateOnly } from "@/lib/date-only";
 import { parseDateTimeLocal } from "@/lib/timezone";
 
 export type NutritionSavedValues = {
@@ -55,6 +56,8 @@ async function requireNutritionUser() {
 function parseEatenAt(raw: string, timeZone: string) {
   const zoned = parseDateTimeLocal(raw, timeZone);
   if (zoned) return zoned;
+  const key = parseDateOnly(raw);
+  if (key) return dateOnlyToUtcNoon(key) ?? new Date(NaN);
   return new Date(raw);
 }
 
