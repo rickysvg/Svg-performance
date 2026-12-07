@@ -66,3 +66,17 @@ export async function getProgramDayById(dayId: string) {
   }
   return day;
 }
+
+/** Same program, the day number the calendar uses for this block. Ids stay on the original row. */
+export async function getProgramDayByNumber(programId: string, dayNumber: number) {
+  const existing = await prisma.programDay.findUnique({
+    where: { programId_dayNumber: { programId, dayNumber } },
+    include: programDayInclude,
+  });
+  if (existing) return existing;
+  await ensureDemoCatalog();
+  return prisma.programDay.findUnique({
+    where: { programId_dayNumber: { programId, dayNumber } },
+    include: programDayInclude,
+  });
+}

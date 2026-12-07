@@ -55,6 +55,30 @@ export function strengthDaysForWeek(weekIndex: number) {
   return STRENGTH_DAY_BY_BLOCK[mesoBlockForWeekIndex(weekIndex)];
 }
 
+const STRENGTH_SLOTS = ["monday", "tuesday", "thursday", "friday"] as const;
+export type StrengthSlot = (typeof STRENGTH_SLOTS)[number];
+
+/** Lift 1, Lift 2, Lift 3, or conditioning — the same role in every block. */
+export function strengthSlotForDayNumber(dayNumber: number): StrengthSlot | null {
+  for (const block of MESO_BLOCKS) {
+    const days = STRENGTH_DAY_BY_BLOCK[block];
+    for (const slot of STRENGTH_SLOTS) {
+      if (days[slot] === dayNumber) return slot;
+    }
+  }
+  return null;
+}
+
+/**
+ * The program day for this lift role in the block `weekIndex` is on.
+ * Bike and skill days are not block menus, so their numbers stay.
+ */
+export function strengthDayNumberForWeek(dayNumber: number, weekIndex: number) {
+  const slot = strengthSlotForDayNumber(dayNumber);
+  if (!slot) return dayNumber;
+  return strengthDaysForWeek(weekIndex)[slot];
+}
+
 const FRIDAY_CIRCUIT_DAYS = new Set(
   (["A", "B", "C"] as const).map((block) => STRENGTH_DAY_BY_BLOCK[block].friday),
 );
