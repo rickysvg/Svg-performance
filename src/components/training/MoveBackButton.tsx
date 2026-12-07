@@ -11,12 +11,14 @@ export function MoveBackButton({
   weekStart,
   home,
   originWeekStart,
+  title,
 }: {
   sessionKey: string;
   weekStart: string;
   home: string;
   /** Set when Move back must return the session to a different week than the one on screen. */
   originWeekStart?: string;
+  title?: string;
 }) {
   const move = useWorkoutMove();
   const [error, setError] = useState("");
@@ -34,7 +36,7 @@ export function MoveBackButton({
           setError("");
           setPending(true);
           const run = move
-            ? move.moveHome(sessionKey, weekStart, home)
+            ? move.moveHome(sessionKey, weekStart, home, title)
               : submitPlanIntent({
                 sessionKey,
                 weekStart,

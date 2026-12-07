@@ -118,10 +118,6 @@ describe("a completed session stays finished when a later week starts", () => {
     expect(resumed.status).toBe("complete");
     expect(resumed.id).toBe(sessionId);
 
-    const undone = await reopenCompletedWorkoutForUser(user.id, sessionId);
-    expect(undone.status).toBe("complete");
-    expect(undone.elapsedSeconds).toBe(STORED_ELAPSED);
-
     const stored = await prisma.workoutSession.findUniqueOrThrow({
       where: { id: sessionId },
       include: { sets: true },
@@ -168,6 +164,20 @@ describe("a completed session stays finished when a later week starts", () => {
     expect(dayKey(started.performedAt, APP_TIMEZONE)).toBe("2026-11-16");
     expect(await prisma.workoutSession.count({ where: { userId: user.id } })).toBe(2);
     await expectFrozen(sessionId);
+  });
+
+  it("undo finish reopens a past workout without moving its date or starting the clock", async () => {
+    const user = await makeUser("undo-past@example.com");
+    const { sessionId } = await finishTemplateSession(user.id);
+    const undone = await reopenCompletedWorkoutForUser(user.id, sessionId);
+    expect(undone.status).toBe("draft");
+    expect(undone.performedAt.toISOString()).toBe(LAST_MONDAY.toISOString());
+    expect(undone.elapsedSeconds).toBe(STORED_ELAPSED);
+    expect(undone.finishedAt).toBeNull();
+    expect(undone.timerStartedAt).toBeNull();
+    const row = await prisma.workoutSession.findUniqueOrThrow({ where: { id: sessionId } });
+    expect(row.status).toBe("draft");
+    expect(row.performedAt.toISOString()).toBe(LAST_MONDAY.toISOString());
   });
 
   it("starts a new program-day session for this week and leaves last week's clock", async () => {

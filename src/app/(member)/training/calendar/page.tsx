@@ -136,14 +136,21 @@ export default async function TrainingCalendarPage({
   const loggedWindow = carouselLoggedRange(now, tz, pastWeeks);
   const planByDay = await calendarPlanDoses(user.id, now);
   const carouselKeys = chipWeeks.flatMap((week) => week.days.map((day) => day.dayParam));
-  const [completedByDay, partialDays, partialByDay, offPlan, carouselPlans, viewedSchedule] = await Promise.all([
+  const [completedByDay, partialDays, partialByDay, offPlan, carouselPlans, weekSchedules] = await Promise.all([
     completedSessionIdsByLocalDay(user.id, loggedWindow.from, loggedWindow.to, tz, now),
     partialLocalDayKeys(user.id, loggedWindow.from, loggedWindow.to, tz, planByDay),
     partialProgramIdsByLocalDay(user.id, loggedWindow.from, loggedWindow.to, tz, planByDay),
     offPlanMarksByLocalDay(user.id, loggedWindow.from, loggedWindow.to, tz),
     listDayPlansForUser(user.id, carouselKeys),
-    getCalendarSchedule(user.id, now, chipWeeks.find((week) => week.weekStart === viewedWeek)?.days[0]?.date ?? selected),
+    Promise.all(
+      chipWeeks.map((week) =>
+        getCalendarSchedule(user.id, now, week.days[0]?.date ?? selected),
+      ),
+    ),
   ]);
+  const scheduleByWeek = new Map(
+    chipWeeks.map((week, index) => [week.weekStart, weekSchedules[index]!] as const),
+  );
   const marks = chipMarksAfterPlans({
     days: chipDayRefs(chipWeeks),
     completedByDay,
@@ -163,16 +170,9 @@ export default async function TrainingCalendarPage({
     ),
   ];
   const moves: Record<string, CalendarMoveBundle> = {};
-  for (const week of markedWeeks) {
-    if (week.weekStart === viewedWeek) continue;
-    moves[week.weekStart] = {
-      editable: Boolean(week.rearrange),
-      days: moveDayChoices(prefs, now, tz, week.days[0]?.date ?? selected, swaps),
-    };
-  }
   const panels = markedWeeks.flatMap((week) => {
-    if (week.weekStart !== viewedWeek) return [];
-    const weekSchedule = viewedSchedule;
+    const weekSchedule = scheduleByWeek.get(week.weekStart);
+    if (!weekSchedule) return [];
     const missedWorkouts = weekSchedule.days.reduce(
       (count, day) => count + day.activities.filter((item) => subtitleCountsAsMissed(item.subtitle)).length,
       0,
@@ -276,6 +276,7 @@ export default async function TrainingCalendarPage({
                       weekStart={week.weekStart}
                       home={home}
                       originWeekStart={crossWeek ? origin?.weekStart : undefined}
+                      title={item.title}
                     />
                   );
                 })}
@@ -326,6 +327,7 @@ export default async function TrainingCalendarPage({
           coachName={weekSchedule.coachName}
           coachImage={weekSchedule.coachImage}
           weekLabel={week.label}
+          weekStart={week.weekStart}
         />
       </div>
     );

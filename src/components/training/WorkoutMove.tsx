@@ -9,10 +9,15 @@ import {
 } from "@/app/actions/week-plan";
 import { placementAfterMoveBack } from "@/lib/calendar-placements";
 import {
+  clearSessionPull,
   getPlanPlacements,
   getServerPlanPlacements,
+  getServerSessionPulls,
+  getSessionPulls,
   replacePlanPlacements,
   subscribePlanPlacements,
+  upsertSessionPull,
+  type SessionPull,
 } from "@/lib/plan-placement-store";
 import {
   latestIntentSeq,
@@ -55,6 +60,7 @@ type WorkoutMoveContextValue = {
     sessionKey: string,
     weekStart: string,
     home: string,
+    title?: string,
   ) => Promise<{ error?: string; applied?: boolean }>;
 };
 
@@ -67,6 +73,11 @@ export function useWorkoutMove() {
 /** Optimistic weekday for a session. Survives the refresh that follows a save. */
 export function usePlanPlacements() {
   return useSyncExternalStore(subscribePlanPlacements, getPlanPlacements, getServerPlanPlacements);
+}
+
+/** Cross-week card the list shows before the save comes back. */
+export function useSessionPulls() {
+  return useSyncExternalStore(subscribePlanPlacements, getSessionPulls, getServerSessionPulls);
 }
 
 const HOLD_MS = 450;
@@ -154,6 +165,10 @@ export function WorkoutMoveProvider({
     setSaving(true);
   }
 
+  function stagePull(pull: SessionPull) {
+    upsertSessionPull(pull);
+  }
+
   function endSaving() {
     moveInflight.current = Math.max(0, moveInflight.current - 1);
     setSaving(moveInflight.current > 0);
@@ -237,8 +252,17 @@ export function WorkoutMoveProvider({
     const from = sittingWeekday(sessionKey);
     const seq = nextIntentSeq(sessionKey);
     const previous = placementsRef.current;
-    if (pullFrom || restoreWeek) setPlacement(sessionKey, "away");
-    else if (from) setPlacement(sessionKey, toDay);
+    const destinationWeek = restoreWeek || (pullFrom ? todayWeekStart : "");
+    if (destinationWeek) {
+      stagePull({
+        sessionKey,
+        title: target?.sessionKey === sessionKey ? target.title : "Workout",
+        heavy: Boolean(target?.sessionKey === sessionKey && target.heavy),
+        toWeekStart: destinationWeek,
+        toWeekday: toDay,
+      });
+      setPlacement(sessionKey, "away");
+    } else if (from) setPlacement(sessionKey, toDay);
     setError(null);
     beginSaving();
     try {
@@ -264,11 +288,13 @@ export function WorkoutMoveProvider({
       if (!acceptIntent(sessionKey, seq, result)) return;
       if (result.error) {
         commitPlacements(previous);
+        clearSessionPull(sessionKey);
         setError(result.error);
         return;
       }
       if (result.applied === false) {
         clearPlacement(sessionKey);
+        clearSessionPull(sessionKey);
         refreshIfSettled();
         return;
       }
@@ -377,11 +403,20 @@ export function WorkoutMoveProvider({
     guarded(note, () => commitSessionSwap(session.sessionKey, session.title));
   }
 
-  async function moveHome(sessionKey: string, targetWeek: string, home: string) {
+  async function moveHome(sessionKey: string, targetWeek: string, home: string, title?: string) {
     const seq = nextIntentSeq(sessionKey);
     const previous = placementsRef.current;
     const origin = pullOrigins?.[sessionKey];
     const crossWeek = Boolean(origin && origin.weekStart !== targetWeek);
+    if (crossWeek && origin) {
+      stagePull({
+        sessionKey,
+        title: title || "Workout",
+        heavy: false,
+        toWeekStart: origin.weekStart,
+        toWeekday: home,
+      });
+    }
     const next = crossWeek
       ? { ...previous, [sessionKey]: "away" }
       : placementAfterMoveBack(previous, sessionKey, home);
@@ -399,10 +434,12 @@ export function WorkoutMoveProvider({
       if (!acceptIntent(sessionKey, seq, result)) return result;
       if (result.error) {
         commitPlacements(previous);
+        clearSessionPull(sessionKey);
         return result;
       }
       if (result.applied === false) {
         clearPlacement(sessionKey);
+        clearSessionPull(sessionKey);
         refreshIfSettled();
         return result;
       }

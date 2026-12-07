@@ -37,6 +37,8 @@ function revalidateTraining() {
   revalidatePath("/training/history/bike");
   revalidatePath("/progress");
   revalidatePath("/progress/streaks");
+  revalidatePath("/progress/weeks");
+  revalidatePath("/report", "layout");
 }
 
 export async function loadBackfillPreview(dayKey: string) {

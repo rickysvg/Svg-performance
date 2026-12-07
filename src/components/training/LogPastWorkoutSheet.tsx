@@ -374,6 +374,11 @@ function LogPastWorkoutSheet({
   }
   const action = mode === "edit" ? updateBackfillAction : mode === "delete" ? deleteBackfillAction : saveBackfillAction;
   const [state, formAction, pending] = useActionState<BackfillFormState, FormData>(action, {});
+  const [deleteState, deleteFormAction, deletePending] = useActionState<BackfillFormState, FormData>(
+    deleteBackfillAction,
+    {},
+  );
+  const [deleting, setDeleting] = useState(false);
 
   const kind: BackfillKind = chip === "plan" ? (plannedKind(preview) ?? "bike") : chip;
   // The opening 2×8 is already on screen. A late preview must not replace it.
@@ -597,9 +602,9 @@ function LogPastWorkoutSheet({
           </button>
         </div>
         {loadError ? <p className="mt-3 text-sm text-signal">{loadError}</p> : null}
-        {state.error ? (
+        {state.error || deleteState.error ? (
           <p role="alert" data-testid="log-past-workout-error" className="mt-3 text-sm text-signal">
-            {state.error}
+            {state.error || deleteState.error}
           </p>
         ) : null}
         {mode === "delete" ? (
@@ -617,6 +622,7 @@ function LogPastWorkoutSheet({
             </button>
           </form>
         ) : (
+          <>
           <form action={formAction} className="mt-4 space-y-4">
             {sessionId ? <input type="hidden" name="sessionId" value={sessionId} /> : null}
             <input type="hidden" name="confirm" value={mode === "create" || confirming ? "yes" : ""} />
@@ -1014,8 +1020,47 @@ function LogPastWorkoutSheet({
               {mode === "edit" && confirming ? (
                 <p className="mt-2 text-sm text-white/70">This updates the calendar, history, and streak.</p>
               ) : null}
+              {mode === "edit" && sessionId && !deleting ? (
+                <button
+                  type="button"
+                  data-testid="log-past-workout-delete"
+                  onClick={() => setDeleting(true)}
+                  className="mt-3 w-full text-sm font-semibold text-[#FF3B3B]"
+                >
+                  Delete workout
+                </button>
+              ) : null}
+              {mode === "edit" && sessionId && deleting ? (
+                <div data-delete-confirm className="mt-3 rounded-2xl border border-[#FF3B3B]/40 px-3 py-3">
+                  <p className="text-sm">Delete this workout? It comes off the calendar, history, weeks, and reports.</p>
+                  <button
+                    type="submit"
+                    form="delete-past-workout"
+                    data-testid="log-past-workout-delete-confirm"
+                    disabled={deletePending}
+                    className="touch-target mt-3 h-12 w-full rounded-full bg-[#FF3B3B] text-sm font-semibold text-white disabled:opacity-60"
+                  >
+                    {deletePending ? "Deleting…" : "Delete workout"}
+                  </button>
+                  <button
+                    type="button"
+                    data-delete-cancel
+                    onClick={() => setDeleting(false)}
+                    className="mt-2 w-full text-sm text-white/70"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : null}
             </div>
           </form>
+          {mode === "edit" && sessionId && deleting ? (
+            <form id="delete-past-workout" action={deleteFormAction}>
+              <input type="hidden" name="sessionId" value={sessionId} />
+              <input type="hidden" name="confirm" value="yes" />
+            </form>
+          ) : null}
+          </>
         )}
       </div>
     </div>

@@ -2182,9 +2182,10 @@ describe("today and past interval logs", () => {
     expect(saved.ok).toBe(true);
     if (!saved.ok) return;
     const reopened = await reopenCompletedWorkoutForUser(user.id, saved.sessionId);
-    // A completion from another day stays finished. The history save below
-    // still covers a draft that undo used to leave behind.
-    expect(reopened.status).toBe("complete");
+    // Undo finish reopens the past log. The clock stays put so the ride
+    // does not pick up time while the history save below finishes it.
+    expect(reopened.status).toBe("draft");
+    expect((await readWorkoutTimerFields(saved.sessionId, prisma)).timerStartedAt).toBeNull();
     await prisma.workoutSession.update({
       where: { id: saved.sessionId },
       data: { status: "draft", finishedAt: null, timerStartedAt: NOW },
