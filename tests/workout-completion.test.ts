@@ -4,7 +4,8 @@ import { AppError, ForbiddenError } from "@/lib/errors";
 import { getDemoProgram } from "@/lib/programs";
 import { APP_TIMEZONE } from "@/lib/timezone";
 import { makeUser, resetDatabase } from "./helpers";
-import { sessionCountsAsPlannedCompletion } from "@/lib/logged-work";
+import { doneScreenDecision, sessionCountsAsPlannedCompletion } from "@/lib/logged-work";
+import { getShareCardView } from "@/lib/share-card-data";
 import { addedPrescriptionKey } from "@/lib/logger-insert";
 import { choiceToken, customBikeChoice } from "@/lib/bike-chooser";
 import { dropEmptyPlanBikeRows, planRowsForLoggedSets, restoreLoggerSets } from "@/lib/logger-sets";
@@ -1659,5 +1660,48 @@ describe("a workout is complete only after a logged save", () => {
     expect(saved.status).toBe("complete");
     expect(saved.sets.some((set) => set.exerciseName === "Daru alactic power bike")).toBe(false);
     expect(saved.sets.some((set) => set.exerciseName === "Assault bike intervals" && set.completed)).toBe(true);
+  });
+
+  it("keeps a confirmed empty finish on the recap instead of reopening it", async () => {
+    const user = await makeUser("empty-finish@example.com");
+    const program = await getDemoProgram();
+    const day = program.days[0];
+    if (!day) throw new Error("missing demo day");
+    const session = await startWorkoutFromDay({
+      userId: user.id,
+      programDayId: day.id,
+      preferredUnits: "lb",
+    });
+    const sets = session.sets.slice(0, 4).map((set) => ({
+      exerciseName: set.exerciseName,
+      setNumber: set.setNumber,
+      reps: null,
+      loadValue: null,
+      loadUnit: "lb" as const,
+      durationSeconds: null,
+      completed: true,
+      prescriptionKey: set.prescriptionKey,
+      rir: set.rir,
+      notes: "",
+    }));
+    const saved = await updateWorkoutSessionForUser({
+      userId: user.id,
+      workoutId: session.id,
+      title: session.title,
+      performedAt: session.performedAt,
+      notes: "",
+      status: "complete",
+      sets,
+      confirmEmptyChecks: true,
+    });
+    expect(saved.status).toBe("complete");
+    expect(
+      saved.sets.some((set) => set.completed && set.reps == null && set.loadValue == null && (set.durationSeconds ?? 0) === 0),
+    ).toBe(true);
+    const kept = await reopenEmptyCompletion(saved);
+    expect(kept.status).toBe("complete");
+    const view = await getShareCardView(user.id, saved.id);
+    expect(view).not.toBeNull();
+    expect(doneScreenDecision(view?.session ?? null)).toBe("finish");
   });
 });

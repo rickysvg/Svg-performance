@@ -399,7 +399,8 @@ function roundKindOf(set: ReportSet): RoundKind | null {
 }
 
 function setMatchesFocus(set: ReportSet, focus: ReportFocus) {
-  if (!setHasLoggedWork(set)) return false;
+  // setCountsForTotals already decided this set is done. Requiring a number
+  // here dropped confirmed carries, including a distance walk with no weight.
   if (focus === "all") return true;
   if (focus === "bike") return setIsAssaultBike(set);
   return liftRegionForExercise(set.exerciseName) === focus;

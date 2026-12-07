@@ -81,6 +81,7 @@ import {
   emptyCheckConfirmCopy,
   setCountsForTotals,
   setHasLoggedWork,
+  setIsTicked,
   tickedSetCount,
   withoutUntouchedTemplate,
   withTickedPlanWork,
@@ -2217,7 +2218,15 @@ export async function finalizePastLoggedDrafts(userId: string, now: Date, timeZo
 export async function reopenEmptyCompletion<
   T extends { id: string; status: string; sets: { reps: number | null; loadValue: number | null; durationSeconds: number | null }[] },
 >(session: T): Promise<T> {
-  if (session.status !== "complete" || sessionHasLoggedWork(session.sets)) return session;
+  // A confirmed check with empty boxes is a real finish. Do not reopen it
+  // while /done is loading, or the recap races the redirect and 404s.
+  if (
+    session.status !== "complete" ||
+    sessionHasLoggedWork(session.sets) ||
+    session.sets.some((set) => setIsTicked(set))
+  ) {
+    return session;
+  }
   const timerColumns = await workoutTimerColumnsAvailable(prisma);
   await prisma.workoutSession.update({
     where: { id: session.id },

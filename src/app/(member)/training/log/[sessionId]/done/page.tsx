@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
-import { getShareCardView } from "@/lib/share-card-data";
+import { getShareCardView, readSessionForDone } from "@/lib/share-card-data";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { civilDayInstant } from "@/lib/performed-at";
 import { dayKey } from "@/lib/timezone";
@@ -25,10 +25,9 @@ import {
 import { WorkoutWinScreen } from "@/components/training/WorkoutWinScreen";
 import { backfillFormSeed } from "@/lib/backfill-workout";
 import { buildSessionSummary, summaryExercises } from "@/lib/session-summary";
-import { loggedSetSome, sessionHasLoggedWork, sessionOpensFinishScreen } from "@/lib/logged-work";
+import { doneScreenDecision, loggedSetSome } from "@/lib/logged-work";
 import { sessionProgress } from "@/lib/session-progress";
 import { calendarPlanDoses } from "@/lib/plan-doses";
-import { getOwnWorkoutSessionOrNull } from "@/lib/workouts";
 import { prisma } from "@/lib/prisma";
 import { visibleFinishDose } from "@/lib/finish-plan";
 import { listSwapsForDay } from "@/lib/exercise-swap-store";
@@ -37,7 +36,9 @@ import { trainingBlockKey, type SwapRecord } from "@/lib/exercise-swap";
 import type { RemovalRecord } from "@/lib/exercise-removal";
 
 // A prefetch while the session is still a draft used to cache this URL as
-// not-found. Reload then painted "Workout not found" until the fresh payload arrived.
+// not-found. The save also redirects here in the same moment the logger
+// revalidates, so the first read can still be the draft. Retry, then send
+// an existing session back to the logger instead of painting "Workout not found".
 export const dynamic = "force-dynamic";
 
 export default async function WorkoutDonePage({
@@ -50,10 +51,11 @@ export default async function WorkoutDonePage({
   const user = await requireUser();
   const { sessionId } = await params;
   const query = await searchParams;
-  let owned = await getOwnWorkoutSessionOrNull(sessionId, user.id);
-  if (!owned) owned = await getOwnWorkoutSessionOrNull(sessionId, user.id);
-  if (!owned) notFound();
-  if (owned.status === "partial" && !sessionHasLoggedWork(owned.sets)) {
+  const owned = await readSessionForDone(sessionId, user.id);
+  const decision = doneScreenDecision(owned);
+  if (!owned || decision === "missing") notFound();
+  if (decision === "open-logger") redirect(`/training/log/${sessionId}`);
+  if (decision === "empty-partial") {
     return (
       <main className="space-y-4 py-10" data-empty-partial>
         <p className="font-display text-xs uppercase tracking-[0.06em]">Session</p>
@@ -71,10 +73,8 @@ export default async function WorkoutDonePage({
     );
   }
   let view = await getShareCardView(user.id, sessionId);
-  if (!view && sessionOpensFinishScreen(owned) && sessionHasLoggedWork(owned.sets)) {
-    view = await getShareCardView(user.id, sessionId);
-  }
-  if (!view) notFound();
+  if (!view) view = await getShareCardView(user.id, sessionId);
+  if (!view) redirect(`/training/log/${sessionId}`);
   const profile = await getProfileForUser(user.id);
   const tz = await timeZoneForUser(user.id, profile?.timeZone ?? null);
   const doses = view.session.programDayId
