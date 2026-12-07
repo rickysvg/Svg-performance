@@ -86,7 +86,7 @@ describe("completion counts ticked sets on the planned session", () => {
   };
   const empty = {
     exerciseName: "Assault bike",
-    completed: true,
+    completed: false,
     reps: null,
     loadValue: null,
     loadUnit: "lb",
