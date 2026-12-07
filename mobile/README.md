@@ -69,14 +69,42 @@ To regenerate icons and splash after a brand change: `npm run icons`.
 
 iOS builds need macOS + Xcode 26. `.github/workflows/mobile.yml` compiles an unsigned
 simulator build on GitHub's free macOS runners (this repo is public) for every PR that
-touches `mobile/`. Signed App Store builds need Apple signing secrets (see below).
+touches `mobile/`. A signed TestFlight upload is a separate manual workflow (below).
+
+### Signed iOS build to TestFlight
+
+Actions → **iOS TestFlight** → Run workflow (`.github/workflows/ios-testflight.yml`).
+It runs only when someone starts it. The input is `marketing_version` (default `1.0`).
+The build number is `100 + github.run_number`. The job checks out `mobile/`, runs
+`npm ci` and `npx cap sync ios`, archives the Release `App` scheme for a generic iOS
+device, and uploads that archive to App Store Connect. The upload is for TestFlight.
+The workflow never submits the app for App Review.
+
+Signing is cloud-managed. Xcode creates the distribution certificate and provisioning
+profile during the build (`-allowProvisioningUpdates` plus an App Store Connect API key).
+No certificate or provisioning profile is stored in the repo or in GitHub.
+
+Add these three repository secrets from an App Store Connect **Team** API key with the
+**Admin** role (Users and Access → Integrations → Team Keys). Download the `.p8` once
+when the key is created.
+
+| Secret | Value |
+|---|---|
+| `ASC_KEY_ID` | Key ID |
+| `ASC_ISSUER_ID` | Issuer ID |
+| `ASC_KEY_P8` | Contents of `AuthKey_<KEY_ID>.p8` |
+
+GitHub does not pass Actions secrets to workflows that run from a fork.
+
+`SubscriptionKey_*.p8` and `AuthKey_UY2FU679QP.p8` (APNs) are different keys. They will
+not sign this build or upload it to TestFlight.
 
 ## What's needed from Ricky
 
 1. **Firebase project** (free) for push. Add an Android app `app.svgperformance` and an iOS app `app.svgperformance`. Download `google-services.json` (goes to `android/app/`) and `GoogleService-Info.plist` (goes to `ios/App/App/`). Both are git-ignored, so hand them over privately.
 2. **APNs auth key (.p8)** from the Apple Developer portal: Certificates, IDs & Profiles → Keys → "+" → Apple Push Notifications service. Note the Key ID. Upload it to Firebase → Project settings → Cloud Messaging.
 3. **Apple Team ID**, set in Vercel as `APPLE_TEAM_ID` for universal links. Register the bundle ID `app.svgperformance` with the Push Notifications and Associated Domains capabilities.
-4. **App Store Connect API key** (Users and Access → Integrations → Keys, App Manager role) for CI signing and TestFlight uploads.
+4. **App Store Connect Team API key** (Admin role) as the three Actions secrets in "Signed iOS build to TestFlight".
 5. **Play App Signing SHA-256**: after creating the app in Play Console, copy it from Setup → App signing. Set `ANDROID_SHA256_CERT_FINGERPRINTS` in Vercel to the upload key fingerprint plus that one.
 6. **IAP / RevenueCat go-ahead** (see Payments).
 
