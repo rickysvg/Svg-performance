@@ -53,6 +53,8 @@ import {
   weekStartKey,
 } from "@/lib/week-plan-swaps";
 import { scaleBandFromPrefs, scaleDemoCatalog, type ScaleBand } from "@/lib/training-scale";
+import { moreIntensityPlanContext } from "@/lib/more-intensity-plan";
+import { MoreIntensityOffer } from "@/components/training/MoreIntensityOffer";
 import { Suspense } from "react";
 import { WeekStrip } from "@/components/training/WeekStrip";
 import { TrainWeekFollow } from "@/components/training/TrainWeekFollow";
@@ -115,12 +117,17 @@ export default async function TrainingPage({
   const tzEarly = await timeZoneForUser(user.id, profile?.timeZone ?? null);
   await finalizePastLoggedDrafts(user.id, now, tzEarly);
   const selectedEarly = parseDayParam(params.day, now, tzEarly);
-  const [drafts, resumable, camp, planByDay, edits] = await Promise.all([
+  const [drafts, resumable, camp, planByDay, edits, intensity] = await Promise.all([
     listDraftSessionsForUser(user.id),
     listResumableSessionsForUser(user.id),
     getActiveCampSnapshot(user.id, selectedEarly, tzEarly),
     calendarPlanDoses(user.id, now),
     loadMemberExerciseEdits(user.id),
+    moreIntensityPlanContext({
+      userId: user.id,
+      dayKey: dayKey(now, tzEarly),
+      profile,
+    }),
   ]);
   const prefs = {
     primaryFocus: profile?.primaryFocus,
@@ -301,6 +308,7 @@ export default async function TrainingPage({
         weightAccess,
         weekIndex: focusWeekIndex,
         campPhase: campOn && camp ? camp.phase : null,
+        moreIntensity: levelOverride ? { enabled: false } : intensity.prefs,
       });
       const focusPlanned = resolvePlanSessions(focusPlan, focusCatalog);
       const focusDayPlans = savedDayPlans.filter((plan) => plan.dayKey === focusParam);
@@ -461,6 +469,8 @@ export default async function TrainingPage({
           <span className="mt-2 block text-sm text-white/80">{camp.todayFocus}</span>
         </Link>
       ) : null}
+
+      <MoreIntensityOffer show={intensity.showOffer} />
 
       <TrainWeekFollow
         initialWeekStart={viewedWeek}

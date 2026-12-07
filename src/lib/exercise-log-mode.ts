@@ -340,20 +340,23 @@ export function plannedSetLine(input: {
   const rest = input.restSeconds > 0 ? `, ${input.restSeconds}s rest` : "";
   const rir = rirFromLoadText(input.loadText);
   const percent = percentFromLoadText(input.loadText);
-  const effort = rir ? ` @ ${rir}${percent ? ` (${percent})` : ""}` : "";
+  const targetLb = intensityPoundTarget(input.loadText);
+  const detail = targetLb ?? percent;
+  const effort = rir ? ` @ ${rir}${detail ? ` (${detail})` : ""}` : "";
+  const cue = intensityPlanCue(input.loadText);
   const restOut = rir
     ? input.restSeconds > 0
       ? `, ${input.restSeconds}s rest between sets`
       : ""
     : rest;
   if (mode === "timed_round") {
-    return `${countLabel(input.sets, "round")} × ${input.reps}${rest}`;
+    return `${countLabel(input.sets, "round")} × ${input.reps}${rest}${cue}`;
   }
   if (mode === "load_timed") {
-    if (rir) return `${input.sets} × ${carryDurationLabel(input.reps)}${effort}${restOut}`;
+    if (rir) return `${input.sets} × ${carryDurationLabel(input.reps)}${effort}${restOut}${cue}`;
     const pounds = prescribedLbLabel(input.loadText);
     const load = pounds ? ` @ ${pounds} lb` : "";
-    return `${input.sets} × ${carryDurationLabel(input.reps)}${load}${rest}`;
+    return `${input.sets} × ${carryDurationLabel(input.reps)}${load}${rest}${cue}`;
   }
   if (mode === "timed") {
     if (!rir && input.sets === 1 && input.restSeconds <= 0 && isSingleClockBlock(input.reps)) {
@@ -362,9 +365,30 @@ export function plannedSetLine(input: {
     const unit = isHoldName(input.name ?? "")
       ? countLabel(input.sets, "hold")
       : countLabel(input.sets, "set");
-    return `${unit} × ${input.reps}${effort}${restOut}`;
+    return `${unit} × ${input.reps}${effort}${restOut}${cue}`;
   }
-  return `${countLabel(input.sets, "set")} × ${input.reps}${effort}${restOut}`;
+  return `${countLabel(input.sets, "set")} × ${input.reps}${effort}${restOut}${cue}`;
+}
+
+/** Working-set pounds written by More intensity. A last-set cue stays out of this slot. */
+function intensityPoundTarget(loadText?: string | null) {
+  if (!loadText) return null;
+  const withoutLast = loadText.replace(/Last set ~[\d.]+ lb(?: added)?\.?/gi, "");
+  const match = withoutLast.match(/~(\d+(?:\.\d+)?) lb( added)?/i);
+  if (!match) return null;
+  return match[2] ? `~${match[1]} lb added` : `~${match[1]} lb`;
+}
+
+function intensityPlanCue(loadText?: string | null) {
+  if (!loadText) return "";
+  const extra = loadText.match(/Extra last set(?: (~[\d.]+ lb(?: added)?))?/i);
+  if (extra) return extra[1] ? ` · Extra last set ${extra[1]}` : " · Extra last set";
+  const last = loadText.match(/Last set (~[\d.]+ lb(?: added)?)/i);
+  if (last?.[1]) return ` · Last set ${last[1]}`;
+  if (/Last set heavier/i.test(loadText)) return " · Last set heavier";
+  if (/Optional top set/i.test(loadText)) return " · Optional top set";
+  if (/Optional higher-rep opener/i.test(loadText)) return " · Optional higher-rep opener";
+  return "";
 }
 
 /**
