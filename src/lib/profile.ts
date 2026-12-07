@@ -28,6 +28,7 @@ import {
 } from "@/lib/member-plan";
 import { coachChangedAtOnSwitch, isAiCoachId, isCoachingStyle } from "@/lib/coaches";
 import { parseAthleteImagery } from "@/lib/athlete-imagery";
+import { moreIntensityVisible } from "@/lib/more-intensity";
 
 export type ProfileRecord = {
   userId: string;
@@ -73,6 +74,8 @@ export type ProfileRecord = {
   currentWeight: number | null;
   goalWeight: number | null;
   sessionLengthMin: number | null;
+  moreIntensity: boolean;
+  moreIntensityNoteDismissedAt: Date | null;
   trainingLocation: string;
   competitionStatus: string;
   nextFightDate: Date | null;
@@ -145,6 +148,8 @@ export function toProfileRecord(row: {
   currentWeight: number | null;
   goalWeight: number | null;
   sessionLengthMin: number | null;
+  moreIntensity?: boolean;
+  moreIntensityNoteDismissedAt?: Date | null;
   trainingLocation: string;
   competitionStatus: string;
   nextFightDate: Date | null;
@@ -201,6 +206,8 @@ export function toProfileRecord(row: {
     currentWeight: bodyWeightInLb(row.currentWeight, row.preferredUnits),
     goalWeight: bodyWeightInLb(row.goalWeight, row.preferredUnits),
     sessionLengthMin: row.sessionLengthMin,
+    moreIntensity: Boolean(row.moreIntensity),
+    moreIntensityNoteDismissedAt: row.moreIntensityNoteDismissedAt ?? null,
     trainingLocation: row.trainingLocation,
     competitionStatus: row.competitionStatus,
     nextFightDate: row.nextFightDate,
@@ -306,6 +313,7 @@ export async function updateProfileForUser(
     currentWeight?: number | null;
     goalWeight?: number | null;
     sessionLengthMin?: number | null;
+    moreIntensity?: boolean;
     trainingLocation?: string;
     competitionStatus?: string;
     nextFightDate?: Date | null;
@@ -514,6 +522,14 @@ export async function updateProfileForUser(
               SESSION_LENGTH_OPTIONS.some((item) => item.value === input.sessionLengthMin)
             ? input.sessionLengthMin
             : existing.sessionLengthMin,
+      moreIntensity:
+        input.moreIntensity === undefined
+          ? existing.moreIntensity
+          : Boolean(input.moreIntensity) &&
+            moreIntensityVisible({
+              experienceLevel: input.experienceLevel,
+              competitionStatus,
+            }),
       trainingLocation:
         input.trainingLocation === undefined
           ? existing.trainingLocation
@@ -695,6 +711,36 @@ export async function setCoachMotivationForUser(userId: string, enabled: boolean
   const row = await prisma.profile.update({
     where: { userId },
     data: { coachMotivation: Boolean(enabled) },
+  });
+  return toProfileRecord(row);
+}
+
+export async function setMoreIntensityForUser(userId: string, enabled: boolean) {
+  const existing = await prisma.profile.findUnique({ where: { userId } });
+  if (!existing) {
+    throw new NotFoundError("Profile not found.");
+  }
+  const allowed =
+    enabled &&
+    moreIntensityVisible({
+      experienceLevel: existing.experienceLevel,
+      competitionStatus: existing.competitionStatus,
+    });
+  const row = await prisma.profile.update({
+    where: { userId },
+    data: { moreIntensity: allowed },
+  });
+  return toProfileRecord(row);
+}
+
+export async function dismissMoreIntensityNoteForUser(userId: string, now = new Date()) {
+  const existing = await prisma.profile.findUnique({ where: { userId } });
+  if (!existing) {
+    throw new NotFoundError("Profile not found.");
+  }
+  const row = await prisma.profile.update({
+    where: { userId },
+    data: { moreIntensityNoteDismissedAt: now },
   });
   return toProfileRecord(row);
 }

@@ -40,6 +40,7 @@ import { prescribeGymExercise } from "@/lib/gym-exercise";
 import { effortLoadText, mergeLoadText } from "@/lib/rir";
 import { capSetsForRole, exerciseSetRole, isConditioningIntervalName } from "@/lib/set-budget";
 import { clampSetRestSeconds } from "@/lib/set-rest";
+import { applyMoreIntensity, type MoreIntensityPrefs } from "@/lib/more-intensity";
 import { memberCopy } from "@/lib/member-copy";
 import { normalizeWeightAccess, type WeightAccess } from "@/lib/weight-access";
 
@@ -53,6 +54,8 @@ export type ScalePrefs = {
   weekIndex?: number | null;
   /** Fight-camp phase. Bike days use a harder band of the same session. */
   campPhase?: CampPhase | null;
+  /** Opt-in heavier targets. Omitted or off leaves the scaled plan as written. */
+  moreIntensity?: MoreIntensityPrefs | null;
 };
 
 export type ScaleableExercise = {
@@ -71,6 +74,10 @@ export type ScaleableExercise = {
   lockWeek?: boolean;
   /** Warm-up, power, strength, or conditioning. Kept after the week trailer is stripped. */
   planSlot?: string | null;
+  /** Catalog main lift. Accessories stay false. */
+  planMain?: boolean;
+  /** Light full-body day. More intensity does not take this to 0 RIR. */
+  planLift3?: boolean;
 };
 
 /**
@@ -620,7 +627,12 @@ function scaleNamedExercise(
   },
 ): ScaleableExercise {
   const meta = catalogMeta(exercise.notes);
-  exercise = { ...withWeekDose(exercise, input.weekIndex), planSlot: meta.slot };
+  exercise = {
+    ...withWeekDose(exercise, input.weekIndex),
+    planSlot: meta.slot,
+    planMain: meta.main,
+    planLift3: meta.lift3,
+  };
   const mode = resolveLogMode(exercise);
   const slug = input.programSlug ?? "";
   const dayNumber = input.dayNumber ?? 1;
@@ -1105,17 +1117,27 @@ export function scaleProgramDay<
     weightAccess?: string | null;
     weekIndex?: number | null;
     campPhase?: CampPhase | null;
+    moreIntensity?: MoreIntensityPrefs | null;
   },
 ): T {
   const weightAccess = normalizeWeightAccess(input.weightAccess);
-  const exercises = scaleExercises(day.exercises, {
-    band: input.band,
-    programSlug: input.programSlug,
-    dayNumber: day.dayNumber,
-    weightAccess,
-    weekIndex: input.weekIndex,
-    campPhase: input.campPhase,
-  });
+  const exercises = applyMoreIntensity(
+    scaleExercises(day.exercises, {
+      band: input.band,
+      programSlug: input.programSlug,
+      dayNumber: day.dayNumber,
+      weightAccess,
+      weekIndex: input.weekIndex,
+      campPhase: input.campPhase,
+    }),
+    {
+      enabled: input.moreIntensity?.enabled,
+      sessionLengthMin: input.moreIntensity?.sessionLengthMin,
+      logs: input.moreIntensity?.logs,
+      weekIndex: input.weekIndex,
+      campPhase: input.campPhase,
+    },
+  );
   const note = scaleCopy(
     input.band,
     input.programSlug === DEMO_SKILL_PROGRAM_SLUG || input.programSlug === "skill"
@@ -1166,6 +1188,7 @@ export function prescribedDayFocus<
     weightAccess?: string | null;
     weekIndex?: number | null;
     campPhase?: CampPhase | null;
+    moreIntensity?: MoreIntensityPrefs | null;
   },
 ) {
   return scaleProgramDay(day, input).focus;
@@ -1200,6 +1223,7 @@ export function scaleDemoCatalog<
               weightAccess,
               weekIndex: prefs?.weekIndex,
               campPhase: prefs?.campPhase,
+              moreIntensity: prefs?.moreIntensity,
             }),
           ),
         }
@@ -1214,6 +1238,7 @@ export function scaleDemoCatalog<
               weightAccess,
               weekIndex: prefs?.weekIndex,
               campPhase: prefs?.campPhase,
+              moreIntensity: prefs?.moreIntensity,
             }),
           ),
         }

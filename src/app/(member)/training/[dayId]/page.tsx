@@ -16,6 +16,8 @@ import { prisma } from "@/lib/prisma";
 import { ContinueWorkoutButton } from "@/components/training/ContinueWorkoutButton";
 import { PendingWorkoutLink } from "@/components/training/PendingWorkoutControl";
 import { scaleBandFromPrefs, scaleCopy, scaleProgramDay } from "@/lib/training-scale";
+import { moreIntensityPlanContext } from "@/lib/more-intensity-plan";
+import { MoreIntensityOffer } from "@/components/training/MoreIntensityOffer";
 import { activePlanWeekIndex, campPlanWeekIndex } from "@/lib/fight-camp";
 import { DEMO_PROGRAM_SLUG, DEMO_SKILL_PROGRAM_SLUG } from "@/lib/programs";
 import { isPlyoStrengthDay } from "@/lib/mesocycle";
@@ -75,6 +77,11 @@ export default async function TrainingDayPage({
   });
   const tz = await timeZoneForUser(user.id, profile?.timeZone ?? null);
   const now = new Date();
+  const intensityPromise = moreIntensityPlanContext({
+    userId: user.id,
+    dayKey: dayKey(now, tz),
+    profile,
+  });
   const onDay = typeof on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(on) ? on : null;
   const onParts = onDay ? onDay.split("-").map(Number) : [];
   const scaleMoment =
@@ -86,6 +93,7 @@ export default async function TrainingDayPage({
   const campWeek = camp && camp.weightClass.trim() ? campPlanWeekIndex(camp) : null;
   const weekIndex =
     campWeek ?? planWeekIndex(scaleMoment, tz, profile?.onboardingCompletedAt ?? null);
+  const intensity = await intensityPromise;
   let day;
   try {
     const raw = await getProgramDayById(dayId);
@@ -96,6 +104,7 @@ export default async function TrainingDayPage({
       weightAccess,
       weekIndex,
       campPhase: camp?.phase ?? null,
+      moreIntensity: intensity.prefs,
     });
   } catch {
     notFound();
@@ -302,6 +311,7 @@ export default async function TrainingDayPage({
         {deload ? (
           <p className="rounded-2xl bg-accent px-4 py-3 text-sm text-black">{DELOAD_LABEL}</p>
         ) : null}
+        <MoreIntensityOffer show={intensity.showOffer} />
 
         {matched?.partial ? (
           <div className="space-y-2">

@@ -1345,3 +1345,25 @@ BEGIN
       FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
   END IF;
 END $$;
+
+-- More intensity. Opt-in, default off. Does not rewrite workouts or saved plans.
+DO $$
+BEGIN
+  IF to_regclass('public."Profile"') IS NULL THEN
+    RETURN;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'Profile' AND column_name = 'moreIntensity'
+  ) THEN
+    ALTER TABLE "Profile" ADD COLUMN "moreIntensity" BOOLEAN NOT NULL DEFAULT false;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'Profile' AND column_name = 'moreIntensityNoteDismissedAt'
+  ) THEN
+    ALTER TABLE "Profile" ADD COLUMN "moreIntensityNoteDismissedAt" TIMESTAMP(3);
+  END IF;
+END $$;
