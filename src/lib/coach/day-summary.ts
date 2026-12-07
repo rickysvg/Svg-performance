@@ -18,7 +18,10 @@ import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { prisma } from "@/lib/prisma";
 import { rirFromLoadText } from "@/lib/rir";
 import { dayKey as zonedDayKey } from "@/lib/timezone";
-import { sessionProgressLabel, type ExerciseSetProgress } from "@/lib/logged-work";
+import { setIsTicked, tickedSetCount, type ExerciseSetProgress } from "@/lib/logged-work";
+import { visibleDoseForSession } from "@/lib/finish-plan";
+import { loadMemberExerciseEdits } from "@/lib/member-exercise-edits";
+import { trainingBlockKey } from "@/lib/exercise-swap";
 import { roundFinishProgress } from "@/lib/round-session";
 import { sessionCompletionDay } from "@/lib/performed-at";
 import { getWeekPlanSwapsForUser } from "@/lib/week-plan-swap-store";
@@ -50,6 +53,72 @@ export type SummaryDayProgress = {
   label: string;
   exercises: ExerciseSetProgress[];
 };
+
+const LIFT_FOOTER = /main lifts|four sets|accessories stop/i;
+
+/** Today's Summary count. The denominator is the session after removals and swaps. */
+export function summaryDayLabel(ticked: number, planned: number, done: boolean) {
+  if (ticked <= 0) return null;
+  const target = planned > 0 ? planned : ticked;
+  const finished = done && ticked >= target;
+  return `${ticked}/${target} · ${finished ? "done" : "partial"}`;
+}
+
+/** Names the member actually checked off, in log order. */
+export function loggedChipNames(
+  sets: {
+    exerciseName?: string | null;
+    completed?: boolean | null;
+    reps?: number | null;
+    loadValue?: number | null;
+    durationSeconds?: number | null;
+    logMode?: string | null;
+    prescriptionKey?: string | null;
+  }[],
+) {
+  const names: string[] = [];
+  const seen = new Set<string>();
+  for (const set of sets) {
+    const mode = set.logMode ?? "";
+    const key = set.prescriptionKey ?? "";
+    if (mode === "timed_round" || key.startsWith("round:") || key === "bagwork") continue;
+    if (!setIsTicked(set)) continue;
+    const name = (set.exerciseName ?? "").trim();
+    const id = name.toLowerCase();
+    if (!name || seen.has(id)) continue;
+    seen.add(id);
+    names.push(name);
+  }
+  return names;
+}
+
+/**
+ * Swap the lift chips for what was logged.
+ * A removed exercise drops off. A swap shows the new name.
+ * Unchanged days keep the cue lines they already have.
+ */
+export function withLoggedExerciseChips(facts: DaySummaryFacts, names: string[]): DaySummaryFacts {
+  if (names.length === 0) return facts;
+  let changed = false;
+  const sessions = facts.sessions.map((session) => {
+    if (session.kind !== "lift") return session;
+    const current = session.lines
+      .filter((line) => !LIFT_FOOTER.test(line))
+      .map((line) => line.split("·")[0]!.trim().toLowerCase());
+    const next = names.map((name) => name.toLowerCase());
+    const same = current.length === next.length && current.every((name, index) => name === next[index]);
+    if (same) return session;
+    changed = true;
+    const footerLines = session.lines.filter((line) => LIFT_FOOTER.test(line));
+    const footerCues = session.cues.filter((cue) => LIFT_FOOTER.test(cue));
+    return {
+      ...session,
+      lines: [...names, ...footerLines],
+      cues: [...names.map((name) => (name.endsWith(".") ? name : `${name}.`)), ...footerCues],
+    };
+  });
+  return changed ? { ...facts, sessions } : facts;
+}
 
 export type DaySummarySession = {
   kind: SummarySessionKind;
@@ -226,12 +295,22 @@ function noteWithoutDose(note: string) {
     .trim();
 }
 
-function tidy(text: string) {
+/**
+ * Join summary sentences. A cue that does not end in punctuation must not
+ * run into the next sentence ("clean Keep the pace honest").
+ * All-caps tokens such as SVG stay put: the next word has to start with one capital and one lowercase letter.
+ */
+export function punctuateSummarySentences(text: string) {
   return text
     .replace(/\s+/g, " ")
+    .replace(/([a-z0-9])\s+(?=[A-Z][a-z])/g, "$1. ")
     .replace(/\s+([.!?])/g, "$1")
     .replace(/([.!?]){2,}/g, "$1")
     .trim();
+}
+
+function tidy(text: string) {
+  return punctuateSummarySentences(text);
 }
 
 /** A sentence that only repeats the focus dose is not a second instruction. */
@@ -597,7 +676,7 @@ export function chooseSpokenScript(
   const max = dayKind === "train" ? 170 : 120;
   if (!cleaned || words < min || words > max) return fallback;
   if (/\b(as an ai|i cannot|i'm sorry|i am sorry)\b/i.test(cleaned)) return fallback;
-  return cleaned;
+  return punctuateSummarySentences(cleaned);
 }
 
 export function daySummaryFactsKey(facts: DaySummaryFacts) {
@@ -680,7 +759,7 @@ export async function loadDaySummaryFacts(userId: string, now = new Date()): Pro
       })),
     );
   }
-  const facts = buildDaySummaryFacts({
+  const built = buildDaySummaryFacts({
     coachId: profile?.aiCoachId,
     coachingStyle: profile?.coachingStyle,
     plan,
@@ -690,52 +769,102 @@ export async function loadDaySummaryFacts(userId: string, now = new Date()): Pro
     experienceLevel: profile?.experienceLevel,
     weekIndex: planWeekIndex(now, tz, profile?.onboardingCompletedAt),
   });
-  const progress = await loggedProgressForSummary(userId, zonedDayKey(now, tz), tz);
-  return { facts, dayKey: zonedDayKey(now, tz), progress };
+  const dayKey = zonedDayKey(now, tz);
+  const logged = await loggedProgressForSummary(
+    userId,
+    dayKey,
+    tz,
+    profile?.onboardingCompletedAt ?? null,
+  );
+  const facts = withLoggedExerciseChips(built, logged.names);
+  return { facts, dayKey, progress: logged.progress };
 }
 
 async function loggedProgressForSummary(
   userId: string,
   dayKey: string,
   timeZone: string,
-): Promise<SummaryDayProgress | null> {
-  const sessions = await prisma.workoutSession.findMany({
-    where: { userId, status: { in: ["complete", "partial", "draft"] } },
-    orderBy: { performedAt: "desc" },
-    take: 30,
-    include: {
-      sets: {
-        select: {
-          exerciseName: true,
-          completed: true,
-          reps: true,
-          loadValue: true,
-          durationSeconds: true,
-          prescriptionKey: true,
-          logMode: true,
+  anchor: Date | null,
+): Promise<{ progress: SummaryDayProgress | null; names: string[] }> {
+  const [sessions, edits] = await Promise.all([
+    prisma.workoutSession.findMany({
+      where: { userId, status: { in: ["complete", "partial", "draft"] } },
+      orderBy: { performedAt: "desc" },
+      take: 30,
+      include: {
+        sets: {
+          select: {
+            exerciseName: true,
+            completed: true,
+            reps: true,
+            loadValue: true,
+            durationSeconds: true,
+            prescriptionKey: true,
+            logMode: true,
+          },
+        },
+        programDay: {
+          select: {
+            dayNumber: true,
+            program: { select: { slug: true } },
+            exercises: { select: { name: true, sets: true }, orderBy: { sortOrder: "asc" } },
+          },
         },
       },
-      programDay: {
-        select: {
-          exercises: { select: { name: true, sets: true }, orderBy: { sortOrder: "asc" } },
-        },
-      },
-    },
-  });
-  const today = sessions.filter((session) => sessionCompletionDay(session, timeZone) === dayKey);
-  const rows = today.flatMap((session) =>
-    roundFinishProgress({
-      plannedExercises: session.programDay?.exercises ?? [],
-      sets: session.sets,
-      plannedSetCount: session.plannedSetCount,
-      status: session.status,
     }),
-  );
-  const label = sessionProgressLabel(rows, {
-    forcePartial: today.some((session) => session.status === "partial"),
-  });
-  if (!label) return null;
-  return { label, exercises: rows };
+    loadMemberExerciseEdits(userId),
+  ]);
+  const today = sessions.filter((session) => sessionCompletionDay(session, timeZone) === dayKey);
+  let ticked = 0;
+  let planned = 0;
+  let anyPartial = false;
+  let anyComplete = false;
+  const names: string[] = [];
+  const seen = new Set<string>();
+  const rows: ExerciseSetProgress[] = [];
+  for (const session of today) {
+    const dose = visibleDoseForSession({
+      exercises: session.programDay?.exercises ?? [],
+      sessionId: session.id,
+      blockKey: trainingBlockKey(session.performedAt, timeZone, anchor),
+      programSlug: session.programDay?.program.slug,
+      dayNumber: session.programDay?.dayNumber,
+      edits,
+      loggedSets: session.sets,
+    });
+    const sessionTicked = tickedSetCount(session.sets);
+    const stored =
+      typeof session.plannedSetCount === "number" && session.plannedSetCount > 0
+        ? session.plannedSetCount
+        : 0;
+    // The logger stores the dose after a removal or swap. The catalog sum still
+    // includes the original cards, which is why a 28-set finish was reading 38.
+    const sessionPlanned = stored > 0 ? stored : dose.dose;
+    ticked += sessionTicked;
+    planned += sessionPlanned;
+    if (session.status === "partial") anyPartial = true;
+    if (session.status === "complete") anyComplete = true;
+    const loggedNames = loggedChipNames(session.sets);
+    const chipSource = loggedNames.length > 0 ? loggedNames : dose.names;
+    for (const name of chipSource) {
+      const id = name.toLowerCase();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      names.push(name);
+    }
+    rows.push(
+      ...roundFinishProgress({
+        plannedExercises: dose.exercises.length > 0 ? dose.exercises : session.programDay?.exercises ?? [],
+        sets: session.sets,
+        plannedSetCount: sessionPlanned,
+        status: session.status,
+      }),
+    );
+  }
+  const done = !anyPartial && anyComplete && planned > 0 && ticked >= planned;
+  const label = summaryDayLabel(ticked, planned, done);
+  if (!label) return { progress: null, names };
+  return { progress: { label, exercises: rows }, names };
 }
 
 export type TodayCoachSummary = {

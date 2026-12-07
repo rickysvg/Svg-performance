@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { applySessionPlacements, placementAfterMoveBack } from "@/lib/calendar-placements";
+import { applyPulledSessions, applySessionPlacements, placementAfterMoveBack } from "@/lib/calendar-placements";
 
 describe("calendar placement overlay", () => {
   const days = [
@@ -80,6 +80,40 @@ describe("calendar placement overlay", () => {
     ];
     expect(applySessionPlacements(refreshed, back)).toBe(refreshed);
     expect(placementAfterMoveBack(back, "mobility", "Friday")).toBe(back);
+
+    const pulled = applyPulledSessions(
+      [
+        { weekday: "Wednesday", activities: [{ sessionKey: "cardio", title: "Cardio", weekday: "Wednesday" }] },
+        { weekday: "Monday", activities: [] as { sessionKey: string; title: string; weekday: string }[] },
+      ],
+      "2026-12-07",
+      [
+        {
+          sessionKey: "cardio",
+          title: "Cardio",
+          heavy: false,
+          toWeekStart: "2026-11-30",
+          toWeekday: "Monday",
+        },
+      ],
+    );
+    expect(pulled.find((day) => day.weekday === "Wednesday")?.activities).toEqual([]);
+    const home = applyPulledSessions(
+      [
+        { weekday: "Monday", activities: [] as { sessionKey: string; title: string; weekday: string }[] },
+      ],
+      "2026-11-30",
+      [
+        {
+          sessionKey: "cardio",
+          title: "Cardio",
+          heavy: false,
+          toWeekStart: "2026-11-30",
+          toWeekday: "Monday",
+        },
+      ],
+    );
+    expect(home[0]?.activities.map((row) => row.title)).toEqual(["Cardio"]);
 
     const button = readFileSync("src/components/training/MoveBackButton.tsx", "utf8");
     const move = readFileSync("src/components/training/WorkoutMove.tsx", "utf8");

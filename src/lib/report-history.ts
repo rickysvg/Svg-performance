@@ -254,6 +254,38 @@ export function currentMonthKey(now: Date, timeZone: string) {
   return dayKey(now, timeZone).slice(0, 7);
 }
 
+/**
+ * Month a week report should open.
+ * A logged day in the week wins: the latest one. Otherwise the month that
+ * holds the most days of the week, with a tie going to the later month.
+ * Nov 30–Dec 6 is December. A week that only logged Nov 30 stays November.
+ */
+export function monthKeyForWeek(
+  weekStartKey: string,
+  timeZone: string,
+  loggedDayKeys: readonly string[] = [],
+) {
+  const days = weekDayKeys(weekStartKey, timeZone);
+  if (days.length === 0) return weekStartKey.slice(0, 7);
+  const inWeek = new Set(days);
+  const logged = loggedDayKeys.filter((key) => inWeek.has(key)).sort();
+  if (logged.length > 0) return logged[logged.length - 1]!.slice(0, 7);
+  const counts = new Map<string, number>();
+  for (const key of days) {
+    const month = key.slice(0, 7);
+    counts.set(month, (counts.get(month) ?? 0) + 1);
+  }
+  let best = days[0]!.slice(0, 7);
+  let bestCount = -1;
+  for (const [month, count] of counts) {
+    if (count > bestCount || (count === bestCount && month > best)) {
+      best = month;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
 export function shiftWeekKey(key: string, weeks: number, timeZone: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
   if (!match) return null;
@@ -739,7 +771,9 @@ function comparePoints(
         })
       : emptyMetrics();
     return {
-      label: bucket?.label ?? previous?.label ?? "",
+      // The axis names this period's bucket. A comparison-only column stays blank
+      // so a September chart does not print an August week under the last bar.
+      label: bucket?.label ?? "",
       detail: bucket?.detail ?? "",
       baselineLabel: previous?.label ?? "",
       baselineDetail: previous?.detail ?? "",
@@ -772,7 +806,7 @@ function sparringPoints(
         })
       : emptyMetrics();
     return {
-      label: bucket?.label ?? previous?.label ?? "",
+      label: bucket?.label ?? "",
       detail: bucket?.detail ?? "",
       baselineLabel: previous?.label ?? "",
       baselineDetail: previous?.detail ?? "",
@@ -1280,7 +1314,13 @@ export function buildPeriodReport(
   const nextKey = kind === "week" ? shiftWeekKey(key, 1, timeZone) : shiftMonthKey(key, 1);
   const prevKey = previousKey;
   const weekTarget = kind === "week" ? key : key === currentMonthKey(history.now, timeZone) ? currentWeekKey(history.now, timeZone) : firstMondayInMonth(key, timeZone);
-  const monthTarget = kind === "month" ? key : key.slice(0, 7);
+  const loggedInWeek =
+    kind === "week"
+      ? history.sessions
+          .filter((session) => session.status === "complete" || session.status === "partial")
+          .map((session) => sessionCompletionDay(session, timeZone))
+      : [];
+  const monthTarget = kind === "month" ? key : monthKeyForWeek(key, timeZone, loggedInWeek);
   const quiet =
     current.sessions === 0 &&
     current.sparring.total === 0 &&

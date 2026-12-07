@@ -2223,9 +2223,11 @@ export async function reopenEmptyCompletion<
 
 /**
  * Put a finished session back in the logger. Logged sets stay.
- * Used when SAVE fired by accident (for example Enter in the swap search).
- * A completion from another civil day stays finished. Resume of this week's
- * workout must not undo last week's log or move its clock.
+ * Used when SAVE fired by accident (for example Enter in the swap search)
+ * and when Undo finish is tapped on a past log.
+ * Starting this week's workout still goes through continuePartialWorkoutForUser,
+ * which leaves another day's completion sealed. This path is the explicit undo:
+ * a past log returns to draft without moving its date or starting a live clock.
  */
 export async function reopenCompletedWorkoutForUser(userId: string, workoutId: string) {
   const existing = assertOwnSession(
@@ -2240,16 +2242,16 @@ export async function reopenCompletedWorkoutForUser(userId: string, workoutId: s
   }
   const profile = await getProfileForUser(userId);
   const zone = await timeZoneForUser(userId, profile?.timeZone ?? null);
-  if (existing.status === "complete" && completedSessionIsFromAnotherDay(existing, zone, new Date())) {
-    return attachWorkoutTimer(existing, prisma);
-  }
+  const otherDay =
+    existing.status === "complete" && completedSessionIsFromAnotherDay(existing, zone, new Date());
   const timerColumns = await workoutTimerColumnsAvailable(prisma);
   const stored = await readWorkoutTimerFields(existing.id, prisma);
   // Keep a real saved clock, including one that already sits on the 4 hour cap.
-  // Undo finish starts a new segment from that clock so the logger keeps counting.
+  // Undo finish of today's log starts a new segment from that clock.
+  // A past log reopens without a live clock, so the saved duration does not grow.
   // A heartbeat still ignores a draft whose timerStartedAt is empty.
   const elapsed = resumeStoredElapsed(stored.elapsedSeconds);
-  const startedAt = new Date();
+  const startedAt = otherDay ? null : new Date();
   const updated = await prisma.workoutSession.update({
     where: { id: existing.id },
     data: {

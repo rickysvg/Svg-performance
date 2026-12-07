@@ -296,16 +296,20 @@ export function prescriptionTextForSet(key: string | null | undefined) {
   return repsTextFromPrescriptionKey(key);
 }
 
-/** Meters logged on a distance carry, including a draft that is already over the rep cap. */
+/**
+ * Meters logged on a distance carry, including a draft that is already over the rep cap.
+ * A timed carry (seconds + weight) is not a distance walk, even when the printed
+ * dose says "30 m". Those seconds are the work that was logged.
+ */
 export function isDistanceLoggedSet(set: {
   logMode?: string | null;
   prescriptionKey?: string | null;
   exerciseName?: string | null;
   durationSeconds?: number | null;
 }) {
+  if (typeof set.durationSeconds === "number" && set.durationSeconds > 0) return false;
   if (isDistanceDose(prescriptionTextForSet(set.prescriptionKey))) return true;
   if (set.logMode !== "load_timed") return false;
-  if (set.durationSeconds != null && set.durationSeconds > 0) return false;
   const name = set.exerciseName ?? "";
   return /\b(carry|farmer)\b/i.test(name) && !/\bzercher\b/i.test(name);
 }

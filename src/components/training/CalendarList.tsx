@@ -1,11 +1,13 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import type { CalendarActivity, CalendarDay } from "@/lib/calendar";
-import { applySessionPlacements } from "@/lib/calendar-placements";
+import { applyPulledSessions, applySessionPlacements } from "@/lib/calendar-placements";
+import { getSessionPulls, replaceSessionPulls } from "@/lib/plan-placement-store";
 import { exerciseProgressStateWord } from "@/lib/logged-work";
 import { isBikeLoggerHref } from "@/lib/timer-session";
-import { HoldToMove, usePlanPlacements, WorkoutMoveButton } from "@/components/training/WorkoutMove";
+import { HoldToMove, usePlanPlacements, useSessionPulls, WorkoutMoveButton } from "@/components/training/WorkoutMove";
 import { SparringLogForm } from "@/components/training/SparringLogForm";
 
 function weekSessionTally(days: CalendarDay[]) {
@@ -155,15 +157,37 @@ export function CalendarList({
   coachName,
   coachImage,
   weekLabel = "This week",
+  weekStart = "",
 }: {
   days: CalendarDay[];
   coachName?: string;
   coachImage?: string;
   /** Carousel label for the week these rows belong to. */
   weekLabel?: string;
+  /** Monday key for this list, so a cross-week move can land here before save. */
+  weekStart?: string;
 }) {
   const placements = usePlanPlacements();
-  const shown = applySessionPlacements(days, placements) as CalendarDay[];
+  const pulls = useSessionPulls();
+  const shown = applyPulledSessions(
+    applySessionPlacements(days, placements) as CalendarDay[],
+    weekStart,
+    pulls,
+  ) as CalendarDay[];
+  useEffect(() => {
+    if (!weekStart) return;
+    const landed = getSessionPulls().filter((pull) => {
+      if (pull.toWeekStart !== weekStart) return false;
+      return days.some(
+        (day) =>
+          day.weekday === pull.toWeekday &&
+          day.activities.some((activity) => activity.sessionKey === pull.sessionKey),
+      );
+    });
+    if (landed.length === 0) return;
+    const drop = new Set(landed.map((pull) => pull.sessionKey));
+    replaceSessionPulls(getSessionPulls().filter((pull) => !drop.has(pull.sessionKey)));
+  }, [days, weekStart]);
   const tally = weekSessionTally(shown);
   return (
     <div className="space-y-4">

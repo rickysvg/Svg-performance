@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { chartAxis } from "@/lib/chart-axis";
 import type { ChartPoint, SparringChartPoint } from "@/lib/report-history";
 
 const LIME = "#CBF805";
@@ -57,18 +58,12 @@ export function CompareBars({
   unit: string;
   points: ChartPoint[];
 }) {
-  const width = 320;
-  const height = 132;
-  const padL = 8;
-  const padR = 8;
+  const axis = chartAxis(points.length);
+  const { width, height, barWidth: barW } = axis;
   const padT = 16;
   const padB = 4;
-  const innerW = width - padL - padR;
   const innerH = height - padT - padB;
   const max = Math.max(1, ...points.flatMap((point) => [point.current, point.baseline]));
-  const count = Math.max(points.length, 1);
-  const slot = innerW / count;
-  const barW = Math.max(8, Math.min(28, slot * 0.62));
   const empty = points.every((point) => point.current === 0 && point.baseline === 0);
   return (
     <PlotFrame
@@ -116,9 +111,9 @@ export function CompareBars({
         </div>
       }
     >
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-32 w-full" role="img" aria-hidden>
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="block h-32 w-full" role="img" aria-hidden>
         {points.map((point, index) => {
-          const x = padL + slot * index + (slot - barW) / 2;
+          const x = axis.barX(index);
           const ghostH = (point.baseline / max) * innerH;
           const currentH = (point.current / max) * innerH;
           const limeW = Math.max(4, barW * 0.72);
@@ -155,9 +150,16 @@ export function CompareBars({
           );
         })}
       </svg>
-      <div className="mt-1 flex justify-between gap-1">
+      <div
+        className="mt-1 grid"
+        style={{ gridTemplateColumns: `repeat(${axis.count}, minmax(0, 1fr))` }}
+      >
         {points.map((point, index) => (
-          <span key={`${point.label}-${index}`} className="min-w-0 flex-1 text-center font-telemetry text-[10px] text-muted">
+          <span
+            key={`${point.label}-${index}`}
+            title={point.detail || point.label}
+            className="min-w-0 truncate text-center font-telemetry text-[10px] text-muted"
+          >
             {point.label}
           </span>
         ))}
@@ -175,19 +177,13 @@ export function SparringBars({
   description?: string;
   points: SparringChartPoint[];
 }) {
-  const width = 320;
-  const height = 132;
-  const padL = 8;
-  const padR = 8;
+  const axis = chartAxis(points.length);
+  const { width, height, barWidth: barW } = axis;
   const padT = 16;
   const padB = 4;
-  const innerW = width - padL - padR;
   const innerH = height - padT - padB;
   const totals = points.map((point) => point.amateur + point.pro + point.unspecified);
   const max = Math.max(1, ...totals, ...points.map((point) => point.baseline));
-  const count = Math.max(points.length, 1);
-  const slot = innerW / count;
-  const barW = Math.max(8, Math.min(28, slot * 0.62));
   const empty = points.every((point) => point.amateur + point.pro + point.unspecified === 0 && point.baseline === 0);
   return (
     <PlotFrame
@@ -245,9 +241,9 @@ export function SparringBars({
         </div>
       }
     >
-      <svg viewBox={`0 0 ${width} ${height}`} className="h-32 w-full" aria-hidden>
+      <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="block h-32 w-full" aria-hidden>
         {points.map((point, index) => {
-          const x = padL + slot * index + (slot - barW) / 2;
+          const x = axis.barX(index);
           const ghostH = (point.baseline / max) * innerH;
           const segments = [
             { value: point.unspecified, fill: UNSPECIFIED },
@@ -285,9 +281,16 @@ export function SparringBars({
           );
         })}
       </svg>
-      <div className="mt-1 flex justify-between gap-1">
+      <div
+        className="mt-1 grid"
+        style={{ gridTemplateColumns: `repeat(${axis.count}, minmax(0, 1fr))` }}
+      >
         {points.map((point, index) => (
-          <span key={`${point.label}-${index}`} className="min-w-0 flex-1 text-center font-telemetry text-[10px] text-muted">
+          <span
+            key={`${point.label}-${index}`}
+            title={point.detail || point.label}
+            className="min-w-0 truncate text-center font-telemetry text-[10px] text-muted"
+          >
             {point.label}
           </span>
         ))}

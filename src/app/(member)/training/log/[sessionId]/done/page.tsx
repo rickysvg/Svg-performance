@@ -257,6 +257,7 @@ export default async function WorkoutDonePage({
         partial={partial}
         statusLabel={progress.text}
         editSeed={owned.backfilled ? backfillFormSeed(owned, tz) : null}
+        allowDelete={Boolean(owned.backfilled)}
         timeZone={tz}
       />
     </main>

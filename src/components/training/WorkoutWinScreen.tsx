@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CelebrationFx, preloadFxSheets } from "@/components/progress/SpriteFx";
 import { resumeWorkoutAction } from "@/app/actions/workouts";
+import { DeleteWorkoutButton } from "@/components/training/DeleteWorkoutButton";
 import { LogPastWorkoutButton } from "@/components/training/LogPastWorkoutSheet";
 import { SaveWorkoutButton } from "@/components/training/SaveWorkoutButton";
 import { SessionFeelPicker } from "@/components/training/SessionFeelPicker";
@@ -45,6 +46,7 @@ export function WorkoutWinScreen({
   editSeed = null,
   timeZone,
   prLines = [],
+  allowDelete = false,
 }: {
   dateLine: string;
   sessionNumber: number;
@@ -73,6 +75,8 @@ export function WorkoutWinScreen({
   timeZone?: string;
   /** Exercise and mark, such as "Neck extension hold · 0:15". */
   prLines?: string[];
+  /** Past logs can be removed from this screen. The owner check is on the action. */
+  allowDelete?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -234,6 +238,11 @@ export function WorkoutWinScreen({
             Undo finish
           </button>
         </form>
+        {allowDelete ? (
+          <div className="mt-2 flex justify-center" data-win-delete="1">
+            <DeleteWorkoutButton workoutId={workoutId} next="/training/calendar" />
+          </div>
+        ) : null}
         {badgeTitle ? (
           <div className="mt-4 w-full rounded-2xl border border-white/15 bg-black px-4 py-3" data-win-badge="1">
             <p className="text-[11px] uppercase tracking-[0.16em] text-white/55">Badge earned</p>
