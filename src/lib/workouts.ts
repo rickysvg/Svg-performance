@@ -78,6 +78,7 @@ import {
   sessionFinishSealed,
   sessionHasLoggedWork,
   sessionOpensFinishScreen,
+  emptyCheckConfirmCopy,
   setCountsForTotals,
   setHasLoggedWork,
   tickedSetCount,
@@ -1847,6 +1848,8 @@ export async function updateWorkoutSessionForUser(input: {
    * drop empty sets.
    */
   retainEmptySets?: boolean;
+  /** The member confirmed checked sets with empty boxes should be saved as done. */
+  confirmEmptyChecks?: boolean;
   /** undefined leaves session RPE alone. null clears it. */
   sessionRpe?: number | null;
   /**
@@ -1870,14 +1873,23 @@ export async function updateWorkoutSessionForUser(input: {
     }),
     input.userId,
   );
-  const normalized = setsAsLb(input.sets).map((set) => withTickedPlanWork(set));
+  const normalized = setsAsLb(input.sets).map((set) => {
+    // An empty check stays empty. Do not copy the plan into the boxes.
+    if (set.completed && !setHasLoggedWork(set)) return set;
+    return withTickedPlanWork(set);
+  });
   const finishing = input.status !== "draft";
+  const emptyChecked = normalized.filter((set) => set.completed && !setHasLoggedWork(set));
+  if (input.status === "complete" && emptyChecked.length > 0 && !input.confirmEmptyChecks) {
+    throw new AppError("WORKOUT", emptyCheckConfirmCopy(emptyChecked.length));
+  }
   const sets = prepareSetsForPersist(normalized, input.status, {
     retainEmptySets: input.retainEmptySets,
+    keepEmptyCompleted: Boolean(input.confirmEmptyChecks),
   });
   const submitted =
     input.status === "complete" ? prepareSetsForPersist(normalized, "draft") : sets;
-  if (finishing && !sets.some(setHasLoggedWork)) {
+  if (finishing && !sets.some(setHasLoggedWork) && !input.confirmEmptyChecks) {
     const ticked = normalized.some((set) => set.completed);
     const loadWithoutReps = normalized.some(
       (set) =>

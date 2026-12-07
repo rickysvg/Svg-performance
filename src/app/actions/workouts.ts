@@ -227,6 +227,8 @@ function parseSets(formData: FormData): WorkoutSetInput[] {
     // from the template on save. Ticking a blank set still writes the plan
     // value into the field before this form is submitted.
     const hasWork = setHasLoggedWork({ reps, loadValue, durationSeconds });
+    const checked = formData.get(`sets.${i}.completed`) === "on";
+    const confirmEmpty = String(formData.get("confirmEmpty") ?? "") === "yes";
     sets.push({
       exerciseName: String(formData.get(`sets.${i}.exerciseName`) ?? ""),
       setNumber: Number(formData.get(`sets.${i}.setNumber`) ?? i + 1),
@@ -235,7 +237,7 @@ function parseSets(formData: FormData): WorkoutSetInput[] {
       loadUnit: isLoadUnit(unitRaw) ? unitRaw : "lb",
       logMode: isLogMode(modeRaw) ? modeRaw : undefined,
       durationSeconds,
-      completed: hasWork && formData.get(`sets.${i}.completed`) === "on",
+      completed: checked && (hasWork || confirmEmpty),
       skipped: hasWork && String(formData.get(`sets.${i}.skipped`) ?? "") === "1",
       prescriptionKey: String(formData.get(`sets.${i}.prescriptionKey`) ?? ""),
       rir: String(formData.get(`sets.${i}.rir`) ?? ""),
@@ -289,6 +291,7 @@ export async function saveWorkoutAction(
       notes: String(formData.get("notes") ?? ""),
       status: intent === "draft" ? "draft" : "complete",
       sets: parseSets(formData),
+      confirmEmptyChecks: String(formData.get("confirmEmpty") ?? "") === "yes",
       rest: intent === "complete" ? null : undefined,
       timeZone,
       elapsedSeconds: Number.isFinite(reportedElapsed) ? reportedElapsed : null,

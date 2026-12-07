@@ -40,9 +40,65 @@ export type TickedSet = LoggedWorkSet & {
   exerciseName?: string | null;
 };
 
-/** A ticked set is one the member checked off and actually logged. */
-export function setIsTicked(set: TickedSet) {
-  return Boolean(set.completed) && setHasLoggedWork(set);
+/** A named carry, or a loaded walk whose dose is distance. Zercher stays a lift. */
+export function isCarrySet(set: {
+  exerciseName?: string | null;
+  logMode?: string | null;
+  prescriptionKey?: string | null;
+}) {
+  const name = set.exerciseName ?? "";
+  if (/\bzercher\b/i.test(name)) return false;
+  if (/\b(carry|farmer)\b/i.test(name)) return true;
+  return (
+    set.logMode === "load_timed" && isDistanceDose(prescriptionTextForSet(set.prescriptionKey))
+  );
+}
+
+/** Distance in the meters field, or time in seconds. Weight is not required. */
+export function carryHasDistanceOrTime(set: LoggedWorkSet & {
+  exerciseName?: string | null;
+  logMode?: string | null;
+  prescriptionKey?: string | null;
+}) {
+  if (!isCarrySet(set)) return false;
+  const meters =
+    typeof set.reps === "number" &&
+    Number.isFinite(set.reps) &&
+    set.reps > 0 &&
+    set.reps <= MAX_DISTANCE_METERS;
+  const seconds =
+    typeof set.durationSeconds === "number" &&
+    Number.isFinite(set.durationSeconds) &&
+    set.durationSeconds > 0;
+  return meters || seconds;
+}
+
+/**
+ * A ticked set counts on the finish header.
+ * A carry counts once distance or time is entered, with or without weight.
+ * A checked set the member confirmed with empty boxes counts too.
+ * A checked lift still needs a real rep or time entry. Load alone does not.
+ */
+export function setIsTicked(set: TickedSet & { skipped?: boolean | null }) {
+  if (set.skipped) return false;
+  if (!set.completed) return false;
+  if (isCarrySet(set)) {
+    // Distance or time finishes the carry. Weight alone does not.
+    // A confirmed empty check still counts.
+    return carryHasDistanceOrTime(set) || !setHasLoggedWork(set);
+  }
+  return true;
+}
+
+/** Checked, and every number box is still empty. */
+export function isEmptyCheckedSet(set: TickedSet & { skipped?: boolean | null }) {
+  if (set.skipped || !set.completed) return false;
+  return !setHasLoggedWork(set);
+}
+
+export function emptyCheckConfirmCopy(count: number) {
+  if (count === 1) return "1 checked set has no numbers. Save it as done?";
+  return `${count} checked sets have no numbers. Save them as done?`;
 }
 
 export type CountedSet = TickedSet & {
@@ -67,6 +123,9 @@ export type CountedSet = TickedSet & {
  */
 export function setCountsForTotals(set: CountedSet, sessionStatus?: string | null) {
   if (set.skipped) return false;
+  // Confirmed empty check, and a carry with distance or time. Same sets the header counts.
+  if (set.completed && !setHasLoggedWork(set)) return true;
+  if (set.completed && carryHasDistanceOrTime(set)) return true;
   if (!setHasLoggedWork(set)) return false;
   if (!setQualifiesForCredit(set)) return false;
   if (setIsUntickedPrefill(set)) return false;
@@ -388,6 +447,7 @@ export function setQualifiesForCredit(set: CreditSet) {
     typeof set.durationSeconds === "number" &&
     Number.isFinite(set.durationSeconds) &&
     set.durationSeconds > 0;
+  if (isCarrySet(set)) return carryHasDistanceOrTime(set);
   if (isDistanceLoggedSet(set)) return repsOk;
   const mode = set.logMode ?? "";
   if (mode === "reps_only" || mode === "load_reps") return repsOk;
@@ -787,7 +847,7 @@ function mergePersist<T extends PersistSet>(current: T, incoming: T): T {
 export function prepareSetsForPersist<T extends PersistSet>(
   sets: T[],
   status: "draft" | "complete" | "partial",
-  options?: { retainEmptySets?: boolean },
+  options?: { retainEmptySets?: boolean; keepEmptyCompleted?: boolean },
 ): T[] {
   const order: string[] = [];
   const slots = new Map<string, T>();
@@ -817,12 +877,20 @@ export function prepareSetsForPersist<T extends PersistSet>(
   let rows = order.map((key) => slots.get(key)!);
   rows = rows.map((row) => withoutUntouchedTemplate(row));
   if (status === "complete") {
-    rows = rows.map((row) => withFinishTick(row));
+    rows = rows.map((row) => {
+      if (options?.keepEmptyCompleted && row.completed && !setHasLoggedWork(row)) {
+        return { ...row, completed: true, skipped: false };
+      }
+      return withFinishTick(row);
+    });
   }
   // A round save on a mixed day keeps the other exercises' rows, including
   // ones the member has not ticked yet. Lift finishes still drop empty rows.
+  // A confirmed empty check stays, with no invented reps or seconds.
   if (status !== "draft" && !options?.retainEmptySets) {
-    rows = rows.filter(setHasLoggedWork);
+    rows = rows.filter(
+      (row) => setHasLoggedWork(row) || Boolean(options?.keepEmptyCompleted && row.completed),
+    );
   } else if (rows.length > 80) {
     const logged = rows.filter(setHasLoggedWork);
     const empty = rows.filter((row) => !setHasLoggedWork(row));
@@ -832,7 +900,11 @@ export function prepareSetsForPersist<T extends PersistSet>(
   // A rep-mode set with no reps, or a load past the sanity cap, is not saved.
   // Empty plan rows kept for a mixed-day round save stay. Timed rows stay.
   if (status !== "draft") {
-    rows = rows.filter((row) => !setBlockedFromFinish(row));
+    rows = rows.filter(
+      (row) =>
+        Boolean(options?.keepEmptyCompleted && row.completed && !setHasLoggedWork(row)) ||
+        !setBlockedFromFinish(row),
+    );
   }
 
   return renumberOutOfRange(rows).slice(0, 200);
