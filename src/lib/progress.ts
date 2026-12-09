@@ -29,12 +29,18 @@ export function sessionAppearsOnProgress(session: {
     reps?: number | null;
     loadValue?: number | null;
     durationSeconds?: number | null;
+    completed?: boolean | null;
+    skipped?: boolean | null;
+    notes?: string | null;
+    logMode?: string | null;
   }[];
 }) {
-  if (!sessionHasLoggedWork(session.sets)) return false;
-  if (session.status === "complete") return true;
+  if (session.status === "complete") return sessionHasLoggedWork(session.sets);
   if (session.status !== "partial") return false;
+  // A partial lift used to vanish from the week. History still listed it.
+  // Count it when a set was actually logged, same as a partial round or bike.
   return session.sets.some((set) => {
+    if (setCountsForTotals(set, session.status)) return true;
     const key = set.prescriptionKey ?? "";
     return (
       key.startsWith("round:") ||

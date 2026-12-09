@@ -56,6 +56,16 @@ export function sessionCompletionDay(session: { performedAt: Date }, timeZone: s
   return dayKey(civilDayInstant(session.performedAt, timeZone), timeZone);
 }
 
+/**
+ * Local calendar day used by reports, weeks, months, streaks, and progress.
+ * The stored performedAt wins, including 9:54 PM and 12:30 AM. A draft that
+ * was opened the evening before does not pull the count back a day; that
+ * grace stays on sessionCivilDay for reopening the same logger.
+ */
+export function sessionCountDay(session: { performedAt: Date }, timeZone: string): string {
+  return sessionCompletionDay(session, timeZone);
+}
+
 export function sessionCivilDay(
   session: { performedAt: Date; createdAt?: Date | null },
   timeZone: string,

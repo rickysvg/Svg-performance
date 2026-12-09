@@ -15,6 +15,7 @@ import { CoachSpeakButton } from "@/components/coach/CoachSpeakButton";
 import { CoachMarkdown } from "@/components/coach/CoachMarkdown";
 import { AiCoachConsent } from "@/components/coach/AiCoachConsent";
 import { ReportCoachReply } from "@/components/coach/ReportCoachReply";
+import { dayKey, localDayRelation } from "@/lib/timezone";
 
 type ChatBubble = {
   id: string;
@@ -32,21 +33,16 @@ function civilDay(value: string | undefined, timeZone: string) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: timeZone || undefined,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
+  return dayKey(date, timeZone || "UTC");
 }
 
 function dayHeading(value: string | undefined, timeZone: string) {
-  const key = civilDay(value, timeZone);
+  const zone = timeZone || "UTC";
+  const key = civilDay(value, zone);
   if (!key) return "";
-  const today = civilDay(new Date().toISOString(), timeZone);
-  const yesterday = civilDay(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(), timeZone);
-  if (key === today) return "Today";
-  if (key === yesterday) return "Yesterday";
+  const relation = localDayRelation(new Date(value!), new Date(), zone);
+  if (relation === "today") return "Today";
+  if (relation === "yesterday") return "Yesterday";
   return new Intl.DateTimeFormat("en-US", {
     month: "short",
     day: "numeric",

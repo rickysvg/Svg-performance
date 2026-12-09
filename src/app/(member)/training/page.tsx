@@ -21,7 +21,7 @@ import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { skillEquipmentNote } from "@/lib/skill-programs";
 import { mesoBlockForWeekIndex, mesoBlockLabel } from "@/lib/mesocycle";
 import { blockWeekLabel } from "@/lib/plan-structure";
-import { isDeloadWeekIndex, isTestingWeekIndex, DELOAD_LABEL } from "@/lib/training-cycle";
+import { isDeloadWeekIndex, isTestingWeekIndex, DELOAD_LABEL, TEST_WEEK_LABEL } from "@/lib/training-cycle";
 import { BikeZoneNote } from "@/components/training/BikeZoneNote";
 import { ContinueWorkoutButton } from "@/components/training/ContinueWorkoutButton";
 import { PendingSubmitButton, PendingWorkoutLink } from "@/components/training/PendingWorkoutControl";
@@ -613,6 +613,7 @@ export default async function TrainingPage({
           <p className="font-display text-xs uppercase tracking-wide text-accent" data-day-heading>
             {planDateLabel}
             {movedPhrase ? ` · ${movedPhrase}` : ""}
+            {focus.testing ? ` · ${TEST_WEEK_LABEL}` : ""}
           </p>
           <h2 className={`mt-1 text-lg${focus.replaced ? " normal-case" : ""}`}>
             {focus.replaced
