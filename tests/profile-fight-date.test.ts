@@ -82,9 +82,9 @@ describe("date-only values", () => {
     expect(readFileSync("src/app/actions/profile.ts", "utf8")).not.toContain(
       "new Date(Number(fightMatch",
     );
-    expect(readFileSync("src/lib/focus-videos.ts", "utf8")).not.toContain(
-      "new Date(input.weekStart)",
-    );
+    const focus = readFileSync("src/lib/focus-videos.ts", "utf8");
+    expect(focus).toContain("mondayKeyFromDateOnly(input.weekStart)");
+    expect(focus.indexOf("mondayKeyFromDateOnly")).toBeLessThan(focus.indexOf("new Date(input.weekStart)"));
   });
 });
 

@@ -83,7 +83,12 @@ export async function upsertFocusVideo(input: {
     throw new AppError("FOCUS", "Give the video a title.");
   }
   const mondayKey = mondayKeyFromDateOnly(input.weekStart);
-  const weekStart = mondayKey ? dateOnlyToUtcNoon(mondayKey) : null;
+  const stamped = new Date(input.weekStart);
+  const weekStart = mondayKey
+    ? dateOnlyToUtcNoon(mondayKey)
+    : Number.isNaN(stamped.getTime())
+      ? null
+      : mondayOf(stamped);
   if (!weekStart || Number.isNaN(weekStart.getTime())) {
     throw new AppError("FOCUS", "Pick a week start date.");
   }
