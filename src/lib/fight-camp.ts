@@ -170,6 +170,20 @@ export function selectTemplateWeeks(daysToFight: number): CampTemplateWeeks {
   return 6;
 }
 
+/** Same line Training prints: "Week 2 of 8 · Base". Empty when camp does not own the day. */
+export function campWeekLine(
+  camp: {
+    weekNumber: number | null;
+    templateWeeks: number;
+    phase: CampPhase;
+    phaseLabel: string;
+  } | null,
+) {
+  if (!camp || camp.phase === "pre-camp" || camp.phase === "complete") return "";
+  if (!camp.weekNumber) return camp.phaseLabel;
+  return `Week ${camp.weekNumber} of ${camp.templateWeeks} · ${camp.phaseLabel}`;
+}
+
 /**
  * Camp week 1 is week index 0 of the same 3-week blocks as the off-season plan.
  * Pre-camp and a finished camp keep the member's own week.

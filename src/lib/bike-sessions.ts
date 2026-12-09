@@ -5,6 +5,7 @@
  */
 
 import type { BikeIntervalPattern, BikeIntervalStep } from "@/lib/bike-interval-timer";
+import { civilDayInstant } from "@/lib/performed-at";
 import { APP_TIMEZONE, mondayOfZoned, zonedCivilToUtc } from "@/lib/timezone";
 
 export const BIKE_PROGRAM_DAY_NUMBER = 4;
@@ -263,7 +264,11 @@ export function bikeWeekIndex(date: Date, timeZone = APP_TIMEZONE) {
  */
 export function memberWeekIndex(date: Date, anchor: Date, timeZone = APP_TIMEZONE) {
   if (Number.isNaN(anchor.getTime())) return bikeWeekIndex(date, timeZone);
-  const delta = bikeWeekIndex(date, timeZone) - bikeWeekIndex(anchor, timeZone);
+  // A plan start saved as UTC midnight of a Monday is the previous evening in
+  // Denver. That was starting the member on week 1, so the join week never
+  // read as a test week. Keep the civil day the stamp names.
+  const start = civilDayInstant(anchor, timeZone);
+  const delta = bikeWeekIndex(date, timeZone) - bikeWeekIndex(start, timeZone);
   return delta > 0 ? delta : 0;
 }
 

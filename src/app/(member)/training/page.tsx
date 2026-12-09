@@ -70,7 +70,7 @@ import { visiblePartialLabel, withVisiblePlanExercises } from "@/lib/finish-plan
 import { loadMemberExerciseEdits } from "@/lib/member-exercise-edits";
 import { trainingBlockKey } from "@/lib/exercise-swap";
 import { TodaySummary } from "@/components/training/TodaySummary";
-import { campPlanWeekIndex, getActiveCampSnapshot, shapeDayPlan } from "@/lib/fight-camp";
+import { campPlanWeekIndex, campWeekLine, getActiveCampSnapshot, shapeDayPlan } from "@/lib/fight-camp";
 import { FightCampOptIn } from "@/components/training/FightCampOptIn";
 import { dayKey, memberDayTimeZone, readTimeZoneCookie } from "@/lib/timezone";
 import { ProPill } from "@/components/pro/ProPill";
@@ -464,9 +464,7 @@ export default async function TrainingPage({
             <ProPill />
           </span>
           <span className="mt-2 block font-display text-2xl uppercase tracking-wide text-white">
-            {camp.weekNumber
-              ? `Week ${camp.weekNumber} of ${camp.templateWeeks} · ${camp.phaseLabel}`
-              : camp.phaseLabel}
+            {campWeekLine(camp) || camp.phaseLabel}
           </span>
           <span className="mt-2 block text-sm text-white/80">{camp.todayFocus}</span>
         </Link>

@@ -18,7 +18,7 @@ import { PendingWorkoutLink } from "@/components/training/PendingWorkoutControl"
 import { scaleBandFromPrefs, scaleCopy, scaleProgramDay } from "@/lib/training-scale";
 import { moreIntensityPlanContext } from "@/lib/more-intensity-plan";
 import { MoreIntensityOffer } from "@/components/training/MoreIntensityOffer";
-import { activePlanWeekIndex, campPlanWeekIndex } from "@/lib/fight-camp";
+import { activePlanWeekIndex, campPlanWeekIndex, campWeekLine } from "@/lib/fight-camp";
 import { DEMO_PROGRAM_SLUG, DEMO_SKILL_PROGRAM_SLUG } from "@/lib/programs";
 import { isPlyoStrengthDay } from "@/lib/mesocycle";
 import { ExerciseThumb } from "@/components/training/ExerciseThumb";
@@ -310,6 +310,11 @@ export default async function TrainingDayPage({
           {isTestingWeekIndex(weekIndex) && camp?.phase !== "taper" ? (
             <p className="font-display mt-1 text-xs uppercase tracking-wide text-accent" data-test-week>
               {TEST_WEEK_LABEL}
+            </p>
+          ) : null}
+          {campWeekLine(camp) ? (
+            <p className="font-display mt-1 text-xs uppercase tracking-wide text-accent" data-camp-week>
+              {campWeekLine(camp)}
             </p>
           ) : null}
           <p className="mt-1 text-sm text-muted">{day.focus}</p>
