@@ -451,7 +451,13 @@ export function setQualifiesForCredit(set: CreditSet) {
   if (isDistanceLoggedSet(set)) return repsOk;
   const mode = set.logMode ?? "";
   if (mode === "reps_only" || mode === "load_reps") return repsOk;
-  if (mode === "timed" || mode === "timed_round" || mode === "load_timed") return secondsOk;
+  if (mode === "timed" || mode === "timed_round" || mode === "load_timed") {
+    if (secondsOk) return true;
+    // The distance box stores meters in the reps column. Weight is optional.
+    // Zercher stays a timed hold: reps alone are not the walk.
+    if (mode === "load_timed" && repsOk && !/\bzercher\b/i.test(set.exerciseName ?? "")) return true;
+    return false;
+  }
   return repsOk || secondsOk;
 }
 
@@ -590,6 +596,27 @@ function tickedExerciseKeysForPlan(sets: readonly TickedSet[]) {
  */
 export function sessionOpensFinishScreen(session: { status: string; backfilled?: boolean | null }) {
   return session.status === "complete" || session.status === "partial";
+}
+
+/** Logged numbers, or a check the member confirmed with the boxes left empty. */
+export function sessionHasFinishWork(sets: TickedSet[]) {
+  return sessionHasLoggedWork(sets) || sets.some((set) => setIsTicked(set));
+}
+
+/**
+ * What /done should show. A session that exists is never missing.
+ * A draft goes back to the logger. A confirmed finish, including carry
+ * sets checked with no numbers, opens the finish screen.
+ */
+export function doneScreenDecision(session: {
+  status: string;
+  sets: TickedSet[];
+} | null): "missing" | "open-logger" | "empty-partial" | "finish" {
+  if (!session) return "missing";
+  if (session.status === "partial" && !sessionHasLoggedWork(session.sets)) return "empty-partial";
+  if (!sessionOpensFinishScreen(session)) return "open-logger";
+  if (sessionHasFinishWork(session.sets)) return "finish";
+  return "open-logger";
 }
 
 /**

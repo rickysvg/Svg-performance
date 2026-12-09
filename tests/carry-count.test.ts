@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  doneScreenDecision,
   emptyCheckConfirmCopy,
   isEmptyCheckedSet,
   prepareSetsForPersist,
@@ -8,9 +9,10 @@ import {
   withEntryTick,
 } from "@/lib/logged-work";
 import { prescriptionSlotKey } from "@/lib/prescription-slot";
-import { summarizePeriod } from "@/lib/report-history";
+import { buildPeriodReport, summarizePeriod, type ReportHistory, type ReportSession } from "@/lib/report-history";
 import { sessionProgress } from "@/lib/session-progress";
 import { sessionSetCount } from "@/lib/share-card";
+import { zonedCivilToUtc } from "@/lib/timezone";
 import { workoutCompleteTiles } from "@/lib/workout-complete";
 
 const key = prescriptionSlotKey({
@@ -50,6 +52,16 @@ describe("carry sets count without weight", () => {
     const weightOnly = carry({ loadValue: 50, completed: true });
     expect(setIsTicked(weightOnly)).toBe(false);
     expect(setCountsForTotals(weightOnly, "complete")).toBe(false);
+
+    const zercherReps = {
+      exerciseName: "Zercher carry",
+      reps: 8,
+      loadValue: null,
+      logMode: "load_timed" as const,
+      durationSeconds: null,
+      completed: true,
+    };
+    expect(setCountsForTotals(zercherReps, "complete")).toBe(false);
   });
 
   it("uses the same set total on the header, the Sets tile, and the report", () => {
@@ -125,6 +137,175 @@ describe("carry sets count without weight", () => {
       displayUnit: "lb",
     });
     expect(report.sets).toBe(28);
+  });
+
+  it("counts distance-only carries on the week and month reports, with or without the carry name", () => {
+    const lifts = Array.from({ length: 26 }, (_, index) => ({
+      exerciseName: "Goblet squat",
+      setNumber: index + 1,
+      reps: 5,
+      loadValue: 100,
+      loadUnit: "lb" as const,
+      logMode: "load_reps" as const,
+      durationSeconds: null,
+      completed: true,
+      skipped: false,
+      prescriptionKey: "",
+    }));
+    const named = Array.from({ length: 4 }, (_, index) => ({
+      ...withEntryTick(carry({ reps: 30 })),
+      setNumber: index + 1,
+    }));
+    const unnamed = Array.from({ length: 2 }, (_, index) => ({
+      exerciseName: "Suitcase march",
+      setNumber: index + 1,
+      reps: 30,
+      loadValue: null,
+      loadUnit: "lb" as const,
+      logMode: "load_timed" as const,
+      durationSeconds: null,
+      completed: true,
+      skipped: false,
+      prescriptionKey: "demo:1|suitcase march::20sec/side",
+    }));
+    const sets = [...lifts, ...named, ...unnamed];
+    expect(setIsTicked(unnamed[0]!)).toBe(true);
+    expect(setCountsForTotals(unnamed[0]!, "complete")).toBe(true);
+    const when = new Date("2026-12-07T18:00:00Z");
+    const progress = sessionProgress({
+      status: "complete",
+      plannedSetCount: 32,
+      programDayId: "day",
+      sets,
+    });
+    expect(progress.text).toBe("32/32 sets · Done");
+    expect(sessionSetCount(sets, "complete")).toBe(32);
+    const tiles = workoutCompleteTiles({
+      session: {
+        title: "Lift 1",
+        status: "complete",
+        performedAt: when,
+        createdAt: when,
+        updatedAt: when,
+        elapsedSeconds: 60,
+        sets,
+      },
+      displayUnit: "lb",
+      newPrCount: 0,
+    });
+    expect(tiles.find((tile) => tile.label === "Sets")?.value).toBe("32");
+    const reportSets = (kind: "week" | "month", key: string) => {
+      const model = buildPeriodReport(reportHistory(when, sets), kind, key, null, "all");
+      return model?.cards.find((card) => card.id === "sets")?.value;
+    };
+    expect(summarizePeriod({
+      sessions: [reportSession(when, sets)],
+      outside: [],
+      focus: "all",
+      displayUnit: "lb",
+    }).sets).toBe(32);
+    expect(reportSets("week", "2026-12-07")).toBe("32");
+    expect(reportSets("month", "2026-12")).toBe("32");
+  });
+
+  it("counts confirmed empty carry checks on the week and month reports", () => {
+    const lifts = Array.from({ length: 26 }, (_, index) => ({
+      exerciseName: "Goblet squat",
+      setNumber: index + 1,
+      reps: 5,
+      loadValue: 100,
+      loadUnit: "lb" as const,
+      logMode: "load_reps" as const,
+      durationSeconds: null,
+      completed: true,
+      skipped: false,
+      prescriptionKey: "",
+    }));
+    const emptyCarries = Array.from({ length: 6 }, (_, index) => ({
+      ...carry({ completed: true }),
+      setNumber: index + 1,
+    }));
+    const sets = [...lifts, ...emptyCarries];
+    expect(setIsTicked(emptyCarries[0]!)).toBe(true);
+    expect(setCountsForTotals(emptyCarries[0]!, "complete")).toBe(true);
+    const when = new Date("2026-12-07T18:00:00Z");
+    expect(sessionProgress({
+      status: "complete",
+      plannedSetCount: 32,
+      programDayId: "day",
+      sets,
+    }).text).toBe("32/32 sets · Done");
+    expect(sessionSetCount(sets, "complete")).toBe(32);
+    expect(summarizePeriod({
+      sessions: [reportSession(when, sets)],
+      outside: [],
+      focus: "all",
+      displayUnit: "lb",
+    }).sets).toBe(32);
+    const week = buildPeriodReport(reportHistory(when, sets), "week", "2026-12-07", null, "all");
+    const month = buildPeriodReport(reportHistory(when, sets), "month", "2026-12", null, "all");
+    expect(week?.cards.find((card) => card.id === "sets")?.value).toBe("32");
+    expect(month?.cards.find((card) => card.id === "sets")?.value).toBe("32");
+  });
+});
+
+function reportSession(
+  when: Date,
+  sets: ReportSession["sets"],
+): ReportSession {
+  return {
+    id: "s",
+    performedAt: when,
+    createdAt: when,
+    updatedAt: when,
+    status: "complete",
+    title: "Lift 1",
+    difficultyRating: "",
+    sessionRpe: null,
+    elapsedSeconds: 60,
+    backfilled: false,
+    sets,
+  };
+}
+
+function reportHistory(when: Date, sets: ReportSession["sets"]): ReportHistory {
+  return {
+    userId: "user-1",
+    timeZone: "UTC",
+    displayUnit: "lb",
+    prefs: {
+      primaryFocus: null,
+      weeklyAvailability: [],
+      sessionsPerWeek: null,
+      trainingFocus: null,
+      liftDaysPerWeek: null,
+      experienceLevel: null,
+      email: null,
+      outsideTraining: [],
+    },
+    sessions: [reportSession(when, sets)],
+    outside: [],
+    now: zonedCivilToUtc(2026, 12, 7, "UTC"),
+  };
+}
+
+describe("finish screen after an empty-set confirm", () => {
+  it("opens the recap for a confirmed finish and sends a draft back to the logger", () => {
+    expect(doneScreenDecision(null)).toBe("missing");
+    expect(doneScreenDecision({ status: "draft", sets: [] })).toBe("open-logger");
+    expect(doneScreenDecision({ status: "partial", sets: [] })).toBe("empty-partial");
+    expect(
+      doneScreenDecision({
+        status: "complete",
+        sets: [{ exerciseName: "Farmer carry", completed: true, reps: null, loadValue: null, durationSeconds: null }],
+      }),
+    ).toBe("finish");
+    expect(
+      doneScreenDecision({
+        status: "complete",
+        sets: [{ exerciseName: "Goblet squat", completed: false, reps: null, loadValue: null }],
+      }),
+    ).toBe("open-logger");
   });
 });
 
