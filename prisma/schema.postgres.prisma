@@ -171,6 +171,10 @@ model Profile {
   currentWeight              Float?
   goalWeight                 Float?
   sessionLengthMin           Int?
+  /// Opt-in heavier targets on the plan. Off until this member turns it on.
+  moreIntensity              Boolean   @default(false)
+  /// Set when they dismiss the note that offers More intensity. Not an auto-enable.
+  moreIntensityNoteDismissedAt DateTime?
   trainingLocation           String    @default("")
   competitionStatus          String    @default("")
   /// Calendar day stored at UTC noon so the YYYY-MM-DD digits do not shift across zones.
@@ -1640,4 +1644,16 @@ model WaitlistSignup {
 
   @@index([createdAt])
   @@map("waitlist_signups")
+}
+
+/// Coach decision on a low-confidence library clip. Cleared can enter swaps. Held stays out.
+model ClipReviewDecision {
+  id           String   @id @default(cuid())
+  exerciseId   String   @unique
+  decision     String
+  decidedById  String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([decision])
 }

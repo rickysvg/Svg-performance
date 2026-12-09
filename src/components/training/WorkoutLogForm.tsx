@@ -95,9 +95,9 @@ import { APP_TIMEZONE, formatDateTimeLocal } from "@/lib/timezone";
 import { dropEmptyPlanBikeRows, planRowsForLoggedSets, restoreLoggerSets } from "@/lib/logger-sets";
 import { gymExerciseKey } from "@/lib/gym-exercise";
 import {
+  emptyCheckConfirmCopy,
   isDistanceDose,
-  planWorkFromText,
-  repsTextFromPrescriptionKey,
+  isEmptyCheckedSet,
   setHasLoggedWork,
   setIsUntickedPrefill,
   withEntryTick,
@@ -633,6 +633,8 @@ export function WorkoutLogForm({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [appliedPhase, setAppliedPhase] = useState<"server" | "client">("server");
   const formRef = useRef<HTMLFormElement>(null);
+  const emptyConfirmedRef = useRef(false);
+  const [emptyPrompt, setEmptyPrompt] = useState(0);
   const bikeRideSeconds = useRef(new Map<string, number>());
   const saveErrorRef = useRef<HTMLDivElement>(null);
   const setsRef = useRef<WorkoutSet[]>([]);
@@ -1227,28 +1229,8 @@ export function WorkoutLogForm({
     }
     const rawDuration = bike && completed ? loggedBikeSeconds(exerciseName, target?.prescriptionKey) : undefined;
     const durationSeconds = rawDuration == null ? undefined : Math.min(3600, Math.max(1, rawDuration));
-    const planned = session.programDay?.exercises.find(
-      (row) => gymExerciseKey(row.name) === gymExerciseKey(exerciseName),
-    );
-    const fromPlan = planWorkFromText(planned?.reps);
-    const fromKey = planWorkFromText(repsTextFromPrescriptionKey(target?.prescriptionKey));
-    const planWork = fromPlan.reps != null || fromPlan.seconds != null ? fromPlan : fromKey;
-    const distancePlan =
-      isDistanceDose(planned?.reps || "") ||
-      isDistanceDose(repsTextFromPrescriptionKey(target?.prescriptionKey));
-    const timedFill = isDurationMode(mode) || bike;
-    const emptyTick =
-      completed &&
-      !setHasLoggedWork({
-        reps: target?.reps,
-        loadValue: target?.loadValue,
-        durationSeconds: durationSeconds ?? target?.durationSeconds,
-      });
-    const fillReps = emptyTick && !timedFill && planWork.reps != null;
-    const fillSeconds = planWork.seconds ?? (timedFill ? planWork.reps : null);
-    const fillTime =
-      !distancePlan && emptyTick && timedFill && durationSeconds == null && fillSeconds != null;
     setActiveName(exerciseName);
+    // Checking a set does not copy the plan into the boxes. They stay empty until typed.
     const nextSets = sets.map((set) =>
       set.id === setId
         ? {
@@ -1256,8 +1238,6 @@ export function WorkoutLogForm({
             completed,
             skipped: !completed,
             ...(durationSeconds != null ? { durationSeconds } : {}),
-            ...(fillReps ? { reps: planWork.reps } : {}),
-            ...(fillTime ? { durationSeconds: fillSeconds } : {}),
           }
         : set,
     );
@@ -1482,6 +1462,15 @@ export function WorkoutLogForm({
         ref={formRef}
         action={action}
         className="min-w-0 max-w-full space-y-5"
+        onSubmit={(event) => {
+          const submitter = (event.nativeEvent as SubmitEvent).submitter;
+          const intent = submitter instanceof HTMLButtonElement ? submitter.value : "";
+          if (intent !== "complete" || emptyConfirmedRef.current) return;
+          const count = setsRef.current.filter((set) => isEmptyCheckedSet(set)).length;
+          if (count === 0) return;
+          event.preventDefault();
+          setEmptyPrompt(count);
+        }}
         onKeyDown={(event) => {
           if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
           const target = event.target;
@@ -2410,6 +2399,7 @@ export function WorkoutLogForm({
               exercises={saveExercises}
             />
           ) : null}
+          <input type="hidden" name="confirmEmpty" defaultValue="" />
           <button
             type="submit"
             name="intent"
@@ -2437,6 +2427,50 @@ export function WorkoutLogForm({
           ) : null}
         </div>
       </form>
+      {emptyPrompt > 0 ? (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:items-center sm:pb-6">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="empty-check-title"
+            data-empty-check-confirm
+            className="w-full max-w-sm rounded-3xl bg-card px-5 py-5"
+          >
+            <p id="empty-check-title" className="text-base font-semibold">
+              {emptyCheckConfirmCopy(emptyPrompt)}
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                type="button"
+                data-empty-check-done
+                onClick={() => {
+                  emptyConfirmedRef.current = true;
+                  const form = formRef.current;
+                  const field = form?.querySelector<HTMLInputElement>('[name="confirmEmpty"]');
+                  if (field) field.value = "yes";
+                  const save = form?.querySelector<HTMLButtonElement>("[data-save-workout]");
+                  setEmptyPrompt(0);
+                  if (form && save) form.requestSubmit(save);
+                }}
+                className="touch-target w-full rounded-full bg-accent text-base font-semibold text-black"
+              >
+                Done
+              </button>
+              <button
+                type="button"
+                data-empty-check-back
+                onClick={() => {
+                  emptyConfirmedRef.current = false;
+                  setEmptyPrompt(0);
+                }}
+                className="touch-target w-full rounded-full border border-line text-sm"
+              >
+                Go back
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {moreOpen ? (
         <div

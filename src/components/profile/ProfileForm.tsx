@@ -22,6 +22,7 @@ import {
 import { OutsideTrainingFields } from "@/components/profile/OutsideTrainingFields";
 import { defaultLiftDays, resolveOutsideDays } from "@/lib/member-plan";
 import { formatDateOnly } from "@/lib/date-only";
+import { moreIntensityVisible } from "@/lib/more-intensity";
 import type { ProfileRecord } from "@/lib/profile";
 import { timezoneSelectOptions } from "@/lib/timezone";
 
@@ -33,7 +34,11 @@ export function ProfileForm({
   email?: string | null;
 }) {
   const [trainingFocus, setTrainingFocus] = useState(profile.trainingFocus || "martial_arts_sc");
+  const [experienceLevel, setExperienceLevel] = useState(profile.experienceLevel);
+  const [competitionStatus, setCompetitionStatus] = useState(profile.competitionStatus);
+  const [moreIntensity, setMoreIntensity] = useState(profile.moreIntensity);
   const [dayError, setDayError] = useState("");
+  const showMoreIntensity = moreIntensityVisible({ experienceLevel, competitionStatus });
   const [state, action, pending] = useActionState(
     saveProfileAction,
     {} as ProfileActionState,
@@ -168,7 +173,8 @@ export function ProfileForm({
         <select
           data-testid="profile-experience-level"
           name="experienceLevel"
-          defaultValue={profile.experienceLevel}
+          value={experienceLevel}
+          onChange={(event) => setExperienceLevel(event.target.value)}
           className="mt-1 w-full rounded-xl border border-line bg-background px-3 py-3"
         >
           {EXPERIENCE_LEVELS.map((level) => (
@@ -178,6 +184,26 @@ export function ProfileForm({
           ))}
         </select>
       </label>
+
+      {showMoreIntensity ? (
+        <label className="flex items-start gap-3 rounded-xl border border-line px-3 py-3 text-sm">
+          <input
+            data-testid="profile-more-intensity"
+            type="checkbox"
+            name="moreIntensity"
+            value="on"
+            checked={moreIntensity}
+            onChange={(event) => setMoreIntensity(event.target.checked)}
+            className="mt-0.5 h-5 w-5 accent-accent"
+          />
+          <span>
+            <span className="font-medium">More intensity</span>
+            <span className="mt-1 block text-xs text-muted">
+              Heavier targets on the plan. Off until you turn it on. Typical session length still caps the day at 60 minutes.
+            </span>
+          </span>
+        </label>
+      ) : null}
 
       <fieldset>
         <legend className="text-sm font-medium">Training focus</legend>
@@ -473,7 +499,8 @@ export function ProfileForm({
                   type="radio"
                   name="competitionStatus"
                   value={item.value}
-                  defaultChecked={profile.competitionStatus === item.value}
+                  checked={competitionStatus === item.value}
+                  onChange={() => setCompetitionStatus(item.value)}
                   className="h-5 w-5 accent-accent"
                 />
                 {item.label}

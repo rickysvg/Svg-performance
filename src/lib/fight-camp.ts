@@ -187,8 +187,10 @@ export async function activePlanWeekIndex(
   date: Date,
   timeZone: string,
   anchor?: Date | null,
+  /** Entitlement is checked on this clock. A future preview date must not hide camp. */
+  entitlementNow: Date = date,
 ) {
-  const camp = await getActiveCampSnapshot(userId, date, timeZone);
+  const camp = await getActiveCampSnapshot(userId, date, timeZone, entitlementNow);
   if (camp) {
     const campWeek = campPlanWeekIndex(camp);
     if (campWeek != null) return { weekIndex: campWeek, camp };
@@ -485,8 +487,10 @@ export async function getActiveCampSnapshot(
   userId: string,
   now: Date,
   timeZone: string,
+  /** When set, Pro access is checked on this instant and `now` is only the plan date. */
+  entitlementNow?: Date,
 ): Promise<CampSnapshot | null> {
-  const allowed = await canUseFeature(userId, "fight_camp", now);
+  const allowed = await canUseFeature(userId, "fight_camp", entitlementNow ?? now);
   if (!allowed) return null;
   const row = await getFightCampRow(userId);
   if (!row || row.status !== "active" || !isTemplateWeeks(row.templateWeeks)) return null;

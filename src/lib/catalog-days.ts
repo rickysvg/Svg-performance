@@ -294,14 +294,14 @@ function monday(block: MesoBlock) {
           name: "Farmer carry",
           intent: "Tall, packed",
           slot: "density",
-          notes: "8-min density block with the neck matrix. Add a round in week 2 and week 3 if the walk stays tall.",
+          notes: "8-min density block with the neck matrix. Add a round in week 2 if the walk stays tall. Week 3 keeps that round.",
           weeks: wave(
             ["30 m", "30 m", "30 m"],
             ["2-3", "2-3", "2-3"],
             "Heavy. Short quick steps.",
             45,
             ["~50% of bodyweight per hand", "~55% of bodyweight per hand", "~60% of bodyweight per hand"],
-            [4, 5, 6],
+            [4, 5, 5],
           ),
         }),
         lift({
@@ -482,7 +482,7 @@ function thursday(block: MesoBlock) {
             "One side loaded.",
             45,
             undefined,
-            [4, 5, 6],
+            [4, 5, 5],
           ),
         }),
         lift({

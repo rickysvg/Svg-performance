@@ -7,7 +7,9 @@ import {
   persistDetectedTimeZone,
   saveCoachChoiceForUser,
   setCoachMotivationForUser,
+  dismissMoreIntensityNoteForUser,
   setLeaderboardOptInForUser,
+  setMoreIntensityForUser,
   setWeightAccessForUser,
   updateProfileForUser,
 } from "@/lib/profile";
@@ -57,6 +59,7 @@ export async function saveProfileAction(
       currentWeight: nullableNumber("currentWeight"),
       goalWeight: nullableNumber("goalWeight"),
       sessionLengthMin: nullableNumber("sessionLengthMin"),
+      moreIntensity: formData.get("moreIntensity") === "on",
       trainingLocation: String(formData.get("trainingLocation") ?? ""),
       competitionStatus: String(formData.get("competitionStatus") ?? ""),
       nextFightDate: fightRaw === "" ? null : fightRaw,
@@ -92,6 +95,19 @@ export async function saveCoachChoiceAction(formData: FormData) {
     coachingStyle: String(formData.get("coachingStyle") ?? ""),
   });
   revalidatePath("/", "layout");
+}
+
+export async function enableMoreIntensityAction() {
+  const user = await requireUserOrThrow();
+  await setMoreIntensityForUser(user.id, true);
+  revalidatePath("/training", "layout");
+  revalidatePath("/profile");
+}
+
+export async function dismissMoreIntensityNoteAction() {
+  const user = await requireUserOrThrow();
+  await dismissMoreIntensityNoteForUser(user.id);
+  revalidatePath("/training", "layout");
 }
 
 export async function dismissCoachChoiceAction() {

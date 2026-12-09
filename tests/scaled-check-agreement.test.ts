@@ -823,6 +823,7 @@ describe("scaled dose agreement", () => {
       performedAt: started.performedAt,
       notes: "",
       status: "complete",
+      confirmEmptyChecks: true,
       sets: started.sets.map((set) => ({
         exerciseName: set.exerciseName,
         setNumber: set.setNumber,
@@ -839,7 +840,7 @@ describe("scaled dose agreement", () => {
       (set) => set.exerciseName === target!.exerciseName && set.setNumber === target!.setNumber,
     );
     expect(stored?.completed).toBe(true);
-    expect(stored?.reps).toBeGreaterThan(0);
+    expect(stored?.reps).toBeNull();
     expect(stored?.loadValue).toBeNull();
     await expect(
       updateWorkoutSessionForUser({
@@ -860,6 +861,27 @@ describe("scaled dose agreement", () => {
           },
         ],
       }),
-    ).rejects.toThrow(/empty check/i);
+    ).rejects.toThrow(/no numbers/i);
+    const confirmed = await updateWorkoutSessionForUser({
+      userId: user.id,
+      workoutId: started.id,
+      title: started.title,
+      performedAt: started.performedAt,
+      notes: "",
+      status: "complete",
+      confirmEmptyChecks: true,
+      sets: [
+        {
+          exerciseName: "Empty check",
+          setNumber: 1,
+          reps: null,
+          loadValue: null,
+          loadUnit: "lb",
+          completed: true,
+        },
+      ],
+    });
+    expect(confirmed.sets[0]?.completed).toBe(true);
+    expect(confirmed.sets[0]?.reps).toBeNull();
   });
 });

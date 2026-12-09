@@ -189,7 +189,7 @@ describe("QA Oct 21 saved logs", () => {
     );
     expect(wednesdayCard?.status).not.toBe("complete");
     expect(wednesdayCard?.subtitle).not.toContain("Logged this day");
-    expect(wednesdayCard?.setCountLabel).toBe("34/36 sets · Partial");
+    expect(wednesdayCard?.setCountLabel).toBe("34/35 sets · Partial");
     expect(thursdayCard?.status).not.toBe("complete");
     expect(mondayLift?.subtitle).toContain("· Missed");
     const monday = mondayOfZoned(wednesday, "America/Denver");

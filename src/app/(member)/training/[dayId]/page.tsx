@@ -3,12 +3,12 @@ import { notFound } from "next/navigation";
 import { memberFacingTitle } from "@/lib/member-copy";
 import { requireUser } from "@/lib/session";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
-import { getProgramDayById } from "@/lib/programs";
+import { getProgramDayById, getProgramDayByNumber } from "@/lib/programs";
+import { previewPlanForDate } from "@/lib/plan-preview";
 import { listResumableSessionsForUser, sessionMatchesPlannedDay } from "@/lib/workouts";
 import { openLogsByProgramDay } from "@/lib/today-start";
 import { calendarPlanDoses } from "@/lib/calendar";
 import { dayKey, zonedCivilToUtc } from "@/lib/timezone";
-import { planWeekIndex } from "@/lib/week-plan";
 import { loggedSessionView } from "@/lib/logged-session-view";
 import { loggedNameMatchesPlanned, setIsTicked } from "@/lib/logged-work";
 import { sessionCompletionDay } from "@/lib/performed-at";
@@ -16,6 +16,8 @@ import { prisma } from "@/lib/prisma";
 import { ContinueWorkoutButton } from "@/components/training/ContinueWorkoutButton";
 import { PendingWorkoutLink } from "@/components/training/PendingWorkoutControl";
 import { scaleBandFromPrefs, scaleCopy, scaleProgramDay } from "@/lib/training-scale";
+import { moreIntensityPlanContext } from "@/lib/more-intensity-plan";
+import { MoreIntensityOffer } from "@/components/training/MoreIntensityOffer";
 import { activePlanWeekIndex, campPlanWeekIndex } from "@/lib/fight-camp";
 import { DEMO_PROGRAM_SLUG, DEMO_SKILL_PROGRAM_SLUG } from "@/lib/programs";
 import { isPlyoStrengthDay } from "@/lib/mesocycle";
@@ -39,7 +41,7 @@ import { bagFocusLines } from "@/lib/bag-themes";
 import { MethodExplainer } from "@/components/training/MethodExplainer";
 import { RirHint } from "@/components/training/RirHint";
 import { hasRirCue } from "@/lib/rir";
-import { isDeloadWeekIndex, DELOAD_LABEL } from "@/lib/training-cycle";
+import { isDeloadWeekIndex, isTestingWeekIndex, DELOAD_LABEL, TESTING_LABEL } from "@/lib/training-cycle";
 import { BikeZoneNote } from "@/components/training/BikeZoneNote";
 import { bikeZoneForDayNumber } from "@/lib/train-extras";
 import { beginnerPlyoBlock, floorPlyoBlock, plyoBlockFor, PLYO_MINUTES } from "@/lib/training-emphasis";
@@ -75,20 +77,46 @@ export default async function TrainingDayPage({
   });
   const tz = await timeZoneForUser(user.id, profile?.timeZone ?? null);
   const now = new Date();
+  const intensityPromise = moreIntensityPlanContext({
+    userId: user.id,
+    dayKey: dayKey(now, tz),
+    profile,
+  });
   const onDay = typeof on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(on) ? on : null;
   const onParts = onDay ? onDay.split("-").map(Number) : [];
   const scaleMoment =
     onParts.length === 3 && onParts.every((part) => Number.isFinite(part))
       ? zonedCivilToUtc(onParts[0]!, onParts[1]!, onParts[2]!, tz)
       : now;
-  const planned = await activePlanWeekIndex(user.id, now, tz, profile?.onboardingCompletedAt ?? null);
+  const planned = await activePlanWeekIndex(
+    user.id,
+    scaleMoment,
+    tz,
+    profile?.onboardingCompletedAt ?? null,
+    now,
+  );
   const camp = planned.camp;
   const campWeek = camp ? campPlanWeekIndex(camp) : null;
-  const weekIndex =
-    campWeek ?? planWeekIndex(scaleMoment, tz, profile?.onboardingCompletedAt ?? null);
+  const intensity = await intensityPromise;
   let day;
+  let weekIndex = planned.weekIndex;
   try {
-    const raw = await getProgramDayById(dayId);
+    let raw = await getProgramDayById(dayId);
+    const preview = onDay
+      ? previewPlanForDate({
+          openedDayNumber: raw.dayNumber,
+          date: scaleMoment,
+          timeZone: tz,
+          anchor: profile?.onboardingCompletedAt ?? null,
+          campWeekIndex: campWeek,
+          campPhase: camp?.phase ?? null,
+        })
+      : null;
+    if (preview && preview.dayNumber !== raw.dayNumber) {
+      const dated = await getProgramDayByNumber(raw.programId, preview.dayNumber);
+      if (dated) raw = dated;
+    }
+    weekIndex = preview?.weekIndex ?? planned.weekIndex;
     const weightAccess = normalizeWeightAccess(profile?.weightAccess);
     day = scaleProgramDay(raw, {
       band,
@@ -96,6 +124,7 @@ export default async function TrainingDayPage({
       weightAccess,
       weekIndex,
       campPhase: camp?.phase ?? null,
+      moreIntensity: intensity.prefs,
     });
   } catch {
     notFound();
@@ -302,6 +331,15 @@ export default async function TrainingDayPage({
         {deload ? (
           <p className="rounded-2xl bg-accent px-4 py-3 text-sm text-black">{DELOAD_LABEL}</p>
         ) : null}
+        {camp?.phase === "taper" ? (
+          <p className="rounded-2xl bg-accent px-4 py-3 text-sm text-black">
+            Fight week. Less volume. Keep the speed.
+          </p>
+        ) : null}
+        {isTestingWeekIndex(weekIndex) && camp?.phase !== "taper" ? (
+          <p className="rounded-2xl border border-line px-4 py-3 text-sm">{TESTING_LABEL}</p>
+        ) : null}
+        <MoreIntensityOffer show={intensity.showOffer} />
 
         {matched?.partial ? (
           <div className="space-y-2">
