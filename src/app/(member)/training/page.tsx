@@ -150,7 +150,7 @@ export default async function TrainingPage({
   });
   const band = levelOverride ?? profileBand;
   const fromProfile = Boolean(profile?.experienceLevel) && !levelOverride;
-  const campOn = Boolean(camp && camp.weightClass.trim());
+  const campOn = Boolean(camp);
   const campWeekIndex = campPlanWeekIndex(camp);
   if (campWeekIndex != null) prefs.forcedWeekIndex = campWeekIndex;
   const weekIndex = campWeekIndex ?? planWeekIndex(selected, tz, profile?.onboardingCompletedAt);
@@ -451,7 +451,9 @@ export default async function TrainingPage({
         fightDate={camp?.fightDateKey ?? ""}
         weightClass={camp?.weightClass ?? ""}
         summary={
-          campOn && camp ? `${camp.fightDateLabel} · ${camp.weightClass}` : ""
+          campOn && camp
+            ? [camp.fightDateLabel, camp.weightClass].filter(Boolean).join(" · ")
+            : ""
         }
       />
 

@@ -15,6 +15,7 @@ import {
 } from "@/lib/onboarding";
 import { getHomeToday } from "@/lib/home";
 import { DEMO_NUTRITION_TARGETS } from "@/lib/constants";
+import { formatDateOnly } from "@/lib/date-only";
 import { sendCoachMessage } from "@/lib/coach/chat";
 import { makeUser, resetDatabase } from "./helpers";
 
@@ -253,13 +254,13 @@ describe("onboarding gate and persistence", () => {
         sessionLengthMin: 45,
         trainingLocation: "gym",
         competitionStatus: "amateur",
-        nextFightDate: new Date(2026, 10, 8),
+        nextFightDate: "2026-11-08",
         coachingTone: "tough",
         obstacles: ["consistency"],
       }),
     ).rejects.toBeInstanceOf(AppError);
 
-    const fightDate = new Date(2026, 10, 8);
+    const fightDate = "2026-11-08";
     const saved = await saveDeepOnboardingForUser(user.id, {
       currentWeight: 182,
       goalWeight: 174,
@@ -277,7 +278,7 @@ describe("onboarding gate and persistence", () => {
     expect(saved.sessionLengthMin).toBe(45);
     expect(saved.trainingLocation).toBe("gym");
     expect(saved.competitionStatus).toBe("amateur");
-    expect(saved.nextFightDate?.toDateString()).toBe(fightDate.toDateString());
+    expect(formatDateOnly(saved.nextFightDate)).toBe(fightDate);
     expect(saved.coachingTone).toBe("tough");
     expect(saved.obstacles).toEqual(["consistency", "time"]);
     expect(saved.calorieTarget).toBe(DEMO_NUTRITION_TARGETS.calories);
@@ -315,7 +316,7 @@ describe("onboarding gate and persistence", () => {
     expect(edited.sessionLengthMin).toBe(60);
     expect(edited.trainingLocation).toBe("both");
     expect(edited.competitionStatus).toBe("none");
-    expect(edited.nextFightDate).toBeNull();
+    expect(formatDateOnly(edited.nextFightDate)).toBe(fightDate);
     expect(edited.coachingTone).toBe("encouraging");
     expect(edited.obstacles).toEqual(["recovery"]);
     expect(edited.currentWeight).toBe(182);

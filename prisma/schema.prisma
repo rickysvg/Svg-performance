@@ -173,6 +173,7 @@ model Profile {
   moreIntensityNoteDismissedAt DateTime?
   trainingLocation           String    @default("")
   competitionStatus          String    @default("")
+  /// Calendar day stored at UTC noon so the YYYY-MM-DD digits do not shift across zones.
   nextFightDate              DateTime?
   coachingTone               String    @default("")
   /** SVG Coach portrait id. Empty or unknown uses Skye. */

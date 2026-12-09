@@ -96,7 +96,7 @@ export default async function TrainingDayPage({
     now,
   );
   const camp = planned.camp;
-  const campWeek = camp && camp.weightClass.trim() ? campPlanWeekIndex(camp) : null;
+  const campWeek = camp ? campPlanWeekIndex(camp) : null;
   const intensity = await intensityPromise;
   let day;
   let weekIndex = planned.weekIndex;

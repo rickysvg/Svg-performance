@@ -20,6 +20,7 @@ import {
 } from "@/lib/profile";
 import { coachChangedAtOnSwitch, isAiCoachId, isCoachingStyle } from "@/lib/coaches";
 import { parseAthleteImagery } from "@/lib/athlete-imagery";
+import { dateOnlyToUtcNoon, formatDateOnly, parseDateOnly } from "@/lib/date-only";
 import {
   isScOnly,
   normalizeTrainingFocus,
@@ -323,7 +324,8 @@ export type DeepOnboardingInput = {
   sessionLengthMin: number | null;
   trainingLocation: string;
   competitionStatus: string;
-  nextFightDate: Date | null;
+  /** YYYY-MM-DD, or null when the member left the fight date blank. */
+  nextFightDate: string | null;
   coachingTone: string;
   obstacles: string[];
 };
@@ -366,12 +368,13 @@ export function validateDeepOnboardingInput(
   const obstacles = input.obstacles.filter((item) =>
     OBSTACLE_OPTIONS.some((option) => option.value === item),
   );
-  let nextFightDate = input.nextFightDate;
-  if (nextFightDate && Number.isNaN(nextFightDate.getTime())) {
-    throw new AppError("ONBOARDING", "Use a real next-fight date or leave it blank.");
-  }
-  if (competitionStatus === "none" || competitionStatus === "") {
-    nextFightDate = null;
+  let nextFightDate: string | null = null;
+  if (input.nextFightDate) {
+    const key = parseDateOnly(input.nextFightDate);
+    if (!key) {
+      throw new AppError("ONBOARDING", "Use a real next-fight date or leave it blank.");
+    }
+    nextFightDate = key;
   }
   return {
     currentWeight: parseOptionalWeight(input.currentWeight, units, "Current body weight"),
@@ -402,12 +405,19 @@ export async function saveDeepOnboardingForUser(userId: string, input: DeepOnboa
       sessionLengthMin: data.sessionLengthMin,
       trainingLocation: data.trainingLocation,
       competitionStatus: data.competitionStatus,
-      nextFightDate: data.nextFightDate,
+      nextFightDate: data.nextFightDate ? dateOnlyToUtcNoon(data.nextFightDate) : null,
       coachingTone: data.coachingTone,
       obstaclesJson: JSON.stringify(data.obstacles),
       onboardingDeepCompletedAt: existing.onboardingDeepCompletedAt ?? new Date(),
     },
   });
+  const { applyProfileFightDateToCamp } = await import("@/lib/fight-camp");
+  await applyProfileFightDateToCamp(
+    userId,
+    data.nextFightDate,
+    new Date(),
+    existing.timeZone,
+  );
   return toProfileRecord(row);
 }
 
@@ -431,14 +441,13 @@ export function trainingLocationHint(location: string) {
   return "";
 }
 
-export function competitionNote(status: string, nextFightDate: Date | null) {
+export function competitionNote(status: string, nextFightDate: Date | string | null) {
   if (status !== "amateur" && status !== "pro") {
     return "";
   }
   const label = status === "pro" ? "Pro" : "Amateur";
-  const date = nextFightDate
-    ? ` Next fight on file: ${nextFightDate.toLocaleDateString()}.`
-    : "";
+  const key = formatDateOnly(nextFightDate);
+  const date = key ? ` Next fight on file: ${key}.` : "";
   return `${label} status is saved for later fight-camp tools.${date} This app still does not run a fight camp.`;
 }
 

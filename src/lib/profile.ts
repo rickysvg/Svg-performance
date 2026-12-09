@@ -13,7 +13,8 @@ import {
   WEEKDAYS,
 } from "@/lib/constants";
 import { APP_LOAD_UNIT, bodyWeightInLb, isLoadUnit, type LoadUnit } from "@/lib/units";
-import { isValidTimeZone, resolveRequestTimeZone } from "@/lib/timezone";
+import { dateOnlyToUtcNoon, parseDateOnly } from "@/lib/date-only";
+import { APP_TIMEZONE, isValidTimeZone, resolveRequestTimeZone } from "@/lib/timezone";
 import { mergeSeenBadgeUnlocks, parseSeenBadgeUnlocks } from "@/lib/badge-unlocks";
 import { toE164 } from "@/lib/gymdesk/crypto";
 import { matchUserToGymdesk } from "@/lib/gymdesk/match";
@@ -316,7 +317,8 @@ export async function updateProfileForUser(
     moreIntensity?: boolean;
     trainingLocation?: string;
     competitionStatus?: string;
-    nextFightDate?: Date | null;
+    /** YYYY-MM-DD, or null to clear. Omitted leaves the saved day alone. */
+    nextFightDate?: string | null;
     coachingTone?: string;
     aiCoachId?: string;
     coachingStyle?: string;
@@ -436,12 +438,23 @@ export async function updateProfileForUser(
       : COMPETITION_STATUS_OPTIONS.some((item) => item.value === input.competitionStatus)
         ? input.competitionStatus
         : existing.competitionStatus;
-  const nextFightDate =
-    input.nextFightDate === undefined
-      ? existing.nextFightDate
-      : competitionStatus === "none" || competitionStatus === ""
-        ? null
-        : input.nextFightDate;
+  let nextFightDate = existing.nextFightDate;
+  let fightDateKey: string | null | undefined;
+  if (input.nextFightDate !== undefined) {
+    const raw = input.nextFightDate?.trim() ?? "";
+    if (raw === "") {
+      nextFightDate = null;
+      fightDateKey = null;
+    } else {
+      const key = parseDateOnly(raw);
+      const stored = key ? dateOnlyToUtcNoon(key) : null;
+      if (!key || !stored) {
+        throw new AppError("PROFILE", "Enter a real next fight date, or leave it blank.");
+      }
+      nextFightDate = stored;
+      fightDateKey = key;
+    }
+  }
 
   const calorieTarget = parseTarget(
     input.calorieTarget,
@@ -472,6 +485,15 @@ export async function updateProfileForUser(
     "Fat",
   );
 
+  const timeZone =
+    input.timeZone === undefined
+      ? existing.timeZone
+      : input.timeZone.trim() === ""
+        ? ""
+        : isValidTimeZone(input.timeZone)
+          ? input.timeZone
+          : existing.timeZone;
+
   const row = await prisma.profile.update({
     where: { userId },
     data: {
@@ -486,14 +508,7 @@ export async function updateProfileForUser(
       hoursPerWeek,
       sessionsPerWeek,
       preferredUnits,
-      timeZone:
-        input.timeZone === undefined
-          ? existing.timeZone
-          : input.timeZone.trim() === ""
-            ? ""
-            : isValidTimeZone(input.timeZone)
-              ? input.timeZone
-              : existing.timeZone,
+      timeZone,
       claimsGymMembership: Boolean(input.claimsGymMembership),
       phoneE164:
         input.phone === undefined
@@ -615,6 +630,11 @@ export async function updateProfileForUser(
       // Never allow a member to self-verify gym membership.
     },
   });
+
+  if (input.nextFightDate !== undefined) {
+    const { applyProfileFightDateToCamp } = await import("@/lib/fight-camp");
+    await applyProfileFightDateToCamp(userId, fightDateKey ?? null, new Date(), timeZone || APP_TIMEZONE);
+  }
 
   if (isGymdeskSyncEnabled() && input.phone !== undefined) {
     await matchUserToGymdesk(userId).catch(() => undefined);

@@ -6,10 +6,10 @@ import {
   type BodyMetricActionState,
 } from "@/app/actions/body-metrics";
 import { StatusBanner } from "@/components/StatusBanner";
+import { formatDateOnly } from "@/lib/date-only";
 
 function dateValue(value: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+  return formatDateOnly(value);
 }
 
 export function PhotoEditForm({

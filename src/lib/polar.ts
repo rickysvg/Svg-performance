@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { dateOnlyToUtcNoon } from "@/lib/date-only";
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/errors";
 
@@ -245,7 +246,7 @@ export async function fetchPolarNightlyRecharge(
     const bpm = Number(record.heart_rate_avg ?? record.heartRateAvg ?? 0);
     const dateRaw = String(record.date ?? "");
     if (!bpm || !dateRaw) continue;
-    const date = new Date(`${dateRaw}T12:00:00`);
+    const date = dateOnlyToUtcNoon(dateRaw) ?? new Date(dateRaw);
     if (Number.isNaN(date.getTime())) continue;
     samples.push({ date, bpm: Math.round(bpm) });
   }

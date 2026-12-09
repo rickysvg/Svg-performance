@@ -13,6 +13,7 @@ function refreshCamp() {
   revalidatePath("/fight-camp");
   revalidatePath("/home");
   revalidatePath("/training");
+  revalidatePath("/profile");
 }
 
 function nextAfterCamp(formData: FormData) {

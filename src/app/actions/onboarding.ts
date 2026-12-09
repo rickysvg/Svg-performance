@@ -6,6 +6,7 @@ import {
   getOnboardingStatus,
   saveDeepOnboardingForUser,
 } from "@/lib/onboarding";
+import { parseDateOnly } from "@/lib/date-only";
 import { AppError, publicErrorMessage } from "@/lib/errors";
 import { requireUserOrThrow } from "@/lib/session";
 import { outsideRowsFromForm } from "@/lib/member-plan";
@@ -18,12 +19,14 @@ function optionalNumber(raw: string) {
   return Number(value);
 }
 
-function optionalDate(raw: string) {
+function optionalDateKey(raw: string) {
   const value = raw.trim();
   if (value === "") return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) return new Date(value);
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const key = parseDateOnly(value);
+  if (!key) {
+    throw new AppError("ONBOARDING", "Use a real next-fight date or leave it blank.");
+  }
+  return key;
 }
 
 export async function completeOnboardingAction(
@@ -89,7 +92,7 @@ export async function saveDeepOnboardingAction(
       sessionLengthMin: optionalNumber(String(formData.get("sessionLengthMin") ?? "")),
       trainingLocation: String(formData.get("trainingLocation") ?? ""),
       competitionStatus: String(formData.get("competitionStatus") ?? ""),
-      nextFightDate: optionalDate(String(formData.get("nextFightDate") ?? "")),
+      nextFightDate: optionalDateKey(String(formData.get("nextFightDate") ?? "")),
       coachingTone: String(formData.get("coachingTone") ?? ""),
       obstacles: formData.getAll("obstacles").map(String),
     });

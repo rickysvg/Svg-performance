@@ -37,7 +37,6 @@ export async function saveProfileAction(
       return raw === "" ? null : Number(raw);
     };
     const fightRaw = String(formData.get("nextFightDate") ?? "").trim();
-    const fightMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fightRaw);
     const imageryRaw = formData.get("athleteImagery");
     await updateProfileForUser(user.id, {
       displayName: String(formData.get("displayName") ?? ""),
@@ -63,11 +62,7 @@ export async function saveProfileAction(
       moreIntensity: formData.get("moreIntensity") === "on",
       trainingLocation: String(formData.get("trainingLocation") ?? ""),
       competitionStatus: String(formData.get("competitionStatus") ?? ""),
-      nextFightDate: fightRaw === ""
-        ? null
-        : fightMatch
-          ? new Date(Number(fightMatch[1]), Number(fightMatch[2]) - 1, Number(fightMatch[3]))
-          : new Date(fightRaw),
+      nextFightDate: fightRaw === "" ? null : fightRaw,
       coachingTone: String(formData.get("coachingTone") ?? ""),
       aiCoachId: String(formData.get("aiCoachId") ?? ""),
       coachingStyle: String(formData.get("coachingStyle") ?? ""),
@@ -84,6 +79,7 @@ export async function saveProfileAction(
     revalidatePath("/home");
     revalidatePath("/profile");
     revalidatePath("/training");
+    revalidatePath("/fight-camp");
     revalidatePath("/progress");
     revalidatePath("/coach");
     return { success: "Profile saved." };

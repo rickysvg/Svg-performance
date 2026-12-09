@@ -64,7 +64,7 @@ export function FightCampOptIn({
 
   return (
     <section className="space-y-3" data-fight-camp-opt-in={shown ? "on" : "off"}>
-      <label
+      <div
         data-fight-camp-row
         className="flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-3"
         onClick={(event) => {
@@ -83,32 +83,41 @@ export function FightCampOptIn({
             </span>
           ) : null}
         </span>
-        <span data-fight-camp-switch className="relative inline-flex h-8 w-14 shrink-0 items-center">
-          <input
-            type="checkbox"
-            role="switch"
-            data-testid="training-fight-camp"
-            aria-label="I have a fight coming up"
-            checked={checked}
-            readOnly
-            onKeyDown={(event) => {
-              if (event.key !== " " && event.key !== "Enter") return;
-              event.preventDefault();
-              event.stopPropagation();
-              applyToggle(!checked);
-            }}
-            className="peer sr-only"
+        <button
+          type="button"
+          role="switch"
+          aria-checked={checked}
+          data-fight-camp-switch
+          data-testid="training-fight-camp"
+          aria-label="I have a fight coming up"
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.detail === 0) return;
+            applyToggle(!checked);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== " " && event.key !== "Enter") return;
+            event.preventDefault();
+            event.stopPropagation();
+            applyToggle(!checked);
+          }}
+          className="relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#CBF805]"
+        >
+          <span
+            aria-hidden
+            className={`absolute inset-0 rounded-full ring-1 transition ${
+              checked ? "bg-[#CBF805]/25 ring-[#CBF805]" : "bg-[#0c0e11] ring-[#2a3124]"
+            }`}
           />
           <span
             aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-full bg-[#0c0e11] ring-1 ring-[#2a3124] transition peer-checked:bg-[#CBF805]/25 peer-checked:ring-[#CBF805]"
+            className={`absolute left-1 h-6 w-6 rounded-full transition ${
+              checked ? "translate-x-6 bg-[#CBF805]" : "bg-[#9aa392]"
+            }`}
           />
-          <span
-            aria-hidden
-            className="pointer-events-none absolute left-1 h-6 w-6 rounded-full bg-[#9aa392] transition peer-checked:translate-x-6 peer-checked:bg-[#CBF805]"
-          />
-        </span>
-      </label>
+        </button>
+      </div>
 
       <form data-testid="training-form" ref={cancelRef} action={cancelAction} className="hidden">
         <input type="hidden" name="next" value="/training" />

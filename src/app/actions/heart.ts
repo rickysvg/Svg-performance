@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUserOrThrow } from "@/lib/session";
+import { dateOnlyToUtcNoon, parseDateOnly } from "@/lib/date-only";
 import { publicErrorMessage } from "@/lib/errors";
 import {
   createRestingSampleForUser,
@@ -19,8 +20,9 @@ export type HeartActionState = { error?: string; success?: string };
 
 function parseDate(raw: string) {
   const trimmed = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    return new Date(`${trimmed}T12:00:00`);
+  const key = parseDateOnly(trimmed);
+  if (key) {
+    return dateOnlyToUtcNoon(key) ?? new Date(NaN);
   }
   return new Date(trimmed);
 }

@@ -1,3 +1,4 @@
+import { formatDateOnly } from "@/lib/date-only";
 import { getFightCampRow } from "@/lib/fight-camp";
 import { WEEKDAYS } from "@/lib/constants";
 import { assignWeek, type TrainingWeekday } from "@/lib/member-plan";
@@ -52,9 +53,7 @@ export async function loadOfflineMemberFacts(userId: string): Promise<OfflineMem
     const saved =
       camp?.status === "active" && camp.fightDateKey
         ? camp.fightDateKey
-        : profile.nextFightDate
-          ? profile.nextFightDate.toISOString().slice(0, 10)
-          : null;
+        : formatDateOnly(profile.nextFightDate) || null;
     return {
       fightDate: saved,
       availability: profile.weeklyAvailability ?? [],

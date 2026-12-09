@@ -14,13 +14,8 @@ import {
   SESSION_LENGTH_OPTIONS,
   TRAINING_LOCATION_OPTIONS,
 } from "@/lib/constants";
+import { formatDateOnly } from "@/lib/date-only";
 import type { ProfileRecord } from "@/lib/profile";
-
-function dateInputValue(value: Date | null) {
-  if (!value) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
-}
 
 export function DeepOnboardingForm({ profile }: { profile: ProfileRecord }) {
   const [state, action, pending] = useActionState(
@@ -144,7 +139,7 @@ export function DeepOnboardingForm({ profile }: { profile: ProfileRecord }) {
               data-testid="onboarding-deeper-next-fight-date"
               name="nextFightDate"
               type="date"
-              defaultValue={dateInputValue(profile.nextFightDate)}
+              defaultValue={formatDateOnly(profile.nextFightDate)}
               className="mt-1 w-full rounded-xl border border-line bg-background px-3 py-3"
             />
           </label>
