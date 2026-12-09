@@ -41,6 +41,7 @@ import { effortLoadText, mergeLoadText } from "@/lib/rir";
 import { capSetsForRole, exerciseSetRole, isConditioningIntervalName } from "@/lib/set-budget";
 import { clampSetRestSeconds } from "@/lib/set-rest";
 import { applyMoreIntensity, type MoreIntensityPrefs } from "@/lib/more-intensity";
+import { fitSessionToCap } from "@/lib/session-cap";
 import { memberCopy } from "@/lib/member-copy";
 import { normalizeWeightAccess, type WeightAccess } from "@/lib/weight-access";
 
@@ -1121,22 +1122,24 @@ export function scaleProgramDay<
   },
 ): T {
   const weightAccess = normalizeWeightAccess(input.weightAccess);
-  const exercises = applyMoreIntensity(
-    scaleExercises(day.exercises, {
-      band: input.band,
-      programSlug: input.programSlug,
-      dayNumber: day.dayNumber,
-      weightAccess,
-      weekIndex: input.weekIndex,
-      campPhase: input.campPhase,
-    }),
-    {
-      enabled: input.moreIntensity?.enabled,
-      sessionLengthMin: input.moreIntensity?.sessionLengthMin,
-      logs: input.moreIntensity?.logs,
-      weekIndex: input.weekIndex,
-      campPhase: input.campPhase,
-    },
+  const exercises = fitSessionToCap(
+    applyMoreIntensity(
+      scaleExercises(day.exercises, {
+        band: input.band,
+        programSlug: input.programSlug,
+        dayNumber: day.dayNumber,
+        weightAccess,
+        weekIndex: input.weekIndex,
+        campPhase: input.campPhase,
+      }),
+      {
+        enabled: input.moreIntensity?.enabled,
+        sessionLengthMin: input.moreIntensity?.sessionLengthMin,
+        logs: input.moreIntensity?.logs,
+        weekIndex: input.weekIndex,
+        campPhase: input.campPhase,
+      },
+    ),
   );
   const note = scaleCopy(
     input.band,

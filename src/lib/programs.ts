@@ -51,11 +51,6 @@ const programDayInclude = {
 };
 
 export async function getProgramDayById(dayId: string) {
-  const existing = await prisma.programDay.findUnique({
-    where: { id: dayId },
-    include: programDayInclude,
-  });
-  if (existing) return existing;
   await ensureDemoCatalog();
   const day = await prisma.programDay.findUnique({
     where: { id: dayId },
@@ -65,4 +60,18 @@ export async function getProgramDayById(dayId: string) {
     throw new NotFoundError("That training day was not found.");
   }
   return day;
+}
+
+/** Same program, the day number the calendar uses for this block. Ids stay on the original row. */
+export async function getProgramDayByNumber(programId: string, dayNumber: number) {
+  const existing = await prisma.programDay.findUnique({
+    where: { programId_dayNumber: { programId, dayNumber } },
+    include: programDayInclude,
+  });
+  if (existing) return existing;
+  await ensureDemoCatalog();
+  return prisma.programDay.findUnique({
+    where: { programId_dayNumber: { programId, dayNumber } },
+    include: programDayInclude,
+  });
 }
