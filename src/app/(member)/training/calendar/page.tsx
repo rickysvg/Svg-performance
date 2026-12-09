@@ -42,7 +42,8 @@ import { scaleBandFromPrefs, scaleDemoCatalog, type ScaleBand } from "@/lib/trai
 import { normalizeWeightAccess } from "@/lib/weight-access";
 import { getSessionIntentSeqForUser, getWeekPlanSwapsForUser } from "@/lib/week-plan-swap-store";
 import { easeWeekStripDays } from "@/lib/recovery-ease";
-import { campPlanWeekIndex, getActiveCampSnapshot } from "@/lib/fight-camp";
+import { buildCampSnapshot, campPlanWeekIndex, campWeekLine, getActiveCampSnapshot } from "@/lib/fight-camp";
+import { isTestingWeekIndex, TEST_WEEK_LABEL } from "@/lib/training-cycle";
 import {
   dayMovedPhrase,
   isPlanWeekday,
@@ -222,14 +223,31 @@ export default async function TrainingCalendarPage({
             sessionKeys: workouts.map((item) => item.sessionKey),
             swaps,
           });
+          const dayCamp = camp
+            ? buildCampSnapshot({
+                fightDateKey: camp.fightDateKey,
+                templateWeeks: camp.templateWeeks,
+                todayKey: focusKey,
+                discipline: camp.discipline,
+                weightClass: camp.weightClass,
+              })
+            : null;
+          const campIndex = campPlanWeekIndex(dayCamp);
+          const testWeek =
+            dayCamp && campIndex != null
+              ? dayCamp.phase !== "taper" && isTestingWeekIndex(campIndex)
+              : Boolean(focusPlan.testingWeek);
+          const campLine = campWeekLine(dayCamp);
           return (
             <CalendarFocusGate key={focusKey} dayParam={focusKey}>
               <section data-selected-day-plan className="space-y-2">
-                <p className="font-display text-xs uppercase tracking-wide text-accent">
+                <p className="font-display text-xs uppercase tracking-wide text-accent" data-calendar-day-header>
                   {formatCalendarHeading(focus.date, now, tz)}
                   {statusSuffix}
                   {movedPhrase ? ` · ${movedPhrase}` : ""}
                   {focusPlan.mesoLabel ? ` · ${focusPlan.mesoLabel}` : ""}
+                  {testWeek ? ` · ${TEST_WEEK_LABEL}` : ""}
+                  {campLine ? ` · ${campLine}` : ""}
                 </p>
                 <h2 className="text-lg" data-calendar-day-summary>
                   {focus.summary || focusPlan.summary}
