@@ -20,7 +20,7 @@ import {
   zonedParts,
 } from "@/lib/timezone";
 import type { LoadUnit } from "@/lib/units";
-import { sessionCivilDay, sessionCompletionDay } from "@/lib/performed-at";
+import { sessionCompletionDay, sessionCountDay } from "@/lib/performed-at";
 import { readTimerFieldsByIds } from "@/lib/workout-timer-columns";
 import { bikeCardioDurationSeconds } from "@/lib/workout-complete";
 
@@ -527,7 +527,7 @@ export function summarizePeriod(input: {
 function indexHistory(history: Pick<ReportHistory, "sessions" | "outside" | "timeZone">) {
   const sessionsByDay = new Map<string, ReportSession[]>();
   for (const session of history.sessions) {
-    const key = sessionCivilDay(session, history.timeZone);
+    const key = sessionCountDay(session, history.timeZone);
     const list = sessionsByDay.get(key) ?? [];
     list.push(session);
     sessionsByDay.set(key, list);

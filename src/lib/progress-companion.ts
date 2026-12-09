@@ -21,8 +21,16 @@ import { getProfileForUser, timeZoneForUser, type ProfileRecord } from "@/lib/pr
 import { buildTrainingStreak, plannerPrefsFromProfile, streakQuerySince } from "@/lib/streaks";
 import { type LoadUnit } from "@/lib/units";
 import { loggedSetSome, sessionHasLoggedWork } from "@/lib/logged-work";
-import { civilDayInstant } from "@/lib/performed-at";
+import { sessionCountDay } from "@/lib/performed-at";
+import { zonedCivilToUtc } from "@/lib/timezone";
 import { getLatestBodyMetricsForUser } from "@/lib/body-metrics";
+
+/** Streak input whose local day is the same day reports count. */
+function streakInstant(session: { performedAt: Date }, timeZone: string) {
+  const key = sessionCountDay(session, timeZone);
+  const [year, month, day] = key.split("-").map(Number);
+  return zonedCivilToUtc(year!, month!, day!, timeZone);
+}
 
 const PROGRESS_SET_SELECT = {
   exerciseName: true,
@@ -134,7 +142,7 @@ export async function getCompanionProgress(userId: string, displayUnit: LoadUnit
   const complete = sessions.filter(
     (row) => row.status === "complete" && sessionHasLoggedWork(row.sets),
   );
-  const completedDates = complete.map((row) => civilDayInstant(row.performedAt, tz));
+  const completedDates = complete.map((row) => streakInstant(row, tz));
   const prefs = plannerPrefsFromProfile(profile ?? {});
   const streak = buildTrainingStreak({
     completedDates,
@@ -199,7 +207,7 @@ export async function evaluateBadgesForUser(
   );
   const prefs = plannerPrefsFromProfile(profile ?? {});
   const streak = buildTrainingStreak({
-    completedDates: complete.map((row) => civilDayInstant(row.performedAt, tz)),
+    completedDates: complete.map((row) => streakInstant(row, tz)),
     prefs,
     now,
     timeZone: tz,

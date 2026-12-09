@@ -45,6 +45,7 @@ export function deloadSetCount(sets: number) {
   return Math.max(1, Math.round(safe * 0.6));
 }
 
+export const TEST_WEEK_LABEL = "Test week";
 export const DELOAD_LABEL = "Deload week — same exercises. Log every prescribed set.";
 export const TESTING_LABEL =
   "Testing Week — broad jump, a strength estimate, bike sprint, 5-minute bike, and the mobility check-in. Results are saved and compared.";

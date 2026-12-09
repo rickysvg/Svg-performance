@@ -4,7 +4,8 @@ import { disciplineLabel } from "@/lib/fight-disciplines";
 import { daysBetweenKeys, getFightCampRow } from "@/lib/fight-camp";
 import { assignWeek, type DayRole, type TrainingWeekday } from "@/lib/member-plan";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
-import { dayKey } from "@/lib/timezone";
+import { dayKey, APP_TIMEZONE } from "@/lib/timezone";
+import { sessionCountDay } from "@/lib/performed-at";
 import { listRecentSessionsForUser } from "@/lib/workouts";
 
 const LIMIT_CAP = 180;
@@ -89,13 +90,14 @@ export function formatWeekPlanLine(roles: Record<TrainingWeekday, DayRole>): str
 
 export function formatRecentTraining(
   sessions: Array<{ performedAt: Date; title: string; status?: string | null }>,
+  timeZone = APP_TIMEZONE,
 ): string {
   const done = sessions
     .filter((row) => !row.status || row.status === "complete" || row.status === "partial")
     .slice(0, 3);
   if (done.length === 0) return "Recent training: none logged.";
   const bits = done.map((row) => {
-    const day = row.performedAt.toISOString().slice(0, 10);
+    const day = sessionCountDay(row, timeZone);
     const title = row.title.trim().replace(/\s+/g, " ").slice(0, 48);
     return `${day} ${title}`;
   });
@@ -206,7 +208,7 @@ export async function loadMemberContext(
     let recentTraining = "Recent training: not on file.";
     try {
       const sessions = await listRecentSessionsForUser(userId, 8);
-      recentTraining = formatRecentTraining(sessions);
+      recentTraining = formatRecentTraining(sessions, timeZone);
     } catch {
       recentTraining = "Recent training: not on file.";
     }

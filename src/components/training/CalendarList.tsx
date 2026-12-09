@@ -9,6 +9,7 @@ import { exerciseProgressStateWord } from "@/lib/logged-work";
 import { isBikeLoggerHref } from "@/lib/timer-session";
 import { HoldToMove, usePlanPlacements, useSessionPulls, WorkoutMoveButton } from "@/components/training/WorkoutMove";
 import { SparringLogForm } from "@/components/training/SparringLogForm";
+import { TEST_WEEK_LABEL } from "@/lib/training-cycle";
 
 function weekSessionTally(days: CalendarDay[]) {
   let done = 0;
@@ -210,6 +211,11 @@ export function CalendarList({
               <span className="h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden />
             ) : null}
             {day.heading}
+            {day.testingWeek ? (
+              <span className="font-display text-xs uppercase tracking-wide text-accent" data-test-week>
+                {TEST_WEEK_LABEL}
+              </span>
+            ) : null}
           </h2>
           {day.easeNote || day.coachCheckIn ? (
             <RecoveryNotice

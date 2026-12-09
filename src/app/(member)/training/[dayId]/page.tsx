@@ -41,7 +41,7 @@ import { bagFocusLines } from "@/lib/bag-themes";
 import { MethodExplainer } from "@/components/training/MethodExplainer";
 import { RirHint } from "@/components/training/RirHint";
 import { hasRirCue } from "@/lib/rir";
-import { isDeloadWeekIndex, isTestingWeekIndex, DELOAD_LABEL, TESTING_LABEL } from "@/lib/training-cycle";
+import { isDeloadWeekIndex, isTestingWeekIndex, DELOAD_LABEL, TEST_WEEK_LABEL, TESTING_LABEL } from "@/lib/training-cycle";
 import { BikeZoneNote } from "@/components/training/BikeZoneNote";
 import { bikeZoneForDayNumber } from "@/lib/train-extras";
 import { beginnerPlyoBlock, floorPlyoBlock, plyoBlockFor, PLYO_MINUTES } from "@/lib/training-emphasis";
@@ -307,6 +307,11 @@ export default async function TrainingDayPage({
         <p className="font-display text-xs uppercase tracking-wide text-accent">First</p>
         <div>
           <h1 className="text-2xl leading-tight">{memberFacingTitle(day.title)}</h1>
+          {isTestingWeekIndex(weekIndex) && camp?.phase !== "taper" ? (
+            <p className="font-display mt-1 text-xs uppercase tracking-wide text-accent" data-test-week>
+              {TEST_WEEK_LABEL}
+            </p>
+          ) : null}
           <p className="mt-1 text-sm text-muted">{day.focus}</p>
           <p className="font-display mt-2 text-xs uppercase tracking-wide text-accent">
             {scaleCopy(

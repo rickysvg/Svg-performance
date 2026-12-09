@@ -137,6 +137,8 @@ export type CalendarDay = {
   revertKey?: string;
   /** Weekday name used to place a moved session before the server list catches up. */
   weekday?: string;
+  /** Member or camp week that is a testing week. */
+  testingWeek?: boolean;
 };
 
 export type ProgramDaySummary = {
@@ -690,6 +692,7 @@ async function loadCalendarSchedule(
     const plan = eased.plan;
     day.summary = plan.summary;
     day.active = plan.active;
+    day.testingWeek = Boolean(plan.testingWeek) && dayScale.camp?.phase !== "taper";
     day.movedFrom = plan.movedFrom && plan.movedFrom !== plan.weekday ? plan.movedFrom : undefined;
     day.easeNote = plan.easeNote ?? null;
     day.coachCheckIn = eased.checkIn;

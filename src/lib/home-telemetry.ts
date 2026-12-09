@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { isDurationMode, isLogMode } from "@/lib/exercise-log-mode";
 import { loggedSetSome, setCountsForTotals } from "@/lib/logged-work";
 import { memberFacingTitle } from "@/lib/member-copy";
-import { sessionCivilDay, sessionCompletionDay } from "@/lib/performed-at";
+import { sessionCompletionDay, sessionCountDay } from "@/lib/performed-at";
 import { getProfileForUser } from "@/lib/profile";
 import { buildTrainingStreak, plannerPrefsFromProfile, streakQuerySince } from "@/lib/streaks";
 import { addZonedDays, dayKey, mondayOfZoned, zonedCivilToUtc, APP_TIMEZONE } from "@/lib/timezone";
@@ -304,7 +304,7 @@ export async function getHomeTelemetry(input: {
   ]);
 
   const sessions = weekSessions.map((session) => {
-    const key = sessionCivilDay(session, timeZone);
+    const key = sessionCountDay(session, timeZone);
     const volume = loggedSetVolume(session.sets, displayUnit, session.status);
     const name = memberFacingTitle(session.title).trim();
     return {
@@ -334,7 +334,7 @@ export async function getHomeTelemetry(input: {
       ...weekSessions.flatMap((session) => {
         const rounds = sparringRoundsFromSets(session.sets, session.status);
         if (rounds < 1) return [];
-        return [{ dayKey: sessionCivilDay(session, timeZone), rounds }];
+        return [{ dayKey: sessionCountDay(session, timeZone), rounds }];
       }),
     ],
     streakCurrent: streak.current,

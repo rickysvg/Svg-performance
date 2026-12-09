@@ -259,6 +259,19 @@ export function sameZonedDay(a: Date, b: Date, timeZone: string) {
   return dayKey(a, timeZone) === dayKey(b, timeZone);
 }
 
+/** Today, the previous local calendar day, or another day. Not "24 hours ago". */
+export function localDayRelation(
+  instant: Date,
+  now: Date,
+  timeZone: string,
+): "today" | "yesterday" | "other" {
+  const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
+  const key = dayKey(instant, zone);
+  if (key === dayKey(now, zone)) return "today";
+  if (key === dayKey(addZonedDays(now, -1, zone), zone)) return "yesterday";
+  return "other";
+}
+
 export function mondayOfZoned(date: Date, timeZone: string): Date {
   const start = startOfZonedDay(date, timeZone);
   const weekday = weekdayInZone(start, timeZone);

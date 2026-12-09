@@ -22,9 +22,9 @@ import {
   endOfZonedDay,
   mondayOfZoned,
   sameZonedDay,
-  sundayOfZoned,
   zonedCivilToUtc,
 } from "@/lib/timezone";
+import { sessionCountDay } from "@/lib/performed-at";
 import { listPublishedLessons, listLessonProgressForUser } from "@/lib/lessons";
 import {
   getProfileForUser,
@@ -71,7 +71,7 @@ export type WeeklyActivity = {
 };
 
 function startOfLocalWeek(now = new Date(), timeZone = APP_TIMEZONE) {
-  return sundayOfZoned(now, timeZone);
+  return mondayOfZoned(now, timeZone);
 }
 
 export function weeklyActivityCopy(daysActive: number): string {
@@ -90,13 +90,17 @@ export async function getWeeklyActivity(
   timeZone = APP_TIMEZONE,
 ): Promise<WeeklyActivity> {
   const weekStart = startOfLocalWeek(now, timeZone);
+  const weekEnd = addZonedDays(weekStart, 7, timeZone);
   const [workouts, foods] = await Promise.all([
     prisma.workoutSession.findMany({
       where: {
         userId,
         status: "complete",
         sets: loggedSetSome,
-        performedAt: { gte: weekStart },
+        performedAt: {
+          gte: new Date(weekStart.getTime() - 36 * 60 * 60 * 1000),
+          lt: weekEnd,
+        },
       },
       select: {
         status: true,
@@ -115,18 +119,25 @@ export async function getWeeklyActivity(
       },
     }),
     prisma.nutritionEntry.findMany({
-      where: { userId, eatenAt: { gte: weekStart } },
+      where: { userId, eatenAt: { gte: weekStart, lt: weekEnd } },
       select: { eatenAt: true },
     }),
   ]);
+  const weekKeys = new Set(
+    Array.from({ length: 7 }, (_, index) => zonedDayKey(addZonedDays(weekStart, index, timeZone), timeZone)),
+  );
   const days = new Set<string>();
   for (const row of workouts) {
     if (!sessionCountsAsPlannedCompletion(row, [], prescribedSetTotal(row.programDay?.exercises))) {
       continue;
     }
-    days.add(zonedDayKey(row.performedAt, timeZone));
+    const key = sessionCountDay(row, timeZone);
+    if (weekKeys.has(key)) days.add(key);
   }
-  for (const row of foods) days.add(zonedDayKey(row.eatenAt, timeZone));
+  for (const row of foods) {
+    const key = zonedDayKey(row.eatenAt, timeZone);
+    if (weekKeys.has(key)) days.add(key);
+  }
   const daysActive = days.size;
   return {
     daysActive,

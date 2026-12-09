@@ -20,6 +20,7 @@ import { DifficultyRatingForm } from "@/components/training/DifficultyRatingForm
 import { HrWorkoutForm } from "@/components/heart/HrWorkoutForm";
 import { scaleBandFromPrefs, scaleProgramDay } from "@/lib/training-scale";
 import { activePlanWeekIndex } from "@/lib/fight-camp";
+import { isTestingWeekIndex, TEST_WEEK_LABEL } from "@/lib/training-cycle";
 import { applyGymExerciseName, gymHistoryNames, rekeyGymRecord } from "@/lib/gym-exercise";
 import { listExerciseNotesForUser } from "@/lib/exercise-notes";
 import { alignWorkoutWithSwaps, listSwapsForDay } from "@/lib/exercise-swap-store";
@@ -137,6 +138,14 @@ export default async function WorkoutLogPage({
     tz,
     profile?.onboardingCompletedAt ?? null,
   );
+  const sessionPlan = await activePlanWeekIndex(
+    user.id,
+    new Date(session.performedAt),
+    tz,
+    profile?.onboardingCompletedAt ?? null,
+  );
+  const testingWeek =
+    sessionPlan.camp?.phase !== "taper" && isTestingWeekIndex(sessionPlan.weekIndex);
   const scaledDay = session.programDay
     ? scaleProgramDay(
         {
@@ -238,6 +247,11 @@ export default async function WorkoutLogPage({
           <p className="mt-1 font-display text-xl">
             {finishedView ? "Saved" : "Live session"}
           </p>
+          {testingWeek ? (
+            <p className="font-display text-xs uppercase tracking-wide text-[#CBF805]" data-test-week>
+              {TEST_WEEK_LABEL}
+            </p>
+          ) : null}
         </div>
         <p className="font-telemetry text-xs uppercase tracking-[0.16em] text-[#CBF805]">
           {finishedView ? "Hold" : "Armed"}

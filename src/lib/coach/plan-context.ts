@@ -6,6 +6,7 @@ import { DELOAD_LABEL, TESTING_LABEL, isDeloadWeekIndex, isTestingWeekIndex } fr
 import { convertLoad } from "@/lib/units";
 import { planForDate, planWeekIndex, resolvePlanSessions } from "@/lib/week-plan";
 import { getPreviousLoadsForUser, listRecentSessionsForUser } from "@/lib/workouts";
+import { sessionCountDay } from "@/lib/performed-at";
 
 const PLAN_CONTEXT_CAP = 1200;
 
@@ -132,7 +133,7 @@ export async function buildPlanContext(userId: string, message = ""): Promise<st
     }
 
     for (const session of recent) {
-      const when = session.performedAt.toISOString().slice(0, 10);
+      const when = sessionCountDay(session, timeZone);
       const sample = session.sets
         .slice(0, 2)
         .map((set) => {
