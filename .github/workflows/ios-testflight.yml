@@ -3,10 +3,13 @@
 # Archives the Capacitor iOS app and uploads that build to App Store Connect
 # for TestFlight. It never submits the app for App Review.
 #
-# Signing is cloud-managed. Xcode creates the distribution certificate and
-# provisioning profile with -allowProvisioningUpdates, using an App Store
-# Connect Team API key that has the Admin role. No certificate or profile is
-# stored in the repo or in secrets.
+# Signing needs no registered devices. ios/ci/asc-signing.mjs uses the App Store
+# Connect API key (Admin role) to create an Apple Distribution certificate and an
+# App Store provisioning profile for the app, installs them on the runner, and
+# revokes/deletes both when the run ends. The app target is archived with manual
+# signing; the Swift packages (RevenueCat etc.) keep their default settings. The
+# exported IPA's entitlements are checked before the upload. No certificate or
+# profile is stored in the repo or in secrets.
 #
 # Secrets are not passed to workflows that run from a fork.
 
@@ -102,10 +105,57 @@ jobs:
           echo "BUILD_NUMBER=${build_number}" >> "$GITHUB_ENV"
           echo "Marketing version ${MARKETING_VERSION_INPUT}, build ${build_number}"
 
-      - name: Archive
+      - name: Create Apple Distribution certificate and App Store profile
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          BUNDLE_ID: app.svgperformance
+        run: |
+          set -euo pipefail
+          P12_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$P12_PASSWORD"
+          echo "P12_PASSWORD=$P12_PASSWORD" >> "$GITHUB_ENV"
+          export P12_PASSWORD
+          node ios/ci/asc-signing.mjs create
+
+      - name: Import the certificate into a temporary keychain
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          curl -fsSL -o "$RUNNER_TEMP/AppleWWDRCAG3.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          security import "$RUNNER_TEMP/AppleWWDRCAG3.cer" -k "$KEYCHAIN" -T /usr/bin/codesign || true
+          security import "$RUNNER_TEMP/dist.p12" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          security find-identity -v -p codesigning "$KEYCHAIN"
+
+      - name: Use manual App Store signing for the app target only
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          path = "ios/App/App.xcodeproj/project.pbxproj"
+          text = open(path).read()
+          marker = "504EC3181FED79650016851F /* Release */ = {"
+          start = text.index(marker)
+          end = text.index("name = Release;", start)
+          block = text[start:end]
+          assert "CODE_SIGN_STYLE = Automatic;" in block, "app Release config not found"
+          block = block.replace(
+              "CODE_SIGN_STYLE = Automatic;",
+              'CODE_SIGN_STYLE = Manual;\n\t\t\t\tCODE_SIGN_IDENTITY = "Apple Distribution";\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "%s";' % os.environ["SIGN_PROFILE_NAME"],
+          )
+          open(path, "w").write(text[:start] + block + text[end:])
+          print("App Release configuration set to manual signing with profile", os.environ["SIGN_PROFILE_NAME"])
+          PY
+
+      - name: Archive
         run: |
           set -euo pipefail
           xcodebuild \
@@ -114,33 +164,70 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$ASC_KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
-            CODE_SIGNING_ALLOWED=NO \
             MARKETING_VERSION="$MARKETING_VERSION" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             archive
 
-      - name: Export and upload to TestFlight
+      - name: Export the IPA and check its entitlements
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/ExportOptions-export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key>
+            <dict><key>app.svgperformance</key><string>$SIGN_PROFILE_NAME</string></dict>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>testFlightInternalTestingOnly</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions-export.plist" \
+            -exportPath "$RUNNER_TEMP/export"
+          ls -l "$RUNNER_TEMP/export"
+          rm -rf "$RUNNER_TEMP/ipa" && mkdir "$RUNNER_TEMP/ipa"
+          unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/ipa"
+          codesign -d --entitlements :- "$RUNNER_TEMP/ipa/Payload/App.app" 2>/dev/null > "$RUNNER_TEMP/entitlements.plist"
+          echo "Exported app entitlements:"
+          cat "$RUNNER_TEMP/entitlements.plist"
+          grep -q "aps-environment" "$RUNNER_TEMP/entitlements.plist" || { echo "::error::aps-environment (push) is missing from the signed app"; exit 1; }
+          grep -q "applinks:svgperformance.app" "$RUNNER_TEMP/entitlements.plist" || { echo "::error::associated domain applinks:svgperformance.app is missing from the signed app"; exit 1; }
+          codesign -dvv "$RUNNER_TEMP/ipa/Payload/App.app" 2>&1 | grep -E "^(Authority|TeamIdentifier|Identifier)=" || true
+
+      - name: Upload to TestFlight
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -euo pipefail
-          xcodebuild \
-            -exportArchive \
+          sed 's#<string>export</string>#<string>upload</string>#' "$RUNNER_TEMP/ExportOptions-export.plist" > "$RUNNER_TEMP/ExportOptions-upload.plist"
+          xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
-            -exportOptionsPlist ios/ci/ExportOptions.plist \
-            -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions-upload.plist" \
+            -exportPath "$RUNNER_TEMP/upload" \
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          echo "Uploaded marketing version $MARKETING_VERSION build $BUILD_NUMBER"
 
-      - name: Remove the App Store Connect API key
+      - name: Remove the signing certificate, profile and API key
         if: always()
-        run: rm -rf "$RUNNER_TEMP/private_keys"
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          node ios/ci/asc-signing.mjs cleanup || true
+          if [ -n "${KEYCHAIN:-}" ]; then
+            security delete-keychain "$KEYCHAIN" || true
+          fi
+          rm -rf "$RUNNER_TEMP/private_keys" "$RUNNER_TEMP"/dist.* "$HOME/Library/MobileDevice/Provisioning Profiles"/*.mobileprovision
