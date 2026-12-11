@@ -21,18 +21,26 @@ xcrun simctl install "$UDID" "$APP"
 CONTAINER=$(xcrun simctl get_app_container "$UDID" app.svgperformance app)
 /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$CONTAINER/Info.plist" || true
 /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$CONTAINER/Info.plist" || true
-python3 - "$CONTAINER" <<'PY'
+launch() { # name startpath
+  xcrun simctl terminate "$UDID" app.svgperformance 2>/dev/null || true
+  python3 - "$CONTAINER" "$2" <<'PY'
 import json,sys,os
-c=sys.argv[1]
+c,start=sys.argv[1:3]
 p=os.path.join(c,"capacitor.config.json"); cfg=json.load(open(p))
-cfg["server"]["url"]="http://localhost:3002"; cfg["server"]["cleartext"]=True; cfg["server"]["appStartPath"]="/progress"
+cfg["server"]["url"]="http://localhost:3002"; cfg["server"]["cleartext"]=True; cfg["server"]["appStartPath"]=start
 cfg["server"]["allowNavigation"]=["svgperformance.app","www.svgperformance.app","localhost"]
 json.dump(cfg,open(p,"w"))
 os.makedirs(os.path.join(c,"public","progress"),exist_ok=True)
 PY
-xcrun simctl launch "$UDID" app.svgperformance >/dev/null
-sleep 20; xcrun simctl io "$UDID" screenshot "$OUT/1-progress.png" || true
-sleep 25; xcrun simctl io "$UDID" screenshot "$OUT/2-after-link.png" || true
-sleep 25; xcrun simctl io "$UDID" screenshot "$OUT/3-after-share.png" || true
-sleep 20; xcrun simctl io "$UDID" screenshot "$OUT/4-final.png" || true
+  echo "==== $1 ($2)" >> "$OUT/probe.log"
+  xcrun simctl launch "$UDID" app.svgperformance >/dev/null
+}
+
+launch session /progress
+sleep 45; xcrun simctl io "$UDID" screenshot "$OUT/session-1-normal.png" || true
+sleep 25; xcrun simctl io "$UDID" screenshot "$OUT/session-2-refused.png" || true
+launch badge "/progress?unlock=lift_l1&unlockPreview=1"
+sleep 25; xcrun simctl io "$UDID" screenshot "$OUT/badge-1-overlay.png" || true
+sleep 30; xcrun simctl io "$UDID" screenshot "$OUT/badge-2-after.png" || true
+sleep 15; xcrun simctl io "$UDID" screenshot "$OUT/badge-3-refused.png" || true
 echo "---- probe log"; cat "$OUT/probe.log" || echo "(no probe log)"
