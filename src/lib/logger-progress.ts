@@ -103,6 +103,66 @@ export function loggerCursorFollowing(
   };
 }
 
+/**
+ * Header follows the set the member just checked or unchecked.
+ * Looks for the next open set after it in the same exercise, then wraps back
+ * to earlier open sets in that exercise, then later exercises. An earlier unfinished set
+ * or exercise does not pull the header back. With no anchor, or an anchor
+ * that is gone, falls back to the first open set.
+ */
+export function loggerCursorFrom(
+  groups: LoggerProgressGroup[],
+  anchorId: string | null | undefined,
+): LoggerCursor {
+  if (!anchorId) return loggerCursor(groups);
+  let groupIndex = -1;
+  let setIndex = -1;
+  groups.forEach((group, gi) => {
+    const si = group.sets.findIndex((set) => set.id === anchorId);
+    if (si >= 0) {
+      groupIndex = gi;
+      setIndex = si;
+    }
+  });
+  if (groupIndex < 0) return loggerCursor(groups);
+
+  const at = (gi: number, si: number): LoggerCursor => ({
+    exerciseIndex: gi + 1,
+    exerciseCount: groups.length,
+    exerciseName: groups[gi]!.name,
+    setIndex: si + 1,
+    setCount: groups[gi]!.sets.length,
+    done: false,
+  });
+
+  const anchor = groups[groupIndex]!.sets[setIndex]!;
+  if (!anchor.completed) return at(groupIndex, setIndex);
+
+  const here = groups[groupIndex]!;
+  for (let si = setIndex + 1; si < here.sets.length; si += 1) {
+    if (!here.sets[si]!.completed) return at(groupIndex, si);
+  }
+  for (let si = 0; si < setIndex; si += 1) {
+    if (!here.sets[si]!.completed) return at(groupIndex, si);
+  }
+  for (let gi = groupIndex + 1; gi < groups.length; gi += 1) {
+    const open = groups[gi]!.sets.findIndex((set) => !set.completed);
+    if (open >= 0) return at(gi, open);
+  }
+  for (let gi = 0; gi < groupIndex; gi += 1) {
+    const open = groups[gi]!.sets.findIndex((set) => !set.completed);
+    if (open >= 0) return at(gi, open);
+  }
+  return {
+    exerciseIndex: groupIndex + 1,
+    exerciseCount: groups.length,
+    exerciseName: here.name,
+    setIndex: setIndex + 1,
+    setCount: here.sets.length,
+    done: true,
+  };
+}
+
 /** Timed rounds show how many are checked. Other modes show the open set. */
 export function loggerProgressDetail(input: {
   mode: string;
