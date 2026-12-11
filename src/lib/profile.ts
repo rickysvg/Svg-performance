@@ -259,6 +259,12 @@ export const getProfileForUser = cache(async (
   return row ? toProfileRecord(row) : null;
 });
 
+/** Fresh read, not shared. The member layout reads after ensureMemberProMonth writes. */
+export async function getProfileForUserFresh(userId: string): Promise<ProfileRecord | null> {
+  const row = await prisma.profile.findUnique({ where: { userId } });
+  return row ? toProfileRecord(row) : null;
+}
+
 /** Saved profile zone, then cookie, then America/Denver, then UTC. */
 export async function timeZoneForUser(userId: string, saved?: string | null) {
   if (saved !== undefined) {

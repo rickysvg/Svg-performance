@@ -3,7 +3,7 @@ import { MemberFrame } from "@/components/MemberFrame";
 import { Celebration } from "@/components/celebration/Celebration";
 import { BadgeUnlockOverlay } from "@/components/progress/BadgeUnlockOverlay";
 import { requireOnboardedUser } from "@/lib/session";
-import { getProfileForUser } from "@/lib/profile";
+import { getProfileForUserFresh } from "@/lib/profile";
 import { formatGraceDate } from "@/lib/gymdesk/recompute";
 import { needsCoachChoicePrompt, resolveAiCoach } from "@/lib/coaches";
 import { CoachChoicePrompt } from "@/components/coach/CoachChoicePrompt";
@@ -33,7 +33,9 @@ export default async function MemberLayout({
   const user = await requireOnboardedUser();
   // Verified academy members get one Pro grant, started the first time we see them.
   await ensureMemberProMonth(user.id);
-  const profile = await getProfileForUser(user.id);
+  // Read fresh: the grant above may have just set memberProStartedAt, and a
+  // page rendering in parallel could have cached the profile before that write.
+  const profile = await getProfileForUserFresh(user.id);
   const now = new Date();
   const [tier, trial, subscription, stripeSubscription] = await Promise.all([
     getAppTier(user.id, now),
