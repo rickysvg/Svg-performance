@@ -31,8 +31,8 @@ json.dump(cfg,open(p,"w"))
 os.makedirs(os.path.join(c,"public","progress"),exist_ok=True)
 PY
 xcrun simctl launch "$UDID" app.svgperformance >/dev/null
-sleep 12;  xcrun simctl io "$UDID" screenshot "$OUT/1-progress.png" || true
-sleep 15;  xcrun simctl io "$UDID" screenshot "$OUT/2-after-link.png" || true
-sleep 15;  xcrun simctl io "$UDID" screenshot "$OUT/3-after-share.png" || true
-sleep 10;  xcrun simctl io "$UDID" screenshot "$OUT/4-final.png" || true
+sleep 20; xcrun simctl io "$UDID" screenshot "$OUT/1-progress.png" || true
+sleep 25; xcrun simctl io "$UDID" screenshot "$OUT/2-after-link.png" || true
+sleep 25; xcrun simctl io "$UDID" screenshot "$OUT/3-after-share.png" || true
+sleep 20; xcrun simctl io "$UDID" screenshot "$OUT/4-final.png" || true
 echo "---- probe log"; cat "$OUT/probe.log" || echo "(no probe log)"

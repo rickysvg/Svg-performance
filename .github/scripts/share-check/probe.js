@@ -11,17 +11,26 @@
   function later(ms, fn) { setTimeout(function () { try { fn(); } catch (e) { log("probe error: " + e); } }, ms); }
 
   if (/^\/progress\/?$/.test(path) && step === "start") {
-    later(7000, function () {
-      log("progress snag=" + snag());
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries += 1;
       var link = document.querySelector('a[href$="/done"]');
-      log("done link " + (link ? link.getAttribute("href") : "none"));
-      sessionStorage.setItem("probe_step", "clicked");
-      if (link) link.click();
-      later(6000, function () { log("after link click path=" + location.pathname + " snag=" + snag() + " nav=" + !!document.querySelector("nav")); });
-    });
+      if (tries % 5 === 1) log("progress poll " + tries + " readyState=" + document.readyState + " textLen=" + (document.body ? document.body.innerText.length : -1) + " link=" + !!link + " snag=" + snag());
+      if (link || tries > 60) {
+        clearInterval(timer);
+        log("clicking " + (link ? link.getAttribute("href") : "none"));
+        sessionStorage.setItem("probe_step", "clicked");
+        if (link) link.click();
+        later(8000, function () { log("after link click path=" + location.pathname + " snag=" + snag() + " nav=" + !!document.querySelector("nav")); });
+      }
+    }, 1000);
   }
   if (/\/done\/?$/.test(path)) {
-    later(7000, function () {
+    var doneTries = 0;
+    var doneTimer = setInterval(function () {
+      doneTries += 1;
+      if (!document.querySelector("[data-win-share]") && doneTries < 45) return;
+      clearInterval(doneTimer);
       log("done page snag=" + snag());
       log("share api: share=" + typeof navigator.share + " canShare=" + typeof navigator.canShare);
       try {
@@ -34,6 +43,6 @@
         b.click();
         later(9000, function () { log("after share click snag=" + snag() + " text=" + (document.querySelector("[data-win-share]") ? document.querySelector("[data-win-share]").parentElement.innerText.slice(-160).replace(/\n/g, " | ") : "gone")); });
       }
-    });
+    }, 1000);
   }
 })();
