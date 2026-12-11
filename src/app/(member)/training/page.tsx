@@ -115,11 +115,12 @@ export default async function TrainingPage({
     readTimeZoneCookie(),
   ]);
   const tzEarly = await timeZoneForUser(user.id, profile?.timeZone ?? null);
-  await finalizePastLoggedDrafts(user.id, now, tzEarly);
   const selectedEarly = parseDayParam(params.day, now, tzEarly);
-  const [drafts, resumable, camp, planByDay, edits, intensity] = await Promise.all([
-    listDraftSessionsForUser(user.id),
-    listResumableSessionsForUser(user.id),
+  // Finalizing past drafts must land before the drafts are listed. Nothing else waits on it.
+  const [[drafts, resumable], camp, planByDay, edits, intensity] = await Promise.all([
+    finalizePastLoggedDrafts(user.id, now, tzEarly).then(() =>
+      Promise.all([listDraftSessionsForUser(user.id), listResumableSessionsForUser(user.id)]),
+    ),
     getActiveCampSnapshot(user.id, selectedEarly, tzEarly),
     calendarPlanDoses(user.id, now),
     loadMemberExerciseEdits(user.id),
@@ -170,6 +171,15 @@ export default async function TrainingPage({
     partialProgramIdsByLocalDay(user.id, loggedRange.from, loggedRange.to, tz, planByDay),
     offPlanMarksByLocalDay(user.id, loggedRange.from, loggedRange.to, tz),
   ]);
+  // Start the saved day plans now: the day keys come from the built strip, before easing.
+  const carouselPlansPromise = listDayPlansForUser(
+    user.id,
+    builtWeeks.days.map((day) => day.dayParam),
+  );
+  const todayBase = planForDate(prefs, now, tz, swaps);
+  const todayShaped =
+    campOn && camp && camp.phase !== "complete" ? shapeDayPlan(todayBase, camp.phase) : todayBase;
+  const todayEasedPromise = easePlanForUser(user.id, now, tz, todayShaped);
   const linkedWeeks = withBikeChipLogHrefs(
     await easeWeekStripDays(user.id, prefs, builtWeeks.days, tz, swaps),
     prefs,
@@ -194,10 +204,7 @@ export default async function TrainingPage({
     planByDay,
     visibleEdits,
   );
-  const todayBase = planForDate(prefs, now, tz, swaps);
-  const todayShaped =
-    campOn && camp && camp.phase !== "complete" ? shapeDayPlan(todayBase, camp.phase) : todayBase;
-  const todayEased = await easePlanForUser(user.id, now, tz, todayShaped);
+  const todayEased = await todayEasedPromise;
   const todaySessions = resolvePlanSessions(
     todayEased.plan,
     scaleDemoCatalog(catalog, {
@@ -260,10 +267,9 @@ export default async function TrainingPage({
       ? todayAction.draftId
       : (resumeDraft?.id ?? openPlanDraft?.id);
   const inProgressDay = resumeDraft ? sessionCompletionDay(resumeDraft, tz) : undefined;
-  const carouselKeys = weeks.flatMap((week) => week.days.map((day) => day.dayParam));
   const [[completedByDay, partialDays, partialByDay, offPlan], carouselPlans] = await Promise.all([
     chipHistory,
-    listDayPlansForUser(user.id, carouselKeys),
+    carouselPlansPromise,
   ]);
   const marks = chipMarksAfterPlans({
     days: chipDayRefs(weeks),
