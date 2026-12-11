@@ -1,0 +1,119 @@
+# Launch check for the iOS shell (no signing, no upload, no App Review).
+#
+# Builds the app for the iOS Simulator in the Release configuration, launches it,
+# and records whether it stays running, its console and system log, any crash
+# report, and a screenshot. Also builds an unsigned device (iphoneos) Release app
+# and prints its linked libraries, minimum OS and embedded frameworks.
+
+name: iOS launch check
+
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/ios-launch-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npx cap sync ios
+
+      - name: Build Release for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd-sim" CODE_SIGNING_ALLOWED=NO build | tail -n 20
+
+      - name: Build Release for devices (unsigned) and inspect the bundle
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd-dev" CODE_SIGNING_ALLOWED=NO build | tail -n 20
+          APP="$RUNNER_TEMP/dd-dev/Build/Products/Release-iphoneos/App.app"
+          mkdir -p "$RUNNER_TEMP/out"
+          {
+            echo "== bundle"; ls -la "$APP"
+            echo "== Frameworks"; ls -la "$APP/Frameworks" || true
+            echo "== Info.plist"; plutil -p "$APP/Info.plist"
+            echo "== storyboards"; find "$APP" -maxdepth 2 -name "*.storyboardc"
+            echo "== config"; ls -la "$APP/capacitor.config.json" "$APP/config.xml" "$APP/public" || true
+            echo "== arch"; lipo -info "$APP/App"
+            echo "== build version"; otool -l "$APP/App" | grep -A5 LC_BUILD_VERSION
+            echo "== rpaths"; otool -l "$APP/App" | grep -A2 LC_RPATH
+            echo "== otool -L App"; otool -L "$APP/App"
+            for f in "$APP"/Frameworks/*.framework; do
+              n=$(basename "$f" .framework); echo "== otool -L $n"; otool -L "$f/$n"
+              otool -l "$f/$n" | grep -A5 LC_BUILD_VERSION | grep -E "minos|sdk" || true
+            done
+            echo "== missing @rpath libraries"
+            otool -L "$APP/App" "$APP"/Frameworks/*.framework/* 2>/dev/null | awk '/@rpath/{print $1}' | sort -u | while read -r lib; do
+              rel="${lib#@rpath/}"
+              if [ -e "$APP/Frameworks/$rel" ]; then echo "ok $lib"; else echo "MISSING $lib"; fi
+            done
+          } 2>&1 | tee "$RUNNER_TEMP/out/bundle.txt"
+          cp -R "$APP" "$RUNNER_TEMP/out/App-iphoneos.app"
+
+      - name: Launch in the simulator
+        run: |
+          APP="$RUNNER_TEMP/dd-sim/Build/Products/Release-iphonesimulator/App.app"
+          OUT="$RUNNER_TEMP/out"
+          mkdir -p "$OUT"
+          xcrun simctl list runtimes | tee "$OUT/runtimes.txt"
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          rts=sorted([r for r in d if "iOS" in r], key=lambda r: [int(x) for x in r.split("iOS-")[-1].split("-")])
+          for r in reversed(rts):
+              for dev in d[r]:
+                  if dev["name"].startswith("iPhone"): print(dev["udid"]); sys.exit()
+          ')
+          echo "Simulator $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl spawn "$UDID" log stream --level debug --style compact --predicate 'process == "App" OR eventMessage CONTAINS "app.svgperformance"' > "$OUT/syslog.txt" 2>&1 &
+          LOGPID=$!
+          sleep 3
+          xcrun simctl launch --console-pty "$UDID" app.svgperformance > "$OUT/console.txt" 2>&1 &
+          sleep 40
+          xcrun simctl io "$UDID" screenshot "$OUT/screen.png" || true
+          if xcrun simctl spawn "$UDID" launchctl list | grep -q "app.svgperformance"; then
+            echo "RESULT: app is still running after 40 s" | tee "$OUT/result.txt"
+          else
+            echo "RESULT: app is NOT running after 40 s (crashed or exited)" | tee "$OUT/result.txt"
+          fi
+          kill $LOGPID || true
+          find ~/Library/Logs/DiagnosticReports -name "App*" -exec cp {} "$OUT/" \; 2>/dev/null || true
+          echo "== console"; tail -n 120 "$OUT/console.txt"
+          echo "== files"; ls -la "$OUT"
+          for f in "$OUT"/App*.ips; do [ -f "$f" ] && head -c 8000 "$f"; done
+          echo "== syslog (errors)"; grep -iE "error|fault|crash|terminat|exception|fatal" "$OUT/syslog.txt" | tail -n 80 || true
+          if ! grep -q "still running" "$OUT/result.txt"; then
+            echo "::error::The app quit within 40 seconds of launch."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-launch-check
+          path: ${{ runner.temp }}/out
+          retention-days: 14
