@@ -746,6 +746,30 @@ export function drillDefaults(routine: MobilityRoutine, exerciseKey: string) {
   };
 }
 
+/**
+ * Drills (routine cards) that were fully done. A drill done on each side counts
+ * only when both sides were logged. Rows for unknown keys are ignored.
+ */
+export function completedDrillKeys(
+  routine: MobilityRoutine,
+  rows: Array<{ exerciseKey: string; side: string }>,
+) {
+  const sidesByKey = new Map<string, Set<string>>();
+  for (const row of rows) {
+    if (!routine.blocks.some((item) => item.key === row.exerciseKey)) continue;
+    const sides = sidesByKey.get(row.exerciseKey) ?? new Set<string>();
+    sides.add(row.side === "left" || row.side === "right" ? row.side : "");
+    sidesByKey.set(row.exerciseKey, sides);
+  }
+  const done: string[] = [];
+  for (const item of routine.blocks) {
+    const sides = sidesByKey.get(item.key);
+    if (!sides) continue;
+    if (item.sides === "each" ? sides.has("left") && sides.has("right") : true) done.push(item.key);
+  }
+  return done;
+}
+
 /** Every log row of the routine counted once, so a session can be called complete or partial. */
 export function routineRowCount(routine: MobilityRoutine) {
   return logRowsFor(routine).length;

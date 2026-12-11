@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { MOBILITY_STREAK_MIN_SECONDS } from "@/lib/mobility";
+import { completedDrillKeys, getMobilityRoutine, MOBILITY_STREAK_MIN_SECONDS } from "@/lib/mobility";
 import { sessionCountDay } from "@/lib/performed-at";
 import { APP_TIMEZONE, addZonedDays, mondayOfZoned, zonedCivilToUtc } from "@/lib/timezone";
 
@@ -127,6 +127,27 @@ export type RecentMobilitySession = {
   drillCount: number;
 };
 
+/**
+ * Status to show for a saved session, worked out from the drills that were logged.
+ * Sessions saved before this check compared drill-and-side rows (Cooldown has 7)
+ * and could store "partial" for a full routine, so the stored value is not trusted.
+ * A session with no drill rows (minutes only) keeps its stored status.
+ */
+export function displayMobilityStatus(row: {
+  routineId: string;
+  status: string;
+  sets: Array<{ exerciseKey: string; side: string }>;
+}) {
+  const routine = getMobilityRoutine(row.routineId);
+  if (!routine || row.sets.length === 0) return row.status;
+  return completedDrillKeys(routine, row.sets).length >= routine.blocks.length ? "complete" : "partial";
+}
+
+/** Drills logged at least once (a drill done on one side still counts as logged). */
+export function loggedDrillCount(sets: Array<{ exerciseKey: string }>) {
+  return new Set(sets.map((set) => set.exerciseKey)).size;
+}
+
 export async function listRecentMobilitySessions(userId: string, take = 3): Promise<RecentMobilitySession[]> {
   const rows = await prisma.mobilitySession.findMany({
     where: { userId, status: { in: ["complete", "partial"] }, durationSeconds: { gt: 0 } },
@@ -138,7 +159,7 @@ export async function listRecentMobilitySessions(userId: string, take = 3): Prom
       performedAt: true,
       durationSeconds: true,
       status: true,
-      _count: { select: { sets: true } },
+      sets: { select: { exerciseKey: true, side: true } },
     },
   });
   return rows.map((row) => ({
@@ -146,8 +167,8 @@ export async function listRecentMobilitySessions(userId: string, take = 3): Prom
     routineId: row.routineId,
     performedAt: row.performedAt,
     durationSeconds: row.durationSeconds,
-    status: row.status,
-    drillCount: row._count.sets,
+    status: displayMobilityStatus(row),
+    drillCount: loggedDrillCount(row.sets),
   }));
 }
 

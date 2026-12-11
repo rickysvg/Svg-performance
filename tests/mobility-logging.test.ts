@@ -9,6 +9,7 @@ import {
   estimateSecondsForRows,
   getMobilityRoutine,
   routineRowCount,
+  completedDrillKeys,
 } from "@/lib/mobility";
 import { saveMobilitySession } from "@/lib/mobility-store";
 import {
@@ -136,6 +137,71 @@ describe("saving and counting mobility sessions", () => {
   });
   afterAll(async () => {
     await prisma.$disconnect();
+  });
+
+  it("counts drills, not drill-and-side rows: all 5 Cooldown drills is complete even though it logs 7 rows", async () => {
+    const user = await makeUser("mobility-drills-complete@example.com");
+    vi.mocked(requireUserOrThrow).mockResolvedValue({ id: user.id } as never);
+    const rows: Array<[string, string]> = [
+      ["couch", "left"], ["couch", "right"],
+      ["pigeon", "left"], ["pigeon", "right"],
+      ["butterfly", ""], ["child", ""], ["breath", ""],
+    ];
+    const fields: Record<string, string> = { rowCount: String(rows.length) };
+    rows.forEach(([key, side], i) => {
+      fields[`rows.${i}.exerciseKey`] = key;
+      fields[`rows.${i}.side`] = side;
+      fields[`rows.${i}.done`] = "on";
+    });
+    const out = await runAction(formFor("cooldown", fields));
+    expect(out.redirect).toContain("done=5&of=5");
+    const saved = await prisma.mobilitySession.findFirstOrThrow({ where: { userId: user.id } });
+    expect(saved.status).toBe("complete");
+    const recent = await listRecentMobilitySessions(user.id, 3);
+    expect(recent[0]).toMatchObject({ status: "complete", drillCount: 5 });
+  });
+
+  it("a session stored as partial by the old row check shows complete on Progress, and 3 of 5 drills stays partial", async () => {
+    const user = await makeUser("mobility-drills-legacy@example.com");
+    const cooldown = getMobilityRoutine("cooldown")!;
+    const set = (exerciseKey: string, side: string) => ({
+      exerciseKey, side, holdSeconds: 60, reps: null, sets: 1,
+      depthValue: null, depthUnit: "", heightMark: "", painFlag: false,
+    });
+    // Saved before the fix: 5 drills logged as 7 side rows, but stored "partial".
+    await saveMobilitySession({
+      userId: user.id,
+      routineId: "cooldown",
+      performedAt: new Date(AT.getTime() - 3_600_000),
+      durationSeconds: 450,
+      status: "partial",
+      sets: [set("couch", "left"), set("couch", "right"), set("pigeon", "left"), set("pigeon", "right"), set("butterfly", ""), set("child", ""), set("breath", "")],
+    });
+    // The screenshot case: couch, pigeon, butterfly = 5 side rows = 3 drills.
+    await saveMobilitySession({
+      userId: user.id,
+      routineId: "cooldown",
+      performedAt: AT,
+      durationSeconds: 360,
+      status: "partial",
+      sets: [set("couch", "left"), set("couch", "right"), set("pigeon", "left"), set("pigeon", "right"), set("butterfly", "")],
+    });
+    // Only the left Couch stretch: one side of a two-sided drill is not the whole drill.
+    await saveMobilitySession({
+      userId: user.id,
+      routineId: "cooldown",
+      performedAt: new Date(AT.getTime() + 3_600_000),
+      durationSeconds: 75,
+      status: "complete",
+      sets: [set("couch", "left")],
+    });
+    const recent = await listRecentMobilitySessions(user.id, 5);
+    expect(recent.map((row) => [row.status, row.drillCount])).toEqual([
+      ["partial", 1],
+      ["partial", 3],
+      ["complete", 5],
+    ]);
+    expect(completedDrillKeys(cooldown, [{ exerciseKey: "couch", side: "left" }])).toEqual([]);
   });
 
   it("saves real time and status, and does not double-save a retried request", async () => {

@@ -66,7 +66,7 @@ export function MobilityProgressCard({
                   {" "}
                   · {when(row.performedAt, timeZone)} · {Math.max(1, Math.round(row.durationSeconds / 60))} min
                   {row.drillCount > 0 ? ` · ${row.drillCount} ${row.drillCount === 1 ? "drill" : "drills"}` : ""}
-                  {row.status === "partial" ? " · partial" : ""}
+                  {row.status === "partial" ? " · partial" : row.status === "complete" ? " · complete" : ""}
                 </span>
               </li>
             );

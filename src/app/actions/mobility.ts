@@ -7,12 +7,12 @@ import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { publicErrorMessage } from "@/lib/errors";
 import { canUseFeature } from "@/lib/entitlements";
 import {
+  completedDrillKeys,
   drillDefaults,
   estimateSecondsForRows,
   getMobilityRoutine,
   MOBILITY_MAX_SESSION_SECONDS,
   routineIsPro,
-  routineRowCount,
 } from "@/lib/mobility";
 import {
   saveMobilityCheckIn,
@@ -24,6 +24,7 @@ import {
   type TestingInput,
 } from "@/lib/mobility-store";
 import type { LoadUnit } from "@/lib/units";
+import { loggedDrillCount } from "@/lib/mobility-stats";
 import { lengthUnitForLoad } from "@/lib/length-units";
 import { dayKey as zonedDayKey } from "@/lib/timezone";
 
@@ -107,8 +108,8 @@ export async function saveMobilityLogAction(
     if (durationSeconds != null && durationSeconds < 1) {
       return { error: "Check off at least one drill, or add the minutes you spent." };
     }
-    const distinctRows = new Set(sets.map((row) => `${row.exerciseKey}|${row.side}`)).size;
-    const distinctDrills = new Set(sets.map((row) => row.exerciseKey)).size;
+    const drillsDone = loggedDrillCount(sets);
+    const drillsComplete = completedDrillKeys(routine, sets).length;
     const effortRaw = blankNumber(formData, "effort");
     const saved = await saveMobilitySession({
       userId: user.id,
@@ -117,14 +118,14 @@ export async function saveMobilityLogAction(
       effort: effortRaw,
       notes: String(formData.get("notes") ?? ""),
       durationSeconds,
-      status: distinctRows >= routineRowCount(routine) ? "complete" : "partial",
+      status: drillsComplete >= routine.blocks.length ? "complete" : "partial",
       sets,
     });
     revalidatePath("/mobility");
     revalidatePath("/home");
     revalidatePath("/progress");
     const mins = Math.max(1, Math.round(saved.durationSeconds / 60));
-    next = `/mobility/${routineId}?saved=1&min=${mins}&done=${distinctDrills}&of=${routine.blocks.length}`;
+    next = `/mobility/${routineId}?saved=1&min=${mins}&done=${drillsDone}&of=${routine.blocks.length}`;
   } catch (error) {
     return { error: publicErrorMessage(error) };
   }
