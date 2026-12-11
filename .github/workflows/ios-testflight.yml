@@ -4,12 +4,16 @@
 # for TestFlight. It never submits the app for App Review.
 #
 # Signing needs no registered devices. ios/ci/asc-signing.mjs uses the App Store
-# Connect API key (Admin role) to create an Apple Distribution certificate and an
-# App Store provisioning profile for the app, installs them on the runner, and
-# revokes/deletes both when the run ends. The app target is archived with manual
-# signing; the Swift packages (RevenueCat etc.) keep their default settings. The
-# exported IPA's entitlements are checked before the upload. No certificate or
-# profile is stored in the repo or in secrets.
+# Connect API key (Admin role) to find the Apple Distribution certificate stored
+# in the IOS_DIST_P12_BASE64 / IOS_DIST_P12_PASSWORD secrets (or, if those are not
+# set, to create one for the run) and an App Store provisioning profile, and
+# installs them on the runner. The app target is archived with manual signing;
+# the Swift packages (RevenueCat etc.) keep their default settings. The exported
+# IPA's entitlements are checked before the upload.
+#
+# The certificate and profile are NEVER revoked or deleted after the upload:
+# iPhones check the signing certificate when a TestFlight build opens, so
+# revoking it makes installed builds fail to launch (build 1.0 (104)).
 #
 # Secrets are not passed to workflows that run from a fork.
 
@@ -105,10 +109,12 @@ jobs:
           echo "BUILD_NUMBER=${build_number}" >> "$GITHUB_ENV"
           echo "Marketing version ${MARKETING_VERSION_INPUT}, build ${build_number}"
 
-      - name: Create Apple Distribution certificate and App Store profile
+      - name: Install the Apple Distribution certificate and App Store profile
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          IOS_DIST_P12_BASE64: ${{ secrets.IOS_DIST_P12_BASE64 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
           BUNDLE_ID: app.svgperformance
         run: |
           set -euo pipefail
@@ -220,14 +226,12 @@ jobs:
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           echo "Uploaded marketing version $MARKETING_VERSION build $BUILD_NUMBER"
 
-      - name: Remove the signing certificate, profile and API key
+      # Local cleanup only. Do not revoke the certificate or delete the profile in
+      # App Store Connect: that stops installed TestFlight builds from opening.
+      - name: Remove the local keychain, signing files and API key
         if: always()
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
-          node ios/ci/asc-signing.mjs cleanup || true
           if [ -n "${KEYCHAIN:-}" ]; then
             security delete-keychain "$KEYCHAIN" || true
           fi
-          rm -rf "$RUNNER_TEMP/private_keys" "$RUNNER_TEMP"/dist.* "$HOME/Library/MobileDevice/Provisioning Profiles"/*.mobileprovision
+          rm -rf "$RUNNER_TEMP/private_keys" "$RUNNER_TEMP"/dist.* "$HOME/Library/MobileDevice/Provisioning Profiles"/*.mobileprovision "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.mobileprovision
