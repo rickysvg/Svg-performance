@@ -1,0 +1,59 @@
+# Safe-area check for the store app (simulator screenshots). No signing, no upload.
+name: iOS safe-area check
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ios-safe-area-check.yml"
+      - ".github/scripts/ios-safe-area-shots.sh"
+      - ".github/scripts/safe-area-harness/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: file:./dev.db
+      AUTH_SECRET: ci-auth-secret-at-least-32-characters-long
+      OPENAI_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Start the website from this branch
+        run: |
+          (node scripts/prisma-prepare.mjs --deploy || true)
+          nohup npx next dev -p 3000 > "$RUNNER_TEMP/next.log" 2>&1 &
+          (cd .github/scripts/safe-area-harness && nohup python3 -m http.server 3001 > "$RUNNER_TEMP/harness.log" 2>&1 &)
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -A "SVGPerformanceApp/1 (ios)" http://localhost:3000/login || true)
+            echo "login: $code"; [ "$code" = "200" ] && break; sleep 5
+          done
+          curl -s -A "SVGPerformanceApp/1 (ios)" http://localhost:3000/login | grep -o 'viewport[^>]*' | head -2 || true
+      - name: Build the iOS app (Release, simulator)
+        working-directory: mobile
+        run: |
+          set -o pipefail
+          npm ci
+          npx cap sync ios
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd-sim" CODE_SIGNING_ALLOWED=NO build | tail -n 5
+      - name: Screenshots
+        run: bash .github/scripts/ios-safe-area-shots.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-safe-area-shots
+          path: |
+            ${{ runner.temp }}/shots
+            ${{ runner.temp }}/next.log
+          retention-days: 14

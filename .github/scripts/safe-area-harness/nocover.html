@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html,body{margin:0;background:#07080a;color:#f3f4ef;font:14px -apple-system,sans-serif}
+.pad{padding-top:env(safe-area-inset-top,0px)}
+.hero{margin:16px;border:2px solid #cbf805;border-radius:6px;padding:28px 14px;background:#121418}
+.card{margin:16px;border:1px solid #2a3124;padding:20px 14px;background:#121418}
+.nav{position:fixed;left:0;right:0;bottom:0;border-top:1px solid #cbf805;background:#0c0e11;padding-bottom:env(safe-area-inset-bottom,0px)}
+.nav div{display:flex;justify-content:space-around;padding:12px 8px;font-weight:700;letter-spacing:.1em}
+#v{font:12px monospace;color:#9aa394;margin:16px}
+</style></head><body><div class="pad" id="p">
+<div class="hero"><b>HERO CARD (stands in for /home)</b><br>no viewport-fit</div>
+<div class="card">Card 2</div><div id="v"></div></div>
+<div class="nav"><div><span>BOOK</span><span>SHOP</span><span>PROGRESS</span><span>PROFILE</span></div></div>
+<script>
+var d=document.createElement("div");d.style.cssText="position:absolute;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)";document.body.appendChild(d);
+var s=getComputedStyle(d);document.getElementById("v").textContent="insets top/right/bottom/left = "+[s.paddingTop,s.paddingRight,s.paddingBottom,s.paddingLeft].join(" / ");
+</script></body></html>
