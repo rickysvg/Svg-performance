@@ -10,7 +10,7 @@ export function HomeDailyQuote({
   const line = compactQuoteLine({ text, attribution });
   return (
     <p
-      className="mt-2 line-clamp-2 max-w-full break-words text-sm italic leading-snug text-white/80"
+      className="mt-2 max-w-full break-words pr-1.5 text-sm italic leading-snug text-white/80"
       data-daily-quote
     >
       <span className="sr-only">Quote of the day. </span>
