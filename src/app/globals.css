@@ -316,9 +316,22 @@ html[data-splash="done"] .app-splash {
   box-shadow: 0 8px 18px rgb(0 0 0 / 18%);
 }
 
-/* List pages sit the button in the account bar, clear of the right-hand dock link. */
+/*
+  List pages: the coach button floats just above the bottom dock's top edge on
+  the right, so it never covers the dock links. The dock row is about 3.5rem
+  tall; with Admin/Staff chips above it the dock is about 6rem tall.
+*/
 .coach-fab:not([data-coach-fab-raised]) {
   bottom: calc(0.4rem + env(safe-area-inset-bottom, 0px));
+}
+
+html:has([data-bottom-dock]) .coach-fab:not([data-coach-fab-raised]) {
+  bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+html:has([data-bottom-dock] a[href="/admin"]) .coach-fab:not([data-coach-fab-raised]),
+html:has([data-bottom-dock] a[href="/staff/reports"]) .coach-fab:not([data-coach-fab-raised]) {
+  bottom: calc(6.75rem + env(safe-area-inset-bottom, 0px));
 }
 
 .coach-fab[data-coach-fab-raised] {
