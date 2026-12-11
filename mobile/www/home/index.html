@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SVG Performance</title>
+  <style>html,body{margin:0;height:100%;background:#000}</style>
+</head>
+<body>
+  <!-- Do not delete. capacitor.config.json sets server.appStartPath to "/home".
+       On iOS, Capacitor checks that <bundle>/public/home exists before it loads
+       https://svgperformance.app/home, and quits the app with exit(1) (no crash
+       log) when it is missing. That is why TestFlight builds 104 and 105 showed a
+       black screen and closed. The app still loads the live site, not this file. -->
+  <script>window.location.replace("https://svgperformance.app/home");</script>
+</body>
+</html>

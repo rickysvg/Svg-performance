@@ -106,6 +106,10 @@ jobs:
           echo "== files"; ls -la "$OUT"
           for f in "$OUT"/App*.ips; do [ -f "$f" ] && head -c 8000 "$f"; done
           echo "== syslog (errors)"; grep -iE "error|fault|crash|terminat|exception|fatal" "$OUT/syslog.txt" | tail -n 80 || true
+          if ! grep -q "still running" "$OUT/result.txt"; then
+            echo "::error::The app quit within 40 seconds of launch."
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         if: always()
