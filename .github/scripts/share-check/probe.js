@@ -6,6 +6,11 @@
   window.addEventListener("error", function (e) { log("window.error: " + (e.message || e) + " @" + (e.filename || "") + ":" + (e.lineno || "")); });
   window.addEventListener("unhandledrejection", function (e) { log("unhandledrejection: " + (e.reason && (e.reason.name + ": " + e.reason.message) || e.reason)); });
   var snag = function () { return /hit a snag/i.test(document.body ? document.body.innerText : ""); };
+  if (/^\/progress\/?$/.test(path) && !/unlock=/.test(location.search) && localStorage.getItem("probe_next") === "badge") {
+    localStorage.removeItem("probe_next");
+    location.replace("/progress?unlock=lift_l1&unlockPreview=1");
+    return;
+  }
   var step = sessionStorage.getItem("probe_step") || "start";
   log("load step=" + step + " nativeApp=" + document.documentElement.dataset.nativeApp);
   function later(ms, fn) { setTimeout(function () { try { fn(); } catch (e) { log("probe error: " + e); } }, ms); }
@@ -51,7 +56,7 @@
   if (/\/done\/?$/.test(path)) {
     until(function () { return document.querySelector("[data-win-share]"); }, function (b) {
       log("done page snag=" + snag() + " share button " + (b ? "found" : "missing") + " nav=" + !!document.querySelector("nav"));
-      if (b) shareTwice(b, "session");
+      if (b) shareTwice(b, "session", function () { localStorage.setItem("probe_next", "badge"); });
     }, 60);
   }
 })();

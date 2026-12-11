@@ -39,7 +39,7 @@ PY
 launch session /progress
 sleep 45; xcrun simctl io "$UDID" screenshot "$OUT/session-1-normal.png" || true
 sleep 25; xcrun simctl io "$UDID" screenshot "$OUT/session-2-refused.png" || true
-launch badge "/progress?unlock=lift_l1&unlockPreview=1"
+launch badge /progress
 sleep 25; xcrun simctl io "$UDID" screenshot "$OUT/badge-1-overlay.png" || true
 sleep 30; xcrun simctl io "$UDID" screenshot "$OUT/badge-2-after.png" || true
 sleep 15; xcrun simctl io "$UDID" screenshot "$OUT/badge-3-refused.png" || true
