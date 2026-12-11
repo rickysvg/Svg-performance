@@ -10,8 +10,8 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { TrainWeekChangeContext, type WeekChange } from "@/components/training/WeekStrip";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { TrainDayChangeContext, TrainWeekChangeContext, type WeekChange } from "@/components/training/WeekStrip";
 import { WorkoutMoveProvider } from "@/components/training/WorkoutMove";
 import type { MoveDayChoice } from "@/lib/week-plan";
 import type { PlanWeekday } from "@/lib/week-plan-swaps";
@@ -40,6 +40,12 @@ export function replaceTrainSearch(
   );
   window.history.replaceState(null, "", href);
   return href;
+}
+
+function panelDay(child: ReactNode) {
+  if (!isValidElement(child)) return null;
+  const props = child.props as { "data-train-day"?: string };
+  return props["data-train-day"] ?? null;
 }
 
 function panelWeek(child: ReactNode) {
@@ -82,6 +88,15 @@ export function TrainWeekFollow({
     setWeekStart(initialWeekStart);
   }
   const move = moves[weekStart];
+  const searchParams = useSearchParams();
+  const urlDay = searchParams.get("day");
+  const renderedDays = new Set<string>();
+  Children.forEach(children, (child) => {
+    const day = panelDay(child);
+    if (day) renderedDays.add(day);
+  });
+  // The URL wins when that day's plan is already on the page (chip tap, Back).
+  const visibleDay = urlDay && renderedDays.has(urlDay) ? urlDay : selectedDay;
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -106,7 +121,16 @@ export function TrainWeekFollow({
     return scheduleWeekPrefetch(hrefs, (href) =>
       prefetchWeekRoute(router as unknown as WeekPrefetchRouter, href),
     );
-  }, [level, pathname, router, selectedDay, weekStart, weeks]);
+  }, [level, pathname, router, selectedDay, urlDay, weekStart, weeks]);
+
+  /** Chip tap on a day whose plan is already rendered: switch here, no server trip. */
+  function selectDay(dayParam: string) {
+    if (!renderedDays.has(dayParam)) return false;
+    if (typeof window === "undefined") return false;
+    const href = trainDayHref(pathname, window.location.search, dayParam, level);
+    if (dayParam !== urlDay) window.history.pushState(null, "", href);
+    return true;
+  }
 
   function onWeekChange(week: WeekChange) {
     const rendered =
@@ -125,7 +149,8 @@ export function TrainWeekFollow({
     if (!isValidElement(child)) return child;
     const panel = panelWeek(child);
     if (!panel) return child;
-    const visible = panel === weekStart;
+    const day = panelDay(child);
+    const visible = panel === weekStart && (!day || day === visibleDay);
     return cloneElement(child as ReactElement<{ hidden?: boolean; inert?: boolean }>, {
       hidden: visible ? undefined : true,
       inert: visible ? undefined : true,
@@ -134,6 +159,7 @@ export function TrainWeekFollow({
 
   return (
     <TrainWeekChangeContext.Provider value={onWeekChange}>
+      <TrainDayChangeContext.Provider value={{ select: selectDay, day: urlDay && renderedDays.has(urlDay) ? urlDay : null }}>
       <WorkoutMoveProvider
         editable={Boolean(move?.editable)}
         weekStart={weekStart}
@@ -161,6 +187,7 @@ export function TrainWeekFollow({
           ) : null}
         </div>
       </WorkoutMoveProvider>
+      </TrainDayChangeContext.Provider>
     </TrainWeekChangeContext.Provider>
   );
 }

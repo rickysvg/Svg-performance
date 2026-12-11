@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SESSION_COOKIE, SESSION_DAYS } from "@/lib/constants";
@@ -11,9 +12,10 @@ export async function readSessionToken() {
   return jar.get(SESSION_COOKIE)?.value ?? null;
 }
 
-export async function getCurrentUser(): Promise<PublicUser | null> {
+/** One session lookup per request. Layout and page both ask. */
+export const getCurrentUser = cache(async (): Promise<PublicUser | null> => {
   return getUserBySessionToken(await readSessionToken());
-}
+});
 
 export async function requireUser(): Promise<PublicUser> {
   const user = await getCurrentUser();

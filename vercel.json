@@ -1,6 +1,9 @@
 {
   "framework": "nextjs",
   "buildCommand": "node scripts/prisma-prepare.mjs --deploy && next build",
+  "regions": [
+    "cle1"
+  ],
   "crons": [
     {
       "path": "/api/cron/gymdesk",

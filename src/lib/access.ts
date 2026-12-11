@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { userIsDashboardAdmin } from "@/lib/admin-emails";
 import { prisma } from "@/lib/prisma";
 import { billingPlanFromStored, referencesRetiredAnnual } from "@/lib/pro-annual-record";
@@ -85,8 +86,13 @@ export function memberStoreBilling(subscription: { store?: string | null } | nul
   return null;
 }
 
+/** Per-request read. Plan checks run several times in one page. */
+const subscriptionRowsForUser = cache((userId: string) =>
+  prisma.subscription.findMany({ where: { userId } }),
+);
+
 export async function getEffectiveSubscription(userId: string, now = new Date()) {
-  const rows = await prisma.subscription.findMany({ where: { userId } });
+  const rows = await subscriptionRowsForUser(userId);
   return presentSubscription(pickEffectiveSubscription(rows, now));
 }
 

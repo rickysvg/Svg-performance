@@ -53,6 +53,16 @@ export type WeekChange = {
 /** Train passes the snap callback through context. The strip is a server child, so a prop added later does not arrive. */
 export const TrainWeekChangeContext = createContext<((week: WeekChange) => void) | null>(null);
 
+/**
+ * Train renders every day of the viewed week. select() shows that day on the
+ * client and returns true; false means the chip link loads the day as before.
+ * day is the day on screen, so Back/Forward keeps the highlight in step.
+ */
+export const TrainDayChangeContext = createContext<{
+  select: (dayParam: string) => boolean;
+  day: string | null;
+} | null>(null);
+
 export type WeekCarouselWeek = {
   offset: number;
   weekStart: string;
@@ -491,7 +501,8 @@ function WeekChipList({
     rearrange: boolean,
     weekStart?: string,
   ) => void;
-  onSelectDay?: (dayParam: string) => void;
+  /** Returns true when the day was shown without loading the link. */
+  onSelectDay?: (dayParam: string) => boolean | void;
   /** Calendar handles the day itself. The link must not reload the old day. */
   lockChipNavigation?: boolean;
   timeZone?: string;
@@ -568,7 +579,9 @@ function WeekChipList({
                 onChipClick(event, day.weekday, rearrange, weekStart);
                 if (event.defaultPrevented) return;
                 if (lockChipNavigation) event.preventDefault();
-                onSelectDay?.(day.dayParam);
+                const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0;
+                if (modified && !lockChipNavigation) return;
+                if (onSelectDay?.(day.dayParam) === true) event.preventDefault();
               }}
               className={`flex h-[5.5rem] w-full min-w-0 flex-col items-center justify-center overflow-hidden rounded-2xl px-0.5 py-1.5 text-center text-foreground transition-colors ${
                 rearrange ? "touch-manipulation select-none" : ""
@@ -780,6 +793,7 @@ function WeekDayCarousel({
 }) {
   const router = useRouter();
   const trainWeekChange = useContext(TrainWeekChangeContext);
+  const trainDay = useContext(TrainDayChangeContext);
   const scrollerId = useId();
   const initialIndex = Math.max(
     0,
@@ -824,6 +838,20 @@ function WeekDayCarousel({
   function applySelected(dayParam: string) {
     selectedDayRef.current = dayParam;
     setSelectedDay(dayParam);
+  }
+
+  // Train switched days on the client (or Back/Forward did): follow it.
+  const trainVisibleDay = trainDay?.day ?? null;
+  const [trackedTrainDay, setTrackedTrainDay] = useState(trainVisibleDay);
+  if (trainVisibleDay !== trackedTrainDay) {
+    setTrackedTrainDay(trainVisibleDay);
+    if (
+      trainVisibleDay &&
+      trainVisibleDay !== selectedDay &&
+      weeks.some((week) => week.days.some((day) => day.dayParam === trainVisibleDay))
+    ) {
+      setSelectedDay(trainVisibleDay);
+    }
   }
 
   const clearGestureTimer = useCallback(() => {
@@ -1092,7 +1120,7 @@ function WeekDayCarousel({
     const staying = indexRef.current === target;
     goTo(target);
     if (staying) jumpingToToday.current = false;
-    if (todayHref) router.push(todayHref);
+    if (todayHref && !(today && trainDay?.select(today))) router.push(todayHref);
   }
 
   if (!active) return null;
@@ -1210,6 +1238,7 @@ function WeekDayCarousel({
                 const next = nextSelectedDay({ type: "chip", dayParam });
                 applySelected(next);
                 onDayChange?.(next);
+                return onDayChange ? false : (trainDay?.select(next) ?? false);
               }}
             />
           </div>

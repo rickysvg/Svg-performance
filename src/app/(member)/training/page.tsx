@@ -280,7 +280,19 @@ export default async function TrainingPage({
     return { weekStart: week.weekStart, day };
   });
   const viewedWeek = weekStartKey(selected, tz);
-  const detailDays = focusDays.filter((focus) => focus.weekStart === viewedWeek);
+  // Every day of the viewed week that shares the selected day's plan week is
+  // rendered up front, so a chip tap switches on the client with no server trip.
+  // Fight camp ties the strip and header to the selected day, so it keeps the
+  // one-day render and the chip link.
+  const viewedWeekDays = markedWeeks.find((week) => week.weekStart === viewedWeek)?.days ?? [];
+  const clientDays = camp
+    ? []
+    : viewedWeekDays.filter(
+        (day) => planWeekIndex(day.date, tz, profile?.onboardingCompletedAt) === weekIndex,
+      );
+  const detailDays = clientDays.some((day) => day.dayParam === dayParam)
+    ? clientDays.map((day) => ({ weekStart: viewedWeek, day }))
+    : focusDays.filter((focus) => focus.weekStart === viewedWeek);
   const savedDayPlans = carouselPlans.filter((plan) =>
     detailDays.some((focus) => focus.day.dayParam === plan.dayKey),
   );
@@ -505,7 +517,7 @@ export default async function TrainingPage({
       {focusModels.map((focus) => {
         const planDateLabel = focus.dateLabel;
         const dayPlan = focus.dayPlan;
-        const visible = focus.weekStart === viewedWeek;
+        const visible = focus.weekStart === viewedWeek && focus.dayParam === dayParam;
         const replacement = focus.dayPlans.find((plan) => plan.mode === "replace");
         const openPlan = focus.dayPlans.find((plan) => !plan.complete && plan.draftId);
         const planResume = openPlan?.draftId;
@@ -540,8 +552,9 @@ export default async function TrainingPage({
         });
         return (
           <div
-            key={focus.weekStart}
+            key={focus.dayParam}
             data-train-panel={focus.weekStart}
+            data-train-day={focus.dayParam}
             hidden={visible ? undefined : true}
             inert={visible ? undefined : true}
             className="space-y-4"

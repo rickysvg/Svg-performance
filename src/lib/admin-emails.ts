@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 
 /** Same folding as account emails: trim and lowercase, nothing else. */
@@ -25,13 +26,14 @@ export function isDashboardAdminAccount(user: { role: string; email: string }) {
 }
 
 /** Primary-key read of role and email. Enough to decide the VIP bypass. */
-export async function userIsDashboardAdmin(userId: string) {
+/** Cached per request: every plan check starts here. */
+export const userIsDashboardAdmin = cache(async (userId: string) => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { role: true, email: true },
   });
   return Boolean(user && isDashboardAdminAccount(user));
-}
+});
 
 /**
  * Mailbox base for reminder suppression. Case-insensitive, and the +tag before @ is removed
