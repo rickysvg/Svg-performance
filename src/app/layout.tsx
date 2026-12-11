@@ -41,6 +41,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#07080a",
+  // Lets the page use env(safe-area-inset-*). Without it the store app's web view
+  // reports every inset as 0, so content runs under the status bar, the Dynamic
+  // Island, the rounded corners and the home indicator.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -54,6 +58,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-full bg-background font-sans text-foreground">
         <Script id="splash-seen" strategy="beforeInteractive">
           {`try{if(sessionStorage.getItem("svg_splash_seen")==="1")document.documentElement.dataset.splash="done"}catch(e){}`}
+        </Script>
+        <Script id="native-app-flag" strategy="beforeInteractive">
+          {`try{if(/SVGPerformanceApp\//.test(navigator.userAgent))document.documentElement.dataset.nativeApp=/\(android\)/.test(navigator.userAgent)?"android":"ios"}catch(e){}`}
         </Script>
         <Script id="first-touch" strategy="beforeInteractive">
           {FIRST_TOUCH_BOOT_SCRIPT}

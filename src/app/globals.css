@@ -66,6 +66,32 @@ body {
 }
 
 /*
+  Store app (Capacitor web view). The page can draw under the status bar, the
+  Dynamic Island and the rounded corners, so keep content inside the safe area.
+  env() is 0 on the website and when the app already offsets the web view, so
+  nothing doubles up. The bottom edge is handled by the fixed bottom nav
+  (pb-[env(safe-area-inset-bottom)]) and the page's own bottom padding.
+*/
+html[data-native-app] body {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Keeps scrolled content from showing through the status bar / Dynamic Island area. */
+html[data-native-app]::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--background);
+  z-index: 70;
+  pointer-events: none;
+}
+
+/*
   Anton ships only weight 400. Faux-bold (font-semibold/bold on display
   text) smears i-dots and makes titles look cheap. Kill synthesis and
   force regular weight on every display face.
