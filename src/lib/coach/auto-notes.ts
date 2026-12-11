@@ -17,6 +17,7 @@ import { hasRirCue } from "@/lib/rir";
 import { loggedSetSome, setCountsForTotals, setHasLoggedWork } from "@/lib/logged-work";
 import { getProfileForUser } from "@/lib/profile";
 import { buildTrainingStreak, plannerPrefsFromProfile, streakQuerySince } from "@/lib/streaks";
+import { mobilityStreakDatesForUser } from "@/lib/mobility-stats";
 import {
   addZonedDays,
   dayKey,
@@ -250,8 +251,9 @@ async function weekFacts(userId: string, now: Date, timeZone: string, sundayKey:
     },
     select: { performedAt: true },
   });
+  const mobilityDates = await mobilityStreakDatesForUser(userId, streakQuerySince(now), timeZone);
   const streak = buildTrainingStreak({
-    completedDates: all.map((row) => row.performedAt),
+    completedDates: [...all.map((row) => row.performedAt), ...mobilityDates],
     prefs,
     now,
     timeZone,

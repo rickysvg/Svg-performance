@@ -5,8 +5,7 @@ import { canUseFeature } from "@/lib/entitlements";
 import { getTrialState } from "@/lib/trial";
 import { getMobilityRoutine, routineIsPro } from "@/lib/mobility";
 import { CreditList } from "@/components/mobility/CreditList";
-import { MobilityFigure } from "@/components/mobility/MobilityFigure";
-import { FormClipPlayer } from "@/components/training/FormClipPlayer";
+import { MobilityChecklist } from "@/components/mobility/MobilityChecklist";
 import { IgDrillCard } from "@/components/mobility/IgDrillCard";
 import { IG_DRILLS } from "@/lib/ig-drills";
 import { UpgradePreview } from "@/components/upgrade/UpgradePreview";
@@ -17,7 +16,7 @@ export default async function MobilityRoutinePage({
   searchParams,
 }: {
   params: Promise<{ routineId: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; min?: string; done?: string; of?: string }>;
 }) {
   const user = await requireUser();
   const { routineId } = await params;
@@ -46,7 +45,19 @@ export default async function MobilityRoutinePage({
         <RoundTimerButton />
       </div>
       {query.saved ? (
-        <p className="rounded-full bg-accent px-4 py-2 text-center text-sm text-black">Session saved.</p>
+        <div
+          data-testid="mobility-saved"
+          className="space-y-1 rounded-2xl bg-accent px-4 py-3 text-center text-sm text-black"
+        >
+          <p className="font-semibold">
+            Session saved
+            {query.min ? ` · ${query.min} min` : ""}
+            {query.done && query.of ? ` · ${query.done} of ${query.of} drills` : ""}
+          </p>
+          <Link href="/progress#mobility" className="font-semibold underline">
+            See it on Progress
+          </Link>
+        </div>
       ) : null}
       {locked ? (
         <UpgradePreview
@@ -84,30 +95,22 @@ export default async function MobilityRoutinePage({
               </Link>
             </section>
           ) : null}
-          <ol className="space-y-3">
-            {routine.blocks.map((block) => (
-              <li key={block.key} className="flex items-start gap-3 rounded-2xl border border-line bg-card px-4 py-3">
-                <MobilityFigure blockKey={block.key} title={block.name} />
-                <div className="min-w-0">
-                  <p className="font-semibold">
-                    {block.name}
-                    {block.advanced ? " · advanced" : ""}
-                  </p>
-                  <p className="text-sm text-muted">{block.prescription}</p>
-                  <p className="mt-1 text-sm">{block.cues}</p>
-                  {block.videoUrl ? (
-                    <FormClipPlayer
-                      name={block.name}
-                      url={block.videoUrl}
-                      className="mt-2 text-sm font-semibold text-accent"
-                    >
-                      Watch form
-                    </FormClipPlayer>
-                  ) : null}
-                </div>
-              </li>
-            ))}
-          </ol>
+          <MobilityChecklist
+            routineId={routine.id}
+            drills={routine.blocks.map((block) => ({
+              key: block.key,
+              name: block.name,
+              prescription: block.prescription,
+              cues: block.cues,
+              advanced: block.advanced,
+              videoUrl: block.videoUrl,
+              sides: block.sides,
+              holdSeconds: block.holdSeconds,
+              reps: block.reps,
+              sets: block.sets,
+              seconds: block.timerSeconds * Math.max(1, block.repeats),
+            }))}
+          />
         </>
       )}
       <CreditList credits={routine.credits} />

@@ -3,9 +3,10 @@
  * Coaches are credited as the source of an idea, with a link to their own
  * channel or site. Not an SVG reprint of their program, and not an endorsement.
  *
- * Streak hook (do not build badges here): a completed MobilitySession with
- * durationSeconds >= MOBILITY_STREAK_MIN_SECONDS can later count toward the
- * daily streak and a Mobility badge group. See MOBILITY_STREAK_MIN_SECONDS.
+ * Streak: a saved MobilitySession (complete or partial) with
+ * durationSeconds >= MOBILITY_STREAK_MIN_SECONDS counts as a training day
+ * (see mobility-stats.ts). Mobility is never part of lifting volume,
+ * bagwork load, or difficulty numbers. No badges are awarded for it yet.
  */
 import { mobilityVideoUrl } from "@/lib/form-videos";
 import type { CatalogPlanId } from "@/lib/plans";
@@ -14,7 +15,11 @@ import { mondayOfZoned } from "@/lib/timezone";
 import { APP_TIMEZONE } from "@/lib/timezone";
 import { COOLDOWN_ID, DAILY_WARMUP_ID } from "@/lib/session-bookends";
 
-export const MOBILITY_STREAK_MIN_SECONDS = 8 * 60;
+/**
+ * 5 minutes. Every listed routine runs 5.5 to 12 minutes on its own timers,
+ * so one full routine counts. The 3-4 minute daily warm-up does not.
+ */
+export const MOBILITY_STREAK_MIN_SECONDS = 5 * 60;
 
 export const MOBILITY_DISCLAIMER =
   "Exercises inspired by publicly shared work from the coaches credited. SVG Performance is not affiliated with or endorsed by them.";
@@ -704,6 +709,46 @@ export function expandPlaySteps(routine: MobilityRoutine): PlayStep[] {
       : "Log this routine";
     return { ...step, nextName };
   });
+}
+
+/** Longest single mobility session the app will save, in seconds. */
+export const MOBILITY_MAX_SESSION_SECONDS = 4 * 60 * 60;
+
+/** Prescribed time for one log row (one block, one side), repeats included. */
+function rowSeconds(block: MobilityBlock) {
+  return Math.max(1, block.timerSeconds) * Math.max(1, block.repeats);
+}
+
+/**
+ * Estimated time for the drills a member checked off, from the routine's own timers.
+ * Used only when the member did not type minutes and no timer ran.
+ */
+export function estimateSecondsForRows(
+  routine: MobilityRoutine,
+  rows: Array<{ exerciseKey: string }>,
+) {
+  let total = 0;
+  for (const row of rows) {
+    const found = routine.blocks.find((item) => item.key === row.exerciseKey);
+    if (found) total += rowSeconds(found);
+  }
+  return total;
+}
+
+/** Values a checked-off drill is saved with when the member did not type their own. */
+export function drillDefaults(routine: MobilityRoutine, exerciseKey: string) {
+  const found = routine.blocks.find((item) => item.key === exerciseKey);
+  if (!found) return null;
+  return {
+    holdSeconds: found.holdSeconds,
+    reps: found.reps,
+    sets: found.sets,
+  };
+}
+
+/** Every log row of the routine counted once, so a session can be called complete or partial. */
+export function routineRowCount(routine: MobilityRoutine) {
+  return logRowsFor(routine).length;
 }
 
 export function logRowsFor(routine: MobilityRoutine): MobilityLogRow[] {

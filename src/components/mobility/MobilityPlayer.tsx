@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { saveMobilityLogAction, type MobilityActionState } from "@/app/actions/mobility";
+import { StatusBanner } from "@/components/StatusBanner";
 import type { PlayStep } from "@/lib/mobility";
 import { MobilityStepVisual } from "@/components/mobility/MobilityStepVisual";
 import { advanceCueKind, mobilityVoiceLine, type VoiceCueKind } from "@/lib/mobility-voice";
@@ -16,10 +18,19 @@ function clock(total: number) {
 export function MobilityPlayer({
   steps,
   logHref,
+  routineId,
 }: {
   steps: PlayStep[];
   logHref: string;
+  routineId: string;
 }) {
+  const [saveState, saveAction, saving] = useActionState(saveMobilityLogAction, {} as MobilityActionState);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [doneSteps, setDoneSteps] = useState<number[]>([]);
+  const doneRef = useRef<Set<number>>(new Set());
+  const [elapsed, setElapsed] = useState(0);
+  const elapsedRef = useRef(0);
+  const [finishTick, setFinishTick] = useState(0);
   const [index, setIndex] = useState(0);
   const [left, setLeft] = useState(steps[0]?.seconds ?? 0);
   const [running, setRunning] = useState(false);
@@ -35,6 +46,28 @@ export function MobilityPlayer({
     stepsRef.current = steps;
   }, [steps]);
 
+  function markDone(stepIndex: number) {
+    if (doneRef.current.has(stepIndex)) return;
+    doneRef.current.add(stepIndex);
+    setDoneSteps([...doneRef.current].sort((a, b) => a - b));
+  }
+
+  // Save once, after the hidden fields below hold the finished steps and the time.
+  useEffect(() => {
+    if (finishTick === 0) return;
+    formRef.current?.requestSubmit();
+  }, [finishTick]);
+
+  // Same save drills, one row per drill and side.
+  const savedRows: Array<{ key: string; side: string }> = [];
+  for (const stepIndex of doneSteps) {
+    const done = steps[stepIndex];
+    if (!done) continue;
+    if (!savedRows.some((row) => row.key === done.blockKey && row.side === done.side)) {
+      savedRows.push({ key: done.blockKey, side: done.side });
+    }
+  }
+
   function showCue(kind: VoiceCueKind, target?: { name: string }) {
     setCue(mobilityVoiceLine(kind, target));
   }
@@ -45,13 +78,18 @@ export function MobilityPlayer({
       const currentIndex = indexRef.current;
       const current = stepsRef.current[currentIndex];
       if (!current) return;
+      elapsedRef.current += 1;
+      setElapsed(elapsedRef.current);
       const value = leftRef.current;
       if (value <= 1) {
         const upcoming = stepsRef.current[currentIndex + 1];
+        markDone(currentIndex);
         if (!upcoming) {
           leftRef.current = 0;
           setLeft(0);
           setRunning(false);
+          // The last drill finished on its own timer. Save the session.
+          setFinishTick((tick) => tick + 1);
           return;
         }
         if (advancedFrom.current === currentIndex) return;
@@ -78,7 +116,10 @@ export function MobilityPlayer({
   function go(nextIndex: number) {
     const target = steps[nextIndex];
     if (!target || !step) return;
-    if (nextIndex > indexRef.current) showCue(advanceCueKind(step, target), target);
+    if (nextIndex > indexRef.current) {
+      markDone(indexRef.current);
+      showCue(advanceCueKind(step, target), target);
+    }
     tenFor.current = null;
     advancedFrom.current = null;
     indexRef.current = nextIndex;
@@ -159,6 +200,33 @@ export function MobilityPlayer({
         </button>
         <p className="text-right text-white/70">Next up · {step.nextName}</p>
       </div>
+      <StatusBanner error={saveState.error} />
+      <form ref={formRef} action={saveAction} className="space-y-3">
+        <input type="hidden" name="routineId" value={routineId} />
+        <input type="hidden" name="rowCount" value={savedRows.length} />
+        <input type="hidden" name="elapsedSeconds" value={elapsed} />
+        {savedRows.map((row, i) => (
+          <span key={`${row.key}-${row.side}`}>
+            <input type="hidden" name={`rows.${i}.exerciseKey`} value={row.key} />
+            <input type="hidden" name={`rows.${i}.side`} value={row.side} />
+            <input type="hidden" name={`rows.${i}.done`} value="on" />
+          </span>
+        ))}
+        <button
+          type="button"
+          data-testid="mobility-play-finish"
+          disabled={saving || (doneSteps.length === 0 && elapsed === 0)}
+          onClick={() => {
+            setRunning(false);
+            setFinishTick((tick) => tick + 1);
+          }}
+          className="touch-target flex w-full items-center justify-center rounded-full border border-accent text-accent disabled:opacity-50"
+        >
+          {saving
+            ? "Saving…"
+            : `Finish and save (${doneSteps.length} of ${steps.length} steps)`}
+        </button>
+      </form>
       <Link
         href={logHref}
         className="touch-target flex w-full items-center justify-center rounded-full bg-white text-black"
