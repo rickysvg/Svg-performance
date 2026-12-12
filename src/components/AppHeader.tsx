@@ -147,17 +147,19 @@ export function AppHeader({
             ) : null}
           </div>
         ) : null}
-        <div className="mx-auto flex max-w-3xl items-center gap-1 py-1.5 pl-2 pr-[4.75rem]">
+        {/* Five even slots across the full width: the logo plus the four links.
+            The coach button floats above the dock, so no slot is reserved for it. */}
+        <div className="mx-auto grid max-w-3xl grid-cols-5 items-center px-2 py-1.5">
           <Link
             data-testid="chrome-link"
             href={homeHref ?? "/home"}
-            className="flex shrink-0 items-center justify-center px-1"
+            className="flex min-w-0 items-center justify-center px-1"
           >
             <Logo variant="mark" size="sm" />
           </Link>
           <nav
             aria-label="Account"
-            className="grid min-w-0 flex-1 grid-cols-4 items-end"
+            className="col-span-4 grid min-w-0 grid-cols-4 items-end"
           >
             {BOTTOM_DOCK_LEFT.map((link) => (
               <DockLink
