@@ -57,7 +57,7 @@ import {
   type LogMode,
 } from "@/lib/exercise-log-mode";
 import {
-  loggerCursor,
+  loggerCursorFrom,
   loggerProgressDetail,
   orderWorkoutSets,
   timedRoundMarkAllowed,
@@ -719,15 +719,19 @@ export function WorkoutLogForm({
     };
   }, [grouped, session.programDay, session.title]);
 
+  // The set the member last checked or unchecked. The header follows it, so
+  // checking set 3 first does not leave the header on "Set 1".
+  const [headerAnchorId, setHeaderAnchorId] = useState<string | null>(null);
   const cursor = useMemo(
     () =>
-      loggerCursor(
+      loggerCursorFrom(
         grouped.map(([name, group]) => ({
           name,
           sets: group.map((set) => ({ id: set.id, completed: set.completed })),
         })),
+        headerAnchorId,
       ),
-    [grouped],
+    [grouped, headerAnchorId],
   );
   const currentPlanned = session.programDay?.exercises.find(
     (row) => row.name === cursor.exerciseName,
@@ -1230,6 +1234,7 @@ export function WorkoutLogForm({
     const rawDuration = bike && completed ? loggedBikeSeconds(exerciseName, target?.prescriptionKey) : undefined;
     const durationSeconds = rawDuration == null ? undefined : Math.min(3600, Math.max(1, rawDuration));
     setActiveName(exerciseName);
+    setHeaderAnchorId(setId);
     // Checking a set does not copy the plan into the boxes. They stay empty until typed.
     const nextSets = sets.map((set) =>
       set.id === setId
