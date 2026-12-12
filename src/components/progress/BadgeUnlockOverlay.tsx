@@ -11,6 +11,7 @@ import { preloadFxSheets } from "@/components/progress/SpriteFx";
 import { badgeShareStats, capUnlockQueue, parseUnlockQuery, unlockMoreLine } from "@/lib/badge-unlocks";
 import { BADGE_CATEGORY_LABEL, type EarnedBadge } from "@/lib/badges";
 import { renderShareCardBlob, shareOrDownloadCard } from "@/lib/share-card-render";
+import { usePreparedShareCard } from "@/lib/use-prepared-share-card";
 import type { UnlockBadgePayload } from "@/app/actions/badges";
 import type { SessionSummary } from "@/lib/session-summary";
 import type { LoadUnit } from "@/lib/units";
@@ -54,6 +55,20 @@ export function BadgeUnlockOverlay() {
   const capped = capUnlockQueue(queue);
   const current =
     queueKey && loadedKey === queueKey && released && !summary ? (capped.shown[index] ?? null) : null;
+
+  const shareKey = current ? `${current.id}:${recap ? "recap" : "plain"}` : "";
+  const prepared = usePreparedShareCard(
+    current
+      ? () =>
+          renderShareCardBlob({
+            style: "black",
+            title: current.title,
+            stats: badgeShareStats(current),
+            summary: recap,
+          })
+      : null,
+    shareKey,
+  );
 
   useEffect(() => {
     const onDone = () => setWinDone(true);
@@ -140,12 +155,17 @@ export function BadgeUnlockOverlay() {
     setSharing(true);
     setTip("");
     try {
-      const blob = await renderShareCardBlob({
-        style: "black",
-        title: current.title,
-        stats: badgeShareStats(current),
-        summary: recap,
-      });
+      // Use the picture built ahead of time so the share starts from the tap itself.
+      const ready = prepared.current;
+      const blob =
+        ready && ready.key === shareKey
+          ? ready.blob
+          : await renderShareCardBlob({
+              style: "black",
+              title: current.title,
+              stats: badgeShareStats(current),
+              summary: recap,
+            });
       const result = await shareOrDownloadCard(blob, `svg-performance-${current.id}.png`);
       if (result === "downloaded") {
         setTip("Image saved. Open Instagram and add it to your story.");

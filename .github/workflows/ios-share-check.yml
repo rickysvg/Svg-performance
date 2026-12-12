@@ -1,0 +1,66 @@
+# Opens the Progress share flow inside the real iPhone app (simulator) and records what happens.
+# Labeled test member in a throwaway local database. No signing, no upload, no real data.
+name: iOS share check
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ios-share-check.yml"
+      - ".github/scripts/share-check/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  share:
+    runs-on: macos-26
+    timeout-minutes: 50
+    env:
+      DATABASE_URL: file:./dev.db
+      AUTH_SECRET: ci-auth-secret-at-least-32-characters-long
+      OPENAI_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - name: Prepare the test member
+        run: |
+          mkdir -p "$RUNNER_TEMP/share" "$RUNNER_TEMP/secret"
+          node scripts/prisma-prepare.mjs --deploy
+          npx tsx .github/scripts/share-check/seed.ts | tail -n 1 > "$RUNNER_TEMP/secret/token.txt"
+          test -s "$RUNNER_TEMP/secret/token.txt"
+      - name: Start the website and the test proxy
+        run: |
+          npx next build > "$RUNNER_TEMP/share/build.log" 2>&1 || (tail -n 40 "$RUNNER_TEMP/share/build.log"; exit 1)
+          nohup npx next start -p 3000 > "$RUNNER_TEMP/share/next.log" 2>&1 &
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/login || true)
+            [ "$code" = "200" ] && break; sleep 5
+          done
+          TOKEN_FILE="$RUNNER_TEMP/secret/token.txt" PROBE_LOG="$RUNNER_TEMP/share/probe.log" \
+            nohup node .github/scripts/share-check/proxy.mjs > "$RUNNER_TEMP/share/proxy.log" 2>&1 &
+          sleep 2
+          TOKEN=$(cat "$RUNNER_TEMP/secret/token.txt")
+          curl -s -o /dev/null -w "progress warmup: %{http_code}\n" -H "Cookie: svg_session=$TOKEN" http://localhost:3000/progress
+      - name: Build the iOS app (Release, simulator)
+        working-directory: mobile
+        run: |
+          set -o pipefail
+          npm ci
+          npx cap sync ios
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd-sim" CODE_SIGNING_ALLOWED=NO build | tail -n 5
+      - name: Run the share flow in the app
+        run: bash .github/scripts/share-check/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-share-check
+          path: ${{ runner.temp }}/share
+          retention-days: 14
