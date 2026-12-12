@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { listProgressPhotosForUser, progressPhotoSrc } from "@/lib/progress-photos";
 import { PhotoUploadForm } from "@/components/progress/PhotoUploadForm";
+import { SoftBoundary } from "@/components/SoftBoundary";
 import { PhotoTimeline } from "@/components/progress/PhotoTimeline";
 import { deleteProgressPhotoAction } from "@/app/actions/body-metrics";
 import { EmptyState } from "@/components/EmptyState";
@@ -73,7 +74,7 @@ export default async function ProgressPhotosPage({
 
       {photos.length === 0 ? (
         <EmptyState title="No photos yet">
-          Upload a jpeg, png, or webp. 5 MB max. Only you can open it.
+          Upload a jpeg, png, or webp. Big phone photos are shrunk before upload. Only you can open it.
         </EmptyState>
       ) : (
         <PhotoTimeline
@@ -91,7 +92,9 @@ export default async function ProgressPhotosPage({
         {...(photos.length === 0 ? { open: true } : {})}
       >
         <summary className="cursor-pointer font-semibold">Add a photo</summary>
-        <PhotoUploadForm />
+        <SoftBoundary label="Photo upload">
+          <PhotoUploadForm />
+        </SoftBoundary>
       </details>
     </main>
   );

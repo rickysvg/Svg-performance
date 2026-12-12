@@ -4,6 +4,7 @@ import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { listWorkoutSessionsForUser, PROGRESS_HISTORY_DAYS } from "@/lib/workouts";
 import { buildProgressSummary, sessionAppearsOnProgress } from "@/lib/progress";
 import { ProgressBars } from "@/components/progress/ProgressBars";
+import { SoftBoundary } from "@/components/SoftBoundary";
 import { EmptyState } from "@/components/EmptyState";
 import { BodyMetricForm } from "@/components/progress/BodyMetricForm";
 import {
@@ -113,7 +114,8 @@ export default async function ProgressPage() {
   });
   const records = await getPersonalRecordsForUser(user.id, units);
   const companion = await getCompanionProgress(user.id, units);
-  const recentMobility = await listRecentMobilitySessions(user.id, 3);
+  // One failed lookup must not take down the whole Progress page.
+  const recentMobility = await listRecentMobilitySessions(user.id, 3).catch(() => []);
   const weekFrom = mondayOfZoned(new Date(), tz);
   const weekTo = addZonedDays(weekFrom, 7, tz);
   const trainingThisWeek = sessions.filter(
@@ -174,7 +176,9 @@ export default async function ProgressPage() {
             Board
           </Link>
         </div>
-        <StreakHero streak={companion.streak} />
+        <SoftBoundary label="Streak">
+          <StreakHero streak={companion.streak} />
+        </SoftBoundary>
       </section>
 
       <section className="hc-panel px-3 py-2">
@@ -197,12 +201,14 @@ export default async function ProgressPage() {
         ) : null}
       </section>
 
-      <MobilityProgressCard
-        summary={companion.mobility}
-        recent={recentMobility}
-        trainingThisWeek={trainingThisWeek}
-        timeZone={tz}
-      />
+      <SoftBoundary label="Mobility">
+        <MobilityProgressCard
+          summary={companion.mobility}
+          recent={recentMobility}
+          trainingThisWeek={trainingThisWeek}
+          timeZone={tz}
+        />
+      </SoftBoundary>
 
       <div data-progress-charts className="space-y-3">
       <section className="hc-panel hc-carbon space-y-2 px-2.5 py-2">
@@ -219,11 +225,13 @@ export default async function ProgressPage() {
             {weight ? "Typed by you. The line is your recent weigh-ins." : "Log a weigh-in below."}
           </p>
         </div>
-        <BodyWeightChart
-          points={weightPoints}
-          unit={weightPoints[0]?.unit || weight?.unit || "lb"}
-          now={chartNow}
-        />
+        <SoftBoundary label="Body weight chart">
+          <BodyWeightChart
+            points={weightPoints}
+            unit={weightPoints[0]?.unit || weight?.unit || "lb"}
+            now={chartNow}
+          />
+        </SoftBoundary>
         {weight ? (
           <WeighInDisclosure startOpen={!fat}>
             <summary className="cursor-pointer text-sm font-semibold">Log another weigh-in</summary>
@@ -254,7 +262,9 @@ export default async function ProgressPage() {
 
       <WeighInList rows={weighIns} />
 
-      <HomeTelemetry data={telemetry} title={telemetryTitle} compact />
+      <SoftBoundary label="Training load">
+        <HomeTelemetry data={telemetry} title={telemetryTitle} compact />
+      </SoftBoundary>
 
       <section className="hc-panel px-2.5 py-2" data-sparring-week>
         <p className="hc-kicker">Sparring</p>
@@ -285,7 +295,9 @@ export default async function ProgressPage() {
       </section>
 
       {showTrends ? (
-        <SparringTrend logs={trend} />
+        <SoftBoundary label="Sparring trend">
+          <SparringTrend logs={trend} />
+        </SoftBoundary>
       ) : trend.length > 0 ? (
         <section data-trend-locked className="relative overflow-hidden rounded-2xl border border-line">
           <div aria-hidden className="pointer-events-none select-none p-4 blur-sm">
@@ -346,13 +358,15 @@ export default async function ProgressPage() {
               Badges
             </span>
           </nav>
-          <BadgesGrid
-            badges={companion.badges}
-            earned={badgeCounts.earned}
-            total={badgeCounts.total}
-            unit={units}
-            showHeading={false}
-          />
+          <SoftBoundary label="Badges">
+            <BadgesGrid
+              badges={companion.badges}
+              earned={badgeCounts.earned}
+              total={badgeCounts.total}
+              unit={units}
+              showHeading={false}
+            />
+          </SoftBoundary>
         </div>
       </details>
 
@@ -441,7 +455,9 @@ export default async function ProgressPage() {
         </section>
       ) : null}
 
-      <PersonalRecordsBoard records={records} />
+      <SoftBoundary label="Records">
+        <PersonalRecordsBoard records={records} />
+      </SoftBoundary>
 
       <div>
         <h2 className="text-lg">Workout history</h2>
@@ -491,7 +507,9 @@ export default async function ProgressPage() {
           <section className="rounded-2xl border border-line bg-card p-3">
             <h2>Session volume ({units})</h2>
             {showCharts ? (
-              <ProgressBars points={summary.points} timeZone={tz} />
+              <SoftBoundary label="Session volume">
+                <ProgressBars points={summary.points} timeZone={tz} />
+              </SoftBoundary>
             ) : (
               <div className="mt-3">
                 <UpgradePreview
