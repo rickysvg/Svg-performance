@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { AppError, NotFoundError } from "@/lib/errors";
 import {
@@ -250,9 +251,16 @@ export function nutritionTargetsFromProfile(profile: ProfileRecord | null) {
   };
 }
 
-export async function getProfileForUser(
+/** Cached per request: the member layout and the page both read it. */
+export const getProfileForUser = cache(async (
   userId: string,
-): Promise<ProfileRecord | null> {
+): Promise<ProfileRecord | null> => {
+  const row = await prisma.profile.findUnique({ where: { userId } });
+  return row ? toProfileRecord(row) : null;
+});
+
+/** Fresh read, not shared. The member layout reads after ensureMemberProMonth writes. */
+export async function getProfileForUserFresh(userId: string): Promise<ProfileRecord | null> {
   const row = await prisma.profile.findUnique({ where: { userId } });
   return row ? toProfileRecord(row) : null;
 }
