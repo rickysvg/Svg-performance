@@ -486,9 +486,11 @@ body:has(.app-splash.is-visible) {
   text-transform: uppercase;
 }
 
+/* Rest is over: "Go" holds for 2 s, then fades over 400 ms (2400 ms total,
+   matching REST_GO_HOLD_MS in src/lib/rest-timer.ts). 2000/2400 = 83.33%. */
 @keyframes rest-go-in {
   0%,
-  78% {
+  83.33% {
     opacity: 1;
   }
   100% {
@@ -497,12 +499,33 @@ body:has(.app-splash.is-visible) {
 }
 
 .rest-go-flash {
-  animation: rest-go-in 3.2s ease-out both;
+  animation: rest-go-in 2.4s linear both;
 }
 
+/* Neon lime glow around the screen edges while "Go" is up. */
+.rest-go-glow {
+  box-shadow:
+    inset 0 0 0 4px var(--accent),
+    inset 0 0 26px 8px color-mix(in srgb, var(--accent) 75%, transparent),
+    inset 0 0 70px 22px color-mix(in srgb, var(--accent) 35%, transparent);
+  animation: rest-go-glow-pulse 0.8s ease-in-out 3 both;
+}
+
+@keyframes rest-go-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Reduced motion: keep the same hold and a simple fade, drop the pulse. */
 @media (prefers-reduced-motion: reduce) {
-  .rest-go-flash {
+  .rest-go-glow {
     animation: none;
+    opacity: 0.8;
   }
 }
 

@@ -1584,7 +1584,8 @@ export function WorkoutLogForm({
                   aria-live="assertive"
                   className="rest-go-flash pointer-events-none fixed inset-0 z-[80] flex items-start justify-center bg-black/55 px-4 pt-[max(4.5rem,env(safe-area-inset-top))]"
                 >
-                  <div className="w-full max-w-lg rounded-3xl bg-[#CBF805] px-5 py-7 text-center text-black shadow-2xl">
+                  <div data-rest-go-glow aria-hidden="true" className="rest-go-glow pointer-events-none absolute inset-0" />
+                  <div className="relative w-full max-w-lg rounded-3xl bg-[#CBF805] px-5 py-7 text-center text-black shadow-2xl">
                     <p className="font-display text-sm uppercase tracking-[0.2em]">Rest over</p>
                     <p className="font-display mt-1 text-7xl leading-none">Go</p>
                     <p className="mt-3 text-lg font-semibold">Next set</p>
