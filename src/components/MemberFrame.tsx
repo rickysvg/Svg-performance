@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { PrimaryNav } from "@/components/PrimaryNav";
+import { TabPrefetcher } from "@/components/TabPrefetcher";
 import { CoachFab } from "@/components/coach/CoachFab";
 import { coachFabClearsBottomBar, shouldShowCoachFab } from "@/lib/coaches";
 import { TimeZoneSync } from "@/components/TimeZoneSync";
@@ -37,6 +38,7 @@ export function MemberFrame({
   return (
     <div className="flex min-h-dvh flex-col">
       <TimeZoneSync savedTimeZone={timeZone} />
+      <TabPrefetcher current={pathname} />
       {hidePrimaryNav ? null : <PrimaryNav coachLocked={coachChatLocked} />}
       <div
         className={

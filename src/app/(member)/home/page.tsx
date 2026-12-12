@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
@@ -43,39 +44,53 @@ export default async function HomePage({
   const user = await requireUser();
   const params = await searchParams;
   const fallbackQuote = DAILY_QUOTES[0];
-  const profile = await homeLoad("profile", getProfileForUser(user.id), null);
-  const tz = await timeZoneForUser(user.id, profile?.timeZone ?? null);
   const now = new Date();
+  // Stage 1: everything that does not need the member's time zone, in one wave.
+  const [
+    profile,
+    planId,
+    coachChat,
+    reminderResult,
+    trial,
+    recentWeights,
+    recentFat,
+    sparringRating,
+    camp,
+  ] = await Promise.all([
+    homeLoad("profile", getProfileForUser(user.id), null),
+    getEffectivePlanId(user.id, now),
+    getCoachChatAccess(user),
+    homeLoad(
+      "reminders",
+      processDueRemindersForUser(user.id, user.email),
+      { due: [], emailed: false, smtpConfigured: false },
+    ),
+    getTrialState(user.id, now),
+    homeLoad("weight", getRecentWeightsForUser(user.id, 8), []),
+    homeLoad("bodyFat", getRecentBodyFatForUser(user.id, 2), []),
+    homeLoad("sparring", latestSparringSessionRating(user.id), null),
+    homeLoad("camp", getFightCampRow(user.id), null),
+  ]);
+  const tz = await timeZoneForUser(user.id, profile?.timeZone ?? null);
   const selected = parseDayParam(params.day, now, tz);
-  const planId = await getEffectivePlanId(user.id, now);
-  const coachChat = await getCoachChatAccess(user);
-  const [today, reminderResult, quoteCard, guide, trial, showThirdWorkout, recentWeights, recentFat, sparringRating, telemetry, camp] =
-    await Promise.all([
-      homeLoad("today", getHomeToday(user.id, selected, tz), emptyHomeToday(selected, tz)),
-      homeLoad(
-        "reminders",
-        processDueRemindersForUser(user.id, user.email),
-        { due: [], emailed: false, smtpConfigured: false },
-      ),
-      homeLoad("quote", getDailyQuoteCard(user.id, new Date(), tz), {
-        quote: fallbackQuote,
-        unlocked: false,
-        teaser: teaserFromQuote(fallbackQuote),
-      }),
-      homeLoad("guide", getTodayGuide(user.id, selected, tz), emptyTodayGuide(selected, tz)),
-      getTrialState(user.id, now),
-      shouldShowThirdWorkoutCard(user.id, planId),
-      homeLoad("weight", getRecentWeightsForUser(user.id, 8), []),
-      homeLoad("bodyFat", getRecentBodyFatForUser(user.id, 2), []),
-      homeLoad("sparring", latestSparringSessionRating(user.id), null),
-      homeLoad(
-        "telemetry",
-        getHomeTelemetry({ userId: user.id, timeZone: tz }),
-        emptyHomeTelemetry(new Date(), tz),
-      ),
-      homeLoad("camp", getFightCampRow(user.id), null),
-    ]);
   const dayKey = zonedDayKey(new Date(), tz);
+  // Stage 2: the lookups that need the zone, together with the plan-based card check.
+  const [today, quoteCard, guide, showThirdWorkout, telemetry, readiness] = await Promise.all([
+    homeLoad("today", getHomeToday(user.id, selected, tz), emptyHomeToday(selected, tz)),
+    homeLoad("quote", getDailyQuoteCard(user.id, new Date(), tz), {
+      quote: fallbackQuote,
+      unlocked: false,
+      teaser: teaserFromQuote(fallbackQuote),
+    }),
+    homeLoad("guide", getTodayGuide(user.id, selected, tz), emptyTodayGuide(selected, tz)),
+    shouldShowThirdWorkoutCard(user.id, planId),
+    homeLoad(
+      "telemetry",
+      getHomeTelemetry({ userId: user.id, timeZone: tz }),
+      emptyHomeTelemetry(new Date(), tz),
+    ),
+    homeLoad("readiness", getReadinessForDay(user.id, dayKey), null),
+  ]);
   const telemetryTitle = telemetryGraphTitle({
     status: camp?.status,
     fightDateKey: camp?.fightDateKey,
@@ -90,11 +105,6 @@ export default async function HomePage({
       streakDays: telemetry.streakCurrent,
     }),
   };
-  const readiness = await homeLoad(
-    "readiness",
-    getReadinessForDay(user.id, dayKey),
-    null,
-  );
   const greetingName = today.firstName || "athlete";
   const weight = recentWeights[0] ?? null;
   const units = weight?.unit || (profile?.preferredUnits === "kg" ? "lb" : profile?.preferredUnits || "lb");
@@ -129,9 +139,14 @@ export default async function HomePage({
 
       {trialEnded ? <TrialEndedPaywall /> : null}
 
-      <VipUpsellSlot userId={user.id} />
+      {/* Streamed: these read their own data and render nothing for most members, so the page does not wait on them. */}
+      <Suspense fallback={null}>
+        <VipUpsellSlot userId={user.id} />
+      </Suspense>
 
-      <CheckInHomeBanner userId={user.id} now={new Date()} timeZone={tz} />
+      <Suspense fallback={null}>
+        <CheckInHomeBanner userId={user.id} now={new Date()} timeZone={tz} />
+      </Suspense>
 
       <TodaySummaryButton name={coach.name} circle={coach.circle} coachId={coach.id} />
 

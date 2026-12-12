@@ -46,14 +46,44 @@ export type ZonedParts = {
   weekday: ZonedWeekday;
 };
 
+// Building an Intl.DateTimeFormat costs far more than formatting with one, and the
+// planner asks for zone parts thousands of times per page. Zones are a handful of
+// strings, so the checks and formatters are kept for the life of the server process.
+const validZoneCache = new Map<string, boolean>();
+const partsFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
 export function isValidTimeZone(value: string | null | undefined): value is string {
   if (!value || value.length > 80) return false;
+  const known = validZoneCache.get(value);
+  if (known !== undefined) return known;
+  let ok = false;
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: value }).format();
-    return true;
+    ok = true;
   } catch {
-    return false;
+    ok = false;
   }
+  if (validZoneCache.size < 500) validZoneCache.set(value, ok);
+  return ok;
+}
+
+function partsFormatter(zone: string) {
+  let fmt = partsFormatterCache.get(zone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      weekday: "long",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    if (partsFormatterCache.size < 100) partsFormatterCache.set(zone, fmt);
+  }
+  return fmt;
 }
 
 /** Fallback order: saved → cookie → APP_TIMEZONE → UTC. */
@@ -69,17 +99,7 @@ export function resolveTimeZone(
 
 export function zonedParts(date: Date, timeZone: string): ZonedParts {
   const zone = isValidTimeZone(timeZone) ? timeZone : "UTC";
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    weekday: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
+  const fmt = partsFormatter(zone);
   const bag: Record<string, string> = {};
   for (const part of fmt.formatToParts(date)) {
     if (part.type !== "literal") bag[part.type] = part.value;
