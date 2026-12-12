@@ -5,6 +5,7 @@ import { getProfileForUser } from "@/lib/profile";
 import { getTrialState } from "@/lib/trial";
 import { APP_TIMEZONE, mondayOfZoned } from "@/lib/timezone";
 import { buildTrainingStreak, plannerPrefsFromProfile, streakQuerySince } from "@/lib/streaks";
+import { mobilityStreakDatesForUser } from "@/lib/mobility-stats";
 import { loggedSetSome } from "@/lib/logged-work";
 import { billingPlanFromStored, catalogPlanFromStored } from "@/lib/pro-annual-record";
 import {
@@ -380,7 +381,14 @@ async function upsellSignals(userId: string, now: Date): Promise<VipUpsellSignal
     ]);
   const streak = profile
     ? buildTrainingStreak({
-        completedDates: sessions.map((row) => row.performedAt),
+        completedDates: [
+          ...sessions.map((row) => row.performedAt),
+          ...(await mobilityStreakDatesForUser(
+            userId,
+            streakQuerySince(now),
+            profile.timeZone || APP_TIMEZONE,
+          )),
+        ],
         prefs: plannerPrefsFromProfile(profile),
         now,
         timeZone: profile.timeZone || APP_TIMEZONE,

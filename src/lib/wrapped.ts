@@ -2,6 +2,7 @@ import { loggedSetSome } from "@/lib/logged-work";
 import { prisma } from "@/lib/prisma";
 import { recentDifficultyAverage } from "@/lib/difficulty";
 import { timeZoneForUser } from "@/lib/profile";
+import { mobilitySessionCounts, mobilitySessionCountsForStreak, minutesFromSeconds } from "@/lib/mobility-stats";
 import {
   APP_TIMEZONE,
   addZonedDays,
@@ -15,6 +16,9 @@ export type WeeklyWrapped = {
   to: Date;
   daysTrained: number;
   workoutsLogged: number;
+  /** Saved mobility sessions in the window. Counted apart from workouts. */
+  mobilitySessions: number;
+  mobilityMinutes: number;
   mealsLogged: number;
   lessonsCompleted: number;
   ratedWorkouts: number;
@@ -41,11 +45,16 @@ export function mondayWeekBounds(now = new Date(), timeZone = APP_TIMEZONE) {
 export function weeklyWrappedCopy(input: {
   daysTrained: number;
   workoutsLogged: number;
+  mobilitySessions?: number;
   mealsLogged: number;
   lessonsCompleted: number;
 }) {
   const total =
-    input.daysTrained + input.workoutsLogged + input.mealsLogged + input.lessonsCompleted;
+    input.daysTrained +
+    input.workoutsLogged +
+    (input.mobilitySessions ?? 0) +
+    input.mealsLogged +
+    input.lessonsCompleted;
   if (total === 0) {
     return "A quiet seven days. That is okay — counts stay at zero until you log something.";
   }
@@ -60,7 +69,7 @@ export async function getWeeklyWrapped(
 ): Promise<WeeklyWrapped> {
   const tz = timeZone ?? (await timeZoneForUser(userId));
   const { from, to, endExclusive } = bounds ?? lastSevenLocalDays(now, tz);
-  const [workouts, meals, lessons] = await Promise.all([
+  const [workouts, meals, lessons, mobility] = await Promise.all([
     prisma.workoutSession.findMany({
       where: {
         userId,
@@ -80,8 +89,23 @@ export async function getWeeklyWrapped(
         completedAt: { gte: from, lt: endExclusive },
       },
     }),
+    prisma.mobilitySession.findMany({
+      where: {
+        userId,
+        status: { in: ["complete", "partial"] },
+        durationSeconds: { gt: 0 },
+        performedAt: { gte: from, lt: endExclusive },
+      },
+      select: { performedAt: true, status: true, durationSeconds: true },
+    }),
   ]);
-  const trainedDays = new Set(workouts.map((row) => zonedDayKey(row.performedAt, tz)));
+  const mobilityCounted = mobility.filter((row) => mobilitySessionCounts(row));
+  const trainedDays = new Set([
+    ...workouts.map((row) => zonedDayKey(row.performedAt, tz)),
+    ...mobility
+      .filter((row) => mobilitySessionCountsForStreak(row))
+      .map((row) => zonedDayKey(row.performedAt, tz)),
+  ]);
   const difficulty = recentDifficultyAverage(workouts, workouts.length);
   const daysTrained = trainedDays.size;
   const workoutsLogged = workouts.length;
@@ -90,6 +114,10 @@ export async function getWeeklyWrapped(
     to,
     daysTrained,
     workoutsLogged,
+    mobilitySessions: mobilityCounted.length,
+    mobilityMinutes: minutesFromSeconds(
+      mobilityCounted.reduce((sum, row) => sum + row.durationSeconds, 0),
+    ),
     mealsLogged: meals,
     lessonsCompleted: lessons,
     ratedWorkouts: difficulty.count,
@@ -98,6 +126,7 @@ export async function getWeeklyWrapped(
     copy: weeklyWrappedCopy({
       daysTrained,
       workoutsLogged,
+      mobilitySessions: mobilityCounted.length,
       mealsLogged: meals,
       lessonsCompleted: lessons,
     }),

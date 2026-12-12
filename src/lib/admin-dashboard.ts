@@ -15,6 +15,7 @@ import { parseOutsideTraining } from "@/lib/member-plan";
 import { parseWeekPlanSwaps } from "@/lib/week-plan-swaps";
 import { planForDate } from "@/lib/week-plan";
 import { buildTrainingStreak, plannerPrefsFromProfile, type WeekStreakDot } from "@/lib/streaks";
+import { MOBILITY_STREAK_MIN_SECONDS } from "@/lib/mobility";
 import { civilDayInstant } from "@/lib/performed-at";
 import { APP_TIMEZONE, addZonedDays, isValidTimeZone, mondayOfZoned } from "@/lib/timezone";
 import { isFailedPaymentStatus } from "@/lib/admin-desk-status";
@@ -163,6 +164,15 @@ const memberInclude = {
     select: { performedAt: true },
     orderBy: { performedAt: "desc" as const },
   },
+  // Mobility sessions long enough to count as a training day (8+ minutes).
+  mobilitySessions: {
+    where: {
+      status: { in: ["complete", "partial"] },
+      durationSeconds: { gte: MOBILITY_STREAK_MIN_SECONDS },
+    },
+    select: { performedAt: true, status: true, durationSeconds: true },
+    orderBy: { performedAt: "desc" as const },
+  },
 };
 
 type MemberRecord = Awaited<ReturnType<typeof loadMemberRows>>[number];
@@ -219,7 +229,10 @@ function presentMember(user: MemberRecord, now: Date, withTitles: boolean): Admi
     onboardingCompletedAt: profile?.onboardingCompletedAt ?? null,
   });
   const streak = buildTrainingStreak({
-    completedDates: user.workoutSessions.map((row) => civilDayInstant(row.performedAt, tz)),
+    completedDates: [
+      ...user.workoutSessions.map((row) => civilDayInstant(row.performedAt, tz)),
+      ...user.mobilitySessions.map((row) => civilDayInstant(row.performedAt, tz)),
+    ],
     prefs,
     now,
     timeZone: tz,

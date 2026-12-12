@@ -4,6 +4,7 @@ import {
   getMobilityRoutine,
   isKickMark,
   kickGapOver10,
+  MOBILITY_MAX_SESSION_SECONDS,
   mobilityLogKey,
   prescribedSeconds,
   SIT_REACH_LEVELS,
@@ -17,11 +18,10 @@ import { APP_TIMEZONE } from "@/lib/timezone";
 import type { LoadUnit } from "@/lib/units";
 
 /**
- * Saved mobility work lives here, separate from workout streaks.
- * Later, a streak counter should treat a MobilitySession on a local day as
- * activity when durationSeconds >= 480 (8 minutes). A Mobility badge group
- * can read the same rows (routine counts, check-ins, neck sessions).
- * This module does not award badges.
+ * Saved mobility work lives here, apart from lifting and bagwork rows.
+ * Progress, the weekly wrap, streaks and staff screens read it through
+ * mobility-stats.ts. A session counts toward the streak when it is saved
+ * with at least MOBILITY_STREAK_MIN_SECONDS. This module does not award badges.
  */
 
 export type MobilitySetInput = {
@@ -59,6 +59,10 @@ export async function saveMobilitySession(input: {
   painFlag?: boolean;
   effort?: number | null;
   notes?: string;
+  /** Time the member actually spent. Falls back to the routine's own timers when missing. */
+  durationSeconds?: number | null;
+  /** "partial" when only some drills were done. */
+  status?: "complete" | "partial";
   sets: MobilitySetInput[];
 }) {
   const routine = getMobilityRoutine(input.routineId);
@@ -81,16 +85,36 @@ export async function saveMobilitySession(input: {
     heightMark: isKickMark(row.heightMark) ? row.heightMark : "",
     painFlag: Boolean(row.painFlag),
   }));
+  const performedAt = input.performedAt ?? new Date();
+  const durationSeconds =
+    input.durationSeconds == null || Number.isNaN(input.durationSeconds)
+      ? prescribedSeconds(routine)
+      : Math.min(
+          MOBILITY_MAX_SESSION_SECONDS,
+          Math.max(1, Math.round(input.durationSeconds)),
+        );
+  // A double tap or a retried request should not save the same session twice.
+  const twin = await prisma.mobilitySession.findFirst({
+    where: {
+      userId: input.userId,
+      routineId: routine.id,
+      durationSeconds,
+      performedAt: { gte: new Date(performedAt.getTime() - 30_000) },
+    },
+    orderBy: { performedAt: "desc" },
+    include: { sets: true },
+  });
+  if (twin) return twin;
   return prisma.mobilitySession.create({
     data: {
       userId: input.userId,
       routineId: routine.id,
-      performedAt: input.performedAt ?? new Date(),
-      durationSeconds: prescribedSeconds(routine),
+      performedAt,
+      durationSeconds,
       painFlag,
       effort,
       notes: (input.notes ?? "").slice(0, 500),
-      status: "complete",
+      status: input.status === "partial" ? "partial" : "complete",
       sets: { create: sets },
     },
     include: { sets: true },
