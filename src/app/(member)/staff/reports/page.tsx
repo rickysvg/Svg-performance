@@ -119,6 +119,13 @@ export default async function StaffReportsPage() {
                     {workoutLine(row.workoutsCompleteAllTime, row.workoutsPartialAllTime)}
                   </dd>
                 </div>
+                <div className="col-span-2" data-mobility-staff>
+                  <dt className="text-muted">Mobility sessions</dt>
+                  <dd className="font-medium">
+                    {row.mobilitySessionsThisWeek} this week ({row.mobilityMinutesThisWeek} min) ·{" "}
+                    {row.mobilitySessionsAllTime} all time ({row.mobilityMinutesAllTime} min)
+                  </dd>
+                </div>
                 <div>
                   <dt className="text-muted">Lessons completed</dt>
                   <dd className="font-medium">{row.lessonsCompleted}</dd>

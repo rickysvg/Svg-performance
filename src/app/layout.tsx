@@ -60,7 +60,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {`try{if(sessionStorage.getItem("svg_splash_seen")==="1")document.documentElement.dataset.splash="done"}catch(e){}`}
         </Script>
         <Script id="native-app-flag" strategy="beforeInteractive">
-          {`try{if(/SVGPerformanceApp\//.test(navigator.userAgent))document.documentElement.dataset.nativeApp=/\(android\)/.test(navigator.userAgent)?"android":"ios"}catch(e){}`}
+          {`try{var ua=navigator.userAgent;if(ua.indexOf("SVGPerformanceApp/")>-1)document.documentElement.dataset.nativeApp=ua.indexOf("(android)")>-1?"android":"ios"}catch(e){}`}
         </Script>
         <Script id="first-touch" strategy="beforeInteractive">
           {FIRST_TOUCH_BOOT_SCRIPT}

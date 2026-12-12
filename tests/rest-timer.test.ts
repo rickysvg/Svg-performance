@@ -5,6 +5,9 @@ import {
   formatRestPill,
   isRestActive,
   REST_ALARM,
+  REST_GO_FADE_MS,
+  REST_GO_HOLD_MS,
+  REST_GO_SHOW_MS,
   REST_WARNING_VIBRATE,
   remainingRestSeconds,
   restCueForTick,
@@ -82,5 +85,52 @@ describe("between-set rest timer", () => {
     expect(restCueForTick(6, 2)).toBe("warning");
     expect(restCueForTick(null, 90)).toBeNull();
     expect(restCueForTick(null, 3)).toBe("warning");
+  });
+});
+
+import fs from "node:fs";
+import path from "node:path";
+
+describe("rest-over Go banner timing", () => {
+  const root = path.resolve(__dirname, "..");
+  const css = fs.readFileSync(path.join(root, "src/app/globals.css"), "utf8");
+  const logger = fs.readFileSync(
+    path.join(root, "src/components/training/WorkoutLogForm.tsx"),
+    "utf8",
+  );
+
+  it("holds Go for 2 seconds, then fades over 400 ms", () => {
+    expect(REST_GO_SHOW_MS).toBe(2000);
+    expect(REST_GO_FADE_MS).toBeGreaterThanOrEqual(300);
+    expect(REST_GO_FADE_MS).toBeLessThanOrEqual(500);
+    expect(REST_GO_HOLD_MS).toBe(REST_GO_SHOW_MS + REST_GO_FADE_MS);
+  });
+
+  it("keeps the CSS hold and fade in step with the unmount timer", () => {
+    const block = css.slice(css.indexOf("@keyframes rest-go-in {"));
+    const keyframes = block.slice(0, block.indexOf("}"));
+    const holdPct = (REST_GO_SHOW_MS / REST_GO_HOLD_MS) * 100;
+    const match = keyframes.match(/([\d.]+)%\s*\{\s*opacity: 1/);
+    expect(match).not.toBeNull();
+    expect(Math.abs(Number(match![1]) - holdPct)).toBeLessThan(0.1);
+    expect(css).toContain(`.rest-go-flash {\n  animation: rest-go-in ${REST_GO_HOLD_MS / 1000}s`);
+    // Reduced motion must still fade, not freeze the banner at full opacity.
+    expect(css).not.toMatch(/prefers-reduced-motion: reduce\) \{\s*\.rest-go-flash \{\s*animation: none/);
+  });
+
+  it("pulses a lime edge glow that does not pulse under reduced motion", () => {
+    expect(logger).toContain("data-rest-go-glow");
+    expect(css).toMatch(/\.rest-go-glow \{[^}]*var\(--accent\)/);
+    expect(css).toMatch(/\.rest-go-glow \{[^}]*rest-go-glow-pulse/);
+    expect(css).toMatch(
+      /prefers-reduced-motion: reduce\) \{\s*\.rest-go-glow \{\s*animation: none/,
+    );
+  });
+
+  it("never blocks taps on the logger while Go is showing", () => {
+    const start = logger.indexOf("data-rest-complete");
+    const overlay = logger.slice(start, logger.indexOf("document.body", start));
+    expect(overlay).toContain("pointer-events-none");
+    expect(overlay).not.toContain("pointer-events-auto");
   });
 });

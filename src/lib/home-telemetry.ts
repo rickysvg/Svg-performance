@@ -7,6 +7,7 @@ import { getProfileForUser } from "@/lib/profile";
 import { buildTrainingStreak, plannerPrefsFromProfile, streakQuerySince } from "@/lib/streaks";
 import { addZonedDays, dayKey, mondayOfZoned, zonedCivilToUtc, APP_TIMEZONE } from "@/lib/timezone";
 import { bagworkTrainingLoadFromSession } from "@/lib/bagwork";
+import { mobilityStreakDatesForUser } from "@/lib/mobility-stats";
 import { volumeInUnit, type LoadUnit } from "@/lib/units";
 
 const DAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"] as const;
@@ -315,12 +316,16 @@ export async function getHomeTelemetry(input: {
       bagLoad: bagworkTrainingLoadFromSession(session),
     };
   });
+  const mobilityDates = await mobilityStreakDatesForUser(input.userId, streakQuerySince(now), timeZone);
   const streak = buildTrainingStreak({
-    completedDates: completed.map((row) => {
-      const key = sessionCompletionDay(row, timeZone);
-      const [year, month, day] = key.split("-").map(Number);
-      return zonedCivilToUtc(year!, month!, day!, timeZone);
-    }),
+    completedDates: [
+      ...completed.map((row) => {
+        const key = sessionCompletionDay(row, timeZone);
+        const [year, month, day] = key.split("-").map(Number);
+        return zonedCivilToUtc(year!, month!, day!, timeZone);
+      }),
+      ...mobilityDates,
+    ],
     prefs: plannerPrefsFromProfile(profile ?? {}),
     now,
     timeZone,

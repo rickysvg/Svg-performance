@@ -24,6 +24,7 @@ import { loggedSetSome, sessionHasLoggedWork } from "@/lib/logged-work";
 import { sessionCountDay } from "@/lib/performed-at";
 import { zonedCivilToUtc } from "@/lib/timezone";
 import { getLatestBodyMetricsForUser } from "@/lib/body-metrics";
+import { getMobilitySummary, mobilityStreakDatesForUser } from "@/lib/mobility-stats";
 
 /** Streak input whose local day is the same day reports count. */
 function streakInstant(session: { performedAt: Date }, timeZone: string) {
@@ -142,7 +143,12 @@ export async function getCompanionProgress(userId: string, displayUnit: LoadUnit
   const complete = sessions.filter(
     (row) => row.status === "complete" && sessionHasLoggedWork(row.sets),
   );
-  const completedDates = complete.map((row) => streakInstant(row, tz));
+  // A mobility session of 8+ minutes keeps the streak alive like any other session.
+  const [mobilityDates, mobility] = await Promise.all([
+    mobilityStreakDatesForUser(userId, streakQuerySince(now), tz),
+    getMobilitySummary(userId, now, tz),
+  ]);
+  const completedDates = [...complete.map((row) => streakInstant(row, tz)), ...mobilityDates];
   const prefs = plannerPrefsFromProfile(profile ?? {});
   const streak = buildTrainingStreak({
     completedDates,
@@ -182,6 +188,7 @@ export async function getCompanionProgress(userId: string, displayUnit: LoadUnit
     records,
     weight,
     workoutCount: facts.workoutCount,
+    mobility,
     datedSets,
     completeSessions: complete,
   };
@@ -206,8 +213,9 @@ export async function evaluateBadgesForUser(
       sessionHasLoggedWork(row.sets),
   );
   const prefs = plannerPrefsFromProfile(profile ?? {});
+  const mobilityDates = await mobilityStreakDatesForUser(userId, streakQuerySince(now), tz);
   const streak = buildTrainingStreak({
-    completedDates: complete.map((row) => streakInstant(row, tz)),
+    completedDates: [...complete.map((row) => streakInstant(row, tz)), ...mobilityDates],
     prefs,
     now,
     timeZone: tz,

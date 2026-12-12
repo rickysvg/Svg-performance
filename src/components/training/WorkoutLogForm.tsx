@@ -57,7 +57,7 @@ import {
   type LogMode,
 } from "@/lib/exercise-log-mode";
 import {
-  loggerCursor,
+  loggerCursorFrom,
   loggerProgressDetail,
   orderWorkoutSets,
   timedRoundMarkAllowed,
@@ -719,15 +719,19 @@ export function WorkoutLogForm({
     };
   }, [grouped, session.programDay, session.title]);
 
+  // The set the member last checked or unchecked. The header follows it, so
+  // checking set 3 first does not leave the header on "Set 1".
+  const [headerAnchorId, setHeaderAnchorId] = useState<string | null>(null);
   const cursor = useMemo(
     () =>
-      loggerCursor(
+      loggerCursorFrom(
         grouped.map(([name, group]) => ({
           name,
           sets: group.map((set) => ({ id: set.id, completed: set.completed })),
         })),
+        headerAnchorId,
       ),
-    [grouped],
+    [grouped, headerAnchorId],
   );
   const currentPlanned = session.programDay?.exercises.find(
     (row) => row.name === cursor.exerciseName,
@@ -1230,6 +1234,7 @@ export function WorkoutLogForm({
     const rawDuration = bike && completed ? loggedBikeSeconds(exerciseName, target?.prescriptionKey) : undefined;
     const durationSeconds = rawDuration == null ? undefined : Math.min(3600, Math.max(1, rawDuration));
     setActiveName(exerciseName);
+    setHeaderAnchorId(setId);
     // Checking a set does not copy the plan into the boxes. They stay empty until typed.
     const nextSets = sets.map((set) =>
       set.id === setId
@@ -1584,7 +1589,8 @@ export function WorkoutLogForm({
                   aria-live="assertive"
                   className="rest-go-flash pointer-events-none fixed inset-0 z-[80] flex items-start justify-center bg-black/55 px-4 pt-[max(4.5rem,env(safe-area-inset-top))]"
                 >
-                  <div className="w-full max-w-lg rounded-3xl bg-[#CBF805] px-5 py-7 text-center text-black shadow-2xl">
+                  <div data-rest-go-glow aria-hidden="true" className="rest-go-glow pointer-events-none absolute inset-0" />
+                  <div className="relative w-full max-w-lg rounded-3xl bg-[#CBF805] px-5 py-7 text-center text-black shadow-2xl">
                     <p className="font-display text-sm uppercase tracking-[0.2em]">Rest over</p>
                     <p className="font-display mt-1 text-7xl leading-none">Go</p>
                     <p className="mt-3 text-lg font-semibold">Next set</p>

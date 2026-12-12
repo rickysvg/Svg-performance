@@ -15,6 +15,7 @@ import type { SessionSummary } from "@/lib/session-summary";
 import { exerciseProgressStateWord } from "@/lib/logged-work";
 import { workoutCompleteHeadline, type WorkoutCompleteTile } from "@/lib/workout-complete";
 import { renderShareCardBlob, shareOrDownloadCard } from "@/lib/share-card-render";
+import { usePreparedShareCard } from "@/lib/use-prepared-share-card";
 import type { ShareStat } from "@/lib/share-card";
 import type { LoadUnit } from "@/lib/units";
 
@@ -84,6 +85,14 @@ export function WorkoutWinScreen({
   const [sharing, setSharing] = useState(false);
   const [tip, setTip] = useState("");
   const reduce = useSyncExternalStore(subscribeReducedMotion, reducedMotionNow, () => false);
+  const buildCard = () =>
+    renderShareCardBlob({
+      style: "black",
+      title: shareTitle,
+      stats: shareStats,
+      summary,
+    });
+  const prepared = usePreparedShareCard(buildCard, workoutId);
 
   useEffect(() => {
     void preloadFxSheets();
@@ -108,12 +117,9 @@ export function WorkoutWinScreen({
     setSharing(true);
     setTip("");
     try {
-      const blob = await renderShareCardBlob({
-        style: "black",
-        title: shareTitle,
-        stats: shareStats,
-        summary,
-      });
+      // Use the picture built ahead of time so the share starts from the tap itself.
+      const ready = prepared.current;
+      const blob = ready && ready.key === workoutId ? ready.blob : await buildCard();
       const result = await shareOrDownloadCard(blob, "svg-performance-session.png");
       if (result === "downloaded") {
         setTip("Image saved. Open Instagram and add it to your story.");

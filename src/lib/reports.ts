@@ -15,6 +15,7 @@ import {
   type DifficultyFeedbackView,
 } from "@/lib/difficulty";
 import { countLoggedWorkouts, loggedWorkoutBucket, staffWeekWindow } from "@/lib/member-activity";
+import { summarizeMobility } from "@/lib/mobility-stats";
 
 export type MemberTrend = {
   userId: string;
@@ -26,6 +27,11 @@ export type MemberTrend = {
   workoutsPartialThisWeek: number;
   workoutsCompleteAllTime: number;
   workoutsPartialAllTime: number;
+  /** Saved mobility sessions and minutes. Counted apart from workouts. */
+  mobilitySessionsThisWeek: number;
+  mobilityMinutesThisWeek: number;
+  mobilitySessionsAllTime: number;
+  mobilityMinutesAllTime: number;
   lessonsCompleted: number;
   aiHandoffFlags: number;
   /** Newest counted workout. Sign-in time is not included. */
@@ -151,6 +157,10 @@ export async function listMemberTrendsForStaff(input: {
         },
       },
       lessonProgress: { select: { completed: true, completedAt: true } },
+      mobilitySessions: {
+        where: { status: { in: ["complete", "partial"] }, durationSeconds: { gt: 0 } },
+        select: { status: true, performedAt: true, durationSeconds: true },
+      },
       chatThreads: {
         include: {
           messages: {
@@ -166,6 +176,7 @@ export async function listMemberTrendsForStaff(input: {
 
   return members.map((member) => {
     const counts = countLoggedWorkouts(member.workoutSessions, week);
+    const mobility = summarizeMobility(member.mobilitySessions, input.now ?? new Date());
     const counted = member.workoutSessions.filter((row) => loggedWorkoutBucket(row));
     const difficulty = recentDifficultyAverage(counted);
     const easyStreak = tooEasyStreak(counted);
@@ -183,6 +194,10 @@ export async function listMemberTrendsForStaff(input: {
       workoutsPartialThisWeek: counts.partialThisWeek,
       workoutsCompleteAllTime: counts.completeAllTime,
       workoutsPartialAllTime: counts.partialAllTime,
+      mobilitySessionsThisWeek: mobility.weekSessions,
+      mobilityMinutesThisWeek: mobility.weekMinutes,
+      mobilitySessionsAllTime: mobility.allSessions,
+      mobilityMinutesAllTime: mobility.allMinutes,
       lessonsCompleted: lessons.length,
       aiHandoffFlags: handoffs,
       lastWorkoutAt: counts.lastWorkoutAt?.toISOString() ?? null,

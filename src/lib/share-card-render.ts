@@ -1,3 +1,4 @@
+import { isNativeApp } from "@/lib/native-app";
 import {
   SHARE_CARD_APP_LINK,
   SHARE_CARD_HEIGHT,
@@ -46,7 +47,11 @@ async function loadImage(src: string) {
   const image = new Image();
   image.crossOrigin = "anonymous";
   image.src = src;
-  await image.decode();
+  // A stuck image must not leave the Share button on "Preparing…" forever.
+  await Promise.race([
+    image.decode(),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Image timed out.")), 6000)),
+  ]);
   return image;
 }
 
@@ -61,8 +66,10 @@ function antonFamily() {
 async function ensureAnton() {
   try {
     const family = antonFamily();
-    await document.fonts.load(`400 80px ${family}`);
-    await document.fonts.ready;
+    await Promise.race([
+      Promise.all([document.fonts.load(`400 80px ${family}`), document.fonts.ready]),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]);
   } catch {
     /* fallback to system */
   }
@@ -307,23 +314,93 @@ export async function downloadShareCard(blob: Blob, filename: string) {
   link.href = url;
   link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  // Give the browser a moment to start the save before the link goes away.
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-export async function shareOrDownloadCard(blob: Blob, filename: string) {
-  const file = new File([blob], filename, { type: "image/png" });
-  const nav = navigator as Navigator & {
+function readAsDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read the image."));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Last-resort save path that works inside the iPhone and Android app, where the share
+ * sheet and file downloads can both be refused. Shows the picture full screen so the
+ * member can press and hold it, then tap Save Image or Share.
+ */
+export async function showSharePreview(blob: Blob) {
+  const src = await readAsDataUrl(blob);
+  document.querySelector("[data-share-preview]")?.remove();
+  const wrap = document.createElement("div");
+  wrap.setAttribute("data-share-preview", "1");
+  wrap.setAttribute("role", "dialog");
+  wrap.setAttribute("aria-modal", "true");
+  wrap.setAttribute("aria-label", "Your share image");
+  wrap.style.cssText =
+    "position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483000;background:rgba(0,0,0,0.94);" +
+    "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;" +
+    "padding:calc(env(safe-area-inset-top,0px) + 16px) 20px calc(env(safe-area-inset-bottom,0px) + 16px);" +
+    "color:#fff;text-align:center;font-family:system-ui,sans-serif;";
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = "SVG Performance share card";
+  img.style.cssText = "max-width:100%;max-height:64vh;border-radius:16px;object-fit:contain;";
+  const note = document.createElement("p");
+  note.textContent = "Press and hold the picture, then tap Save Image or Share.";
+  note.style.cssText = "margin:0;font-size:15px;line-height:1.4;max-width:20rem;";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "Done";
+  close.style.cssText =
+    "min-height:48px;min-width:160px;border-radius:999px;border:0;background:#cbf805;color:#000;font-size:16px;font-weight:600;";
+  close.addEventListener("click", () => wrap.remove());
+  wrap.append(img, note, close);
+  document.body.append(wrap);
+}
+
+export type ShareCardResult = "shared" | "downloaded" | "preview" | "cancelled";
+
+function isCancel(error: unknown) {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+/**
+ * Open the share sheet with the picture. Never throws for a refused share:
+ * iPhone web views refuse a share that starts after a wait (NotAllowedError), so the
+ * member gets a save screen instead of a failure. Call this straight from the tap
+ * with a picture that is already built so the share still counts as a tap.
+ */
+export async function shareOrDownloadCard(blob: Blob, filename: string): Promise<ShareCardResult> {
+  const nav = typeof navigator === "undefined" ? undefined : (navigator as Navigator & {
     canShare?: (data: ShareData) => boolean;
     share?: (data: ShareData) => Promise<void>;
-  };
-  if (nav.canShare?.({ files: [file] }) && nav.share) {
-    await nav.share({
-      files: [file],
-      title: "SVG Performance",
-      text: SHARE_CARD_APP_LINK,
-    });
-    return "shared" as const;
+  });
+  try {
+    const file = new File([blob], filename, { type: "image/png" });
+    if (nav?.share && nav.canShare?.({ files: [file] })) {
+      await nav.share({
+        files: [file],
+        title: "SVG Performance",
+        text: SHARE_CARD_APP_LINK,
+      });
+      return "shared";
+    }
+  } catch (error) {
+    if (isCancel(error)) return "cancelled";
+    // Refused or unsupported: fall through to the save paths below.
   }
-  await downloadShareCard(blob, filename);
-  return "downloaded" as const;
+  if (!isNativeApp()) {
+    try {
+      await downloadShareCard(blob, filename);
+      return "downloaded";
+    } catch {
+      /* fall through to the preview */
+    }
+  }
+  await showSharePreview(blob);
+  return "preview";
 }

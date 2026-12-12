@@ -77,8 +77,14 @@ export function addRestSeconds(timer: RestTimerState, seconds: number): RestTime
   };
 }
 
-/** How long the "Go" banner stays up after rest ends. No sound plays. */
-export const REST_GO_HOLD_MS = 3200;
+/** How long "Go" stays fully visible after rest ends, before it fades. No sound plays. */
+export const REST_GO_SHOW_MS = 2000;
+
+/** Fade-out that follows the 2 second hold. */
+export const REST_GO_FADE_MS = 400;
+
+/** Total time the "Go" banner is mounted: 2 s on screen, then a 400 ms fade. */
+export const REST_GO_HOLD_MS = REST_GO_SHOW_MS + REST_GO_FADE_MS;
 
 /**
  * Vibration for the end of rest. Android Chrome honors navigator.vibrate.

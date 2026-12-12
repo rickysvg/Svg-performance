@@ -6,7 +6,14 @@ import { requireUserOrThrow } from "@/lib/session";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { publicErrorMessage } from "@/lib/errors";
 import { canUseFeature } from "@/lib/entitlements";
-import { getMobilityRoutine, routineIsPro } from "@/lib/mobility";
+import {
+  completedDrillKeys,
+  drillDefaults,
+  estimateSecondsForRows,
+  getMobilityRoutine,
+  MOBILITY_MAX_SESSION_SECONDS,
+  routineIsPro,
+} from "@/lib/mobility";
 import {
   saveMobilityCheckIn,
   saveMobilitySession,
@@ -17,6 +24,7 @@ import {
   type TestingInput,
 } from "@/lib/mobility-store";
 import type { LoadUnit } from "@/lib/units";
+import { loggedDrillCount } from "@/lib/mobility-stats";
 import { lengthUnitForLoad } from "@/lib/length-units";
 import { dayKey as zonedDayKey } from "@/lib/timezone";
 
@@ -37,6 +45,7 @@ export async function saveMobilityLogAction(
   formData: FormData,
 ): Promise<MobilityActionState> {
   const routineId = String(formData.get("routineId") ?? "");
+  let next = "";
   try {
     const user = await requireUserOrThrow();
     const routine = getMobilityRoutine(routineId);
@@ -46,10 +55,10 @@ export async function saveMobilityLogAction(
     }
     const profile = await getProfileForUser(user.id);
     const unit = lengthUnitFor(profile?.preferredUnits ?? "lb");
-    const count = Number(formData.get("rowCount") ?? 0);
+    const count = Math.min(60, Math.max(0, Number(formData.get("rowCount") ?? 0) || 0));
     const sets: MobilitySetInput[] = [];
     for (let i = 0; i < count; i += 1) {
-      sets.push({
+      const row = {
         exerciseKey: String(formData.get(`rows.${i}.exerciseKey`) ?? ""),
         side: String(formData.get(`rows.${i}.side`) ?? ""),
         holdSeconds: blankNumber(formData, `rows.${i}.holdSeconds`),
@@ -59,23 +68,68 @@ export async function saveMobilityLogAction(
         depthUnit: unit,
         heightMark: String(formData.get(`rows.${i}.heightMark`) ?? ""),
         painFlag: formData.get(`rows.${i}.pain`) === "on",
-      });
+      };
+      const checked = formData.get(`rows.${i}.done`) === "on";
+      const typed =
+        row.holdSeconds != null ||
+        row.reps != null ||
+        row.sets != null ||
+        row.depthValue != null ||
+        row.heightMark !== "" ||
+        row.painFlag;
+      // A drill is part of the session when it was checked off or the member typed something for it.
+      if (!checked && !typed) continue;
+      if (checked) {
+        const defaults = drillDefaults(routine, row.exerciseKey);
+        if (defaults && row.holdSeconds == null && row.reps == null && row.sets == null) {
+          row.holdSeconds = defaults.holdSeconds;
+          row.reps = defaults.reps;
+          row.sets = defaults.sets;
+        }
+      }
+      sets.push(row);
     }
+    const minutesRaw = blankNumber(formData, "minutes");
+    const elapsedRaw = blankNumber(formData, "elapsedSeconds");
+    let durationSeconds: number | null = null;
+    if (minutesRaw != null && !Number.isNaN(minutesRaw)) {
+      if (minutesRaw <= 0 || minutesRaw > MOBILITY_MAX_SESSION_SECONDS / 60) {
+        return { error: "Minutes should be between 1 and 240." };
+      }
+      durationSeconds = Math.round(minutesRaw * 60);
+    } else if (elapsedRaw != null && !Number.isNaN(elapsedRaw) && elapsedRaw > 0) {
+      durationSeconds = Math.round(elapsedRaw);
+    } else if (sets.length > 0) {
+      durationSeconds = estimateSecondsForRows(routine, sets);
+    }
+    if (sets.length === 0 && durationSeconds == null) {
+      return { error: "Check off at least one drill, or add the minutes you spent." };
+    }
+    if (durationSeconds != null && durationSeconds < 1) {
+      return { error: "Check off at least one drill, or add the minutes you spent." };
+    }
+    const drillsDone = loggedDrillCount(sets);
+    const drillsComplete = completedDrillKeys(routine, sets).length;
     const effortRaw = blankNumber(formData, "effort");
-    await saveMobilitySession({
+    const saved = await saveMobilitySession({
       userId: user.id,
       routineId,
       painFlag: formData.get("painFlag") === "on",
       effort: effortRaw,
       notes: String(formData.get("notes") ?? ""),
+      durationSeconds,
+      status: drillsComplete >= routine.blocks.length ? "complete" : "partial",
       sets,
     });
     revalidatePath("/mobility");
     revalidatePath("/home");
+    revalidatePath("/progress");
+    const mins = Math.max(1, Math.round(saved.durationSeconds / 60));
+    next = `/mobility/${routineId}?saved=1&min=${mins}&done=${drillsDone}&of=${routine.blocks.length}`;
   } catch (error) {
     return { error: publicErrorMessage(error) };
   }
-  redirect(`/mobility/${routineId}?saved=1`);
+  redirect(next);
 }
 
 export async function saveCheckInAction(

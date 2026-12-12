@@ -51,7 +51,7 @@ export default async function MobilityPlayPage({
         </div>
         <RoundTimerButton />
       </div>
-      <MobilityPlayer steps={steps} logHref={`/mobility/${routine.id}/log`} />
+      <MobilityPlayer steps={steps} logHref={`/mobility/${routine.id}/log`} routineId={routine.id} />
       <CreditList credits={routine.credits} />
     </main>
   );

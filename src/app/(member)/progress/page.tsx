@@ -33,6 +33,9 @@ import { getTrialState } from "@/lib/trial";
 import { UpgradePreview } from "@/components/upgrade/UpgradePreview";
 import { getCompanionProgress, summarizeBadges } from "@/lib/progress-companion";
 import { StreakHero } from "@/components/progress/StreakHero";
+import { MobilityProgressCard } from "@/components/progress/MobilityProgressCard";
+import { listRecentMobilitySessions } from "@/lib/mobility-stats";
+import { mondayOfZoned, addZonedDays } from "@/lib/timezone";
 import { BadgesGrid } from "@/components/progress/BadgesGrid";
 import { RecordsList } from "@/components/progress/RecordsList";
 import { roundTypeLabel, sparringLogDateLabel, sparringLogsForWeek, sparringMinutes, sparringTrend } from "@/lib/outside-log";
@@ -110,6 +113,13 @@ export default async function ProgressPage() {
   });
   const records = await getPersonalRecordsForUser(user.id, units);
   const companion = await getCompanionProgress(user.id, units);
+  const recentMobility = await listRecentMobilitySessions(user.id, 3);
+  const weekFrom = mondayOfZoned(new Date(), tz);
+  const weekTo = addZonedDays(weekFrom, 7, tz);
+  const trainingThisWeek = sessions.filter(
+    (session) =>
+      sessionAppearsOnProgress(session) && session.performedAt >= weekFrom && session.performedAt < weekTo,
+  ).length;
   const badgeCounts = summarizeBadges(companion.badges);
   const summary = buildProgressSummary(sessions, units);
   const lastComplete = sessions.find((session) => sessionAppearsOnProgress(session));
@@ -186,6 +196,13 @@ export default async function ProgressPage() {
           </Link>
         ) : null}
       </section>
+
+      <MobilityProgressCard
+        summary={companion.mobility}
+        recent={recentMobility}
+        trainingThisWeek={trainingThisWeek}
+        timeZone={tz}
+      />
 
       <div data-progress-charts className="space-y-3">
       <section className="hc-panel hc-carbon space-y-2 px-2.5 py-2">

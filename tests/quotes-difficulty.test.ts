@@ -140,7 +140,8 @@ describe("daily quotes and difficulty ratings", () => {
     expect(home.indexOf("profile?.goals")).toBeGreaterThan(quoteMark);
     expect(home).not.toContain('text-sm text-muted">“');
     const quoteUi = fs.readFileSync("src/components/home/HomeDailyQuote.tsx", "utf8");
-    expect(quoteUi).toContain("line-clamp-2");
+    // No line clamp: the clamp hid overflow and cut the italic quote at the card edge.
+    expect(quoteUi).not.toContain("line-clamp");
     expect(quoteUi).toContain("text-[#CBF805]");
     expect(quoteUi).toContain("italic");
     const first = quoteForLocalDate(new Date("2026-01-01T12:00:00"));

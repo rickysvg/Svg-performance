@@ -27,6 +27,15 @@ export function WeeklyWrappedCard({ wrap }: { wrap: WeeklyWrapped }) {
           <dt className="text-muted">Workouts logged</dt>
           <dd className="stat-display text-xl">{wrap.workoutsLogged}</dd>
         </div>
+        <div data-wrap-mobility>
+          <dt className="text-muted">Mobility sessions</dt>
+          <dd className="stat-display text-xl">
+            {wrap.mobilitySessions}
+            {wrap.mobilitySessions > 0 ? (
+              <span className="ml-1 text-xs font-normal text-muted">{wrap.mobilityMinutes} min</span>
+            ) : null}
+          </dd>
+        </div>
         <div>
           <dt className="text-muted">Meals logged</dt>
           <dd className="stat-display text-xl">{wrap.mealsLogged}</dd>
