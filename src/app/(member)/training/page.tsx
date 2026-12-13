@@ -21,6 +21,7 @@ import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { skillEquipmentNote } from "@/lib/skill-programs";
 import { mesoBlockForWeekIndex, mesoBlockLabel } from "@/lib/mesocycle";
 import { blockWeekLabel } from "@/lib/plan-structure";
+import { TrainBlockWeekLabel, TrainHeaderSubtitle } from "@/components/training/TrainHeaderFollow";
 import { isDeloadWeekIndex, isTestingWeekIndex, DELOAD_LABEL, TEST_WEEK_LABEL } from "@/lib/training-cycle";
 import { BikeZoneNote } from "@/components/training/BikeZoneNote";
 import { ContinueWorkoutButton } from "@/components/training/ContinueWorkoutButton";
@@ -280,6 +281,18 @@ export default async function TrainingPage({
     offPlan,
   });
   const markedWeeks = withOverlaySessionIds(weeks, marks.sessionIdsByDay);
+  // Header text follows the day actually shown. An out-of-range ?day= falls back to
+  // the current week, so the header describes today instead of the requested date.
+  const headerTodayKey = formatDayParam(now, tz);
+  const headerKnownDays = markedWeeks.flatMap((week) => week.days.map((day) => day.dayParam));
+  const headerFallbackDay = headerKnownDays.includes(dayParam) ? dayParam : headerTodayKey;
+  const headerBlockLabels: Record<string, string> = {};
+  for (const week of markedWeeks) {
+    for (const day of week.days) {
+      const idx = campWeekIndex ?? planWeekIndex(day.date, tz, profile?.onboardingCompletedAt);
+      headerBlockLabels[day.dayParam] = `${mesoBlockLabel(mesoBlockForWeekIndex(idx))} · ${blockWeekLabel(idx)}`;
+    }
+  }
   const selectedWeekday = weekdayInAppZone(selected, tz);
   const focusDays = markedWeeks.map((week) => {
     const day = week.days.find((item) => item.weekday === selectedWeekday) ?? week.days[0]!;
@@ -445,14 +458,21 @@ export default async function TrainingPage({
       <div className="flex min-w-0 items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl">Training</h1>
-          <p className="mt-1 text-sm text-muted">
-            {campOn && camp && camp.phase !== "complete" && camp.phase !== "pre-camp"
-              ? `Fight camp is on. This day follows the ${camp.phaseLabel.toLowerCase()}.`
-              : "Today’s session."}
-          </p>
-          <p className="font-display mt-2 text-xs uppercase tracking-wide text-accent" data-block-week>
-            {mesoBlockLabel(mesoBlockForWeekIndex(weekIndex))} · {blockWeekLabel(weekIndex)}
-          </p>
+          <TrainHeaderSubtitle
+            knownDays={headerKnownDays}
+            fallbackDay={headerFallbackDay}
+            todayDay={headerTodayKey}
+            campText={
+              campOn && camp && camp.phase !== "complete" && camp.phase !== "pre-camp"
+                ? `Fight camp is on. This day follows the ${camp.phaseLabel.toLowerCase()}.`
+                : null
+            }
+          />
+          <TrainBlockWeekLabel
+            knownDays={headerKnownDays}
+            fallbackDay={headerFallbackDay}
+            labels={headerBlockLabels}
+          />
         </div>
         <Link
           href="/training/my-workouts"
