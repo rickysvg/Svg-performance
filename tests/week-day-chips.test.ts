@@ -31,13 +31,12 @@ describe("Train / Calendar day chips", () => {
     expect(read("src/app/(member)/training/page.tsx")).not.toContain("rearrange");
   });
 
-  it("gives today the lime chip and a previewed day a thin light outline", () => {
+  it("gives the selected day the lime outline and keeps today's date highlighted", () => {
     const strip = read("src/components/training/WeekStrip.tsx");
     expect(strip).toContain("data-week-today");
     expect(strip).toContain("data-week-selected");
-    expect(strip).toContain("border-accent");
-    expect(strip).toContain("bg-accent/15");
-    expect(strip).toContain("border-[#cfd6c8]");
+    expect(strip).toContain("weekChipCardClass(selected)");
+    expect(strip).toContain("data-week-today-date");
     expect(strip).toContain('aria-current={day.isToday ? "date" : undefined}');
     expect(strip).not.toContain("ring-accent");
     expect(strip).not.toContain("bg-black text-white");

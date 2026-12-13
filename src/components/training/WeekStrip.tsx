@@ -449,6 +449,28 @@ function useWeekSwap(activeWeekStart: string | undefined) {
   };
 }
 
+/**
+ * Day chip look on Train and Calendar.
+ * - Selected day: the lime glowing outline around the whole card (moves as soon as a day is tapped).
+ * - Today: only its date number is highlighted (filled lime badge), whichever day is selected.
+ */
+export function weekChipCardClass(selected: boolean) {
+  return selected
+    ? "border-2 border-accent bg-accent/15 shadow-[0_0_16px_rgba(203,248,5,0.35)]"
+    : "border border-line bg-card hover:border-white/30";
+}
+
+export function weekChipWeekdayClass(isToday: boolean, selected: boolean) {
+  return isToday || selected ? "text-foreground" : "text-muted";
+}
+
+export function weekChipDateClass(isToday: boolean, dateText: string, dateLabel: string) {
+  const size = dateText === dateLabel ? "text-base" : "text-[10px]";
+  return isToday
+    ? `inline-flex min-w-[1.6rem] items-center justify-center rounded-full bg-accent px-1.5 py-0.5 font-bold text-accent-ink ${size}`
+    : `text-foreground ${size}`;
+}
+
 function WeekChipList({
   days,
   basePath,
@@ -586,24 +608,21 @@ function WeekChipList({
               className={`flex h-[5.5rem] w-full min-w-0 flex-col items-center justify-center overflow-hidden rounded-2xl px-0.5 py-1.5 text-center text-foreground transition-colors ${
                 rearrange ? "touch-manipulation select-none" : ""
               } ${
-                day.isToday
-                  ? "border-2 border-accent bg-accent/15 shadow-[0_0_16px_rgba(203,248,5,0.35)]"
-                  : selected
-                    ? "border border-[#cfd6c8] bg-card"
-                    : "border border-line bg-card hover:border-white/30"
+                weekChipCardClass(selected)
               } ${held ? "ring-2 ring-inset ring-white/70" : ""}`}
             >
               <span
                 className={`font-display text-[11px] uppercase leading-none tracking-wide ${
-                  day.isToday ? "text-accent" : selected ? "text-foreground" : "text-muted"
+                  weekChipWeekdayClass(day.isToday, selected)
                 }`}
               >
                 {day.short}
               </span>
               <span
                 data-week-chip-date
-                className={`font-display mt-1 max-w-full truncate leading-none text-foreground ${
-                  dateText === day.dateLabel ? "text-base" : "text-[10px]"
+                data-week-today-date={day.isToday ? "true" : undefined}
+                className={`font-display mt-1 max-w-full truncate leading-none ${
+                  weekChipDateClass(day.isToday, dateText, day.dateLabel)
                 }`}
               >
                 {dateText}
