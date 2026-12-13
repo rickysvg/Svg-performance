@@ -166,6 +166,15 @@ export function needsTrim(row: CombatExercise) {
   return row.durationSec > 60;
 }
 
+/** A coach decision (clear or hold) also takes a long clip off the trim list. */
+export function needsTrimWithDecision(
+  row: CombatExercise,
+  decision: ClipReviewDecisionKind | null,
+) {
+  if (decision === "cleared" || decision === "held") return false;
+  return needsTrim(row);
+}
+
 export function needsReview(row: CombatExercise) {
   return row.confidence === "low";
 }

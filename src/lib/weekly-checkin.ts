@@ -441,41 +441,57 @@ function presentFlags(raw: string): CheckInFlag[] {
   return parseFlagsJson(raw);
 }
 
-export async function listCheckInsForCoach() {
-  const rows = await prisma.weeklyCheckIn.findMany({
-    // Ricky's queue: VIP Coaching members and admin-enabled accounts only.
-    where: {
-      OR: [
-        { user: { profile: { weeklyCheckInOverride: "force_on" } } },
-        {
-          user: {
-            subscriptions: {
-              some: {
-                status: "active",
-                OR: [
-                  { plan: { startsWith: "coaching" } },
-                  { plan: { startsWith: "development" } },
-                  { plan: { startsWith: "elite" } },
-                  { plan: { in: ["vip", "platinum"] } },
-                ],
-              },
-            },
-          },
-        },
-      ],
-    },
-    orderBy: { submittedAt: "desc" },
-    take: 80,
-    include: {
+/** Ricky's standing queue: VIP Coaching members and admin-enabled accounts. */
+const COACH_QUEUE_ELIGIBLE = {
+  OR: [
+    { user: { profile: { weeklyCheckInOverride: "force_on" } } },
+    {
       user: {
-        select: {
-          id: true,
-          email: true,
-          profile: { select: { displayName: true } },
+        subscriptions: {
+          some: {
+            status: "active",
+            OR: [
+              { plan: { startsWith: "coaching" } },
+              { plan: { startsWith: "development" } },
+              { plan: { startsWith: "elite" } },
+              { plan: { in: ["vip", "platinum"] } },
+            ],
+          },
         },
       },
     },
-  });
+  ],
+} satisfies Prisma.WeeklyCheckInWhereInput;
+
+const COACH_CARD_INCLUDE = {
+  user: {
+    select: {
+      id: true,
+      email: true,
+      profile: { select: { displayName: true } },
+    },
+  },
+} satisfies Prisma.WeeklyCheckInInclude;
+
+export async function listCheckInsForCoach() {
+  // Every check-in still waiting on a coach is listed, whoever sent it. The desk
+  // count on /admin is "all pending", so a pending row must always be tappable.
+  // Answered history stays limited to the standing queue.
+  const [pendingRows, answeredRows] = await Promise.all([
+    prisma.weeklyCheckIn.findMany({
+      where: { coachStatus: "pending" },
+      orderBy: { submittedAt: "desc" },
+      take: 200,
+      include: COACH_CARD_INCLUDE,
+    }),
+    prisma.weeklyCheckIn.findMany({
+      where: { coachStatus: { not: "pending" }, ...COACH_QUEUE_ELIGIBLE },
+      orderBy: { submittedAt: "desc" },
+      take: 80,
+      include: COACH_CARD_INCLUDE,
+    }),
+  ]);
+  const rows = [...pendingRows, ...answeredRows];
   const cards = rows.map((row) => {
     const flags = presentFlags(row.aiFlagsJson);
     const name = row.user.profile?.displayName?.trim() || row.user.email;

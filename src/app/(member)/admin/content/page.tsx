@@ -39,28 +39,10 @@ export default async function AdminContentPage() {
           Clips over 60 seconds with no end time. A clip that already starts on the form can stay
           swappable. The others stay hidden until they are trimmed.
         </p>
-        {content.clipReview.needsTrim.length === 0 ? (
-          <p className="text-sm text-muted">No long clips waiting on a trim.</p>
-        ) : (
-          <ul className="space-y-2">
-            {content.clipReview.needsTrim.map((row) => (
-              <li
-                key={row.name}
-                data-desk-tone="attention"
-                className={`hc-panel flex items-center justify-between gap-3 px-4 py-3 ${deskSurfaceClass("attention")}`}
-              >
-                <span>
-                  {row.name}
-                  <span className="mt-1 block text-sm text-muted">{row.durationSec}s</span>
-                </span>
-                <DeskBadge
-                  tone="attention"
-                  label={row.swappable ? "Needs trim" : "Hidden"}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
+        <ClipReviewList
+          rows={content.clipReview.needsTrim.map((row) => ({ ...row, kind: "trim" as const }))}
+          emptyText="No long clips waiting on a trim."
+        />
       </section>
 
       <section className="space-y-2">
