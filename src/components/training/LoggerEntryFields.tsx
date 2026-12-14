@@ -45,7 +45,7 @@ export function LoggerDraftInput({
   const text = focused && draft != null ? draft : value;
 
   return (
-    <label className="block">
+    <label className="block w-[60px] max-w-full">
       <span className="sr-only">{label}</span>
       <input
         name={name}

@@ -55,18 +55,19 @@ describe("logger set rows are compact", () => {
   const fields = fs.readFileSync(path.join(process.cwd(), "src/components/training/LoggerEntryFields.tsx"), "utf8");
 
   it("uses 36px Previous pills and inputs, with 16px input text", () => {
-    expect(form).toContain("flex h-[30px] w-full min-w-0 items-center truncate rounded-md bg-accent");
+    expect(form).toContain("inline-flex h-[30px] w-max min-w-[3.5rem] max-w-none items-center justify-center rounded-md bg-accent");
     expect(fields).toContain("h-[30px] w-full min-w-0 scroll-mt-52 rounded-md");
     expect(fields).toContain("text-center text-base");
     expect(fields).not.toContain("h-11 w-full");
     expect(form).toContain('className="h-[30px] w-full min-w-0 scroll-mt-52 rounded-md');
   });
 
-  it("narrows the Previous and entry columns, and shrinks Previous when empty", () => {
-    expect(form).toContain("grid-cols-[1.25rem_1.5rem_4rem_1.5rem]");
-    expect(form).toContain("grid-cols-[1.25rem_1.5rem_3.75rem_3.75rem_1.5rem]");
-    expect(form).toContain("grid-cols-[1.25rem_5.5rem_4rem_1.5rem]");
-    expect(form).toContain("grid-cols-[1.25rem_6.25rem_3.75rem_3.75rem_1.5rem]");
+  it("spreads the columns evenly across the row with fixed-width boxes", () => {
+    expect(form).toContain("`grid-cols-4 ${spread}`");
+    expect(form).toContain("`grid-cols-5 ${spread}`");
+    expect(form).toContain("`grid-cols-3 ${spread}`");
+    expect(form).toContain("[&>*:first-child]:justify-self-start [&>*:last-child]:justify-self-end");
+    expect(fields).toContain('className="block w-[60px] max-w-full"');
   });
 
   it("filters Previous by the current measurement before showing or copying it", () => {

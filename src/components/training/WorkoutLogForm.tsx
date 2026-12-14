@@ -373,8 +373,8 @@ function previousMatchingMeasurement(
 
 function previousChipClass(hasPrevious: boolean) {
   return hasPrevious
-    ? "flex h-[30px] w-full min-w-0 items-center truncate rounded-md bg-accent px-2 text-left text-[13px] font-semibold leading-none text-black"
-    : "flex h-[30px] w-full min-w-0 items-center truncate rounded-md px-1 text-left text-[13px] leading-none text-muted";
+    ? "inline-flex h-[30px] w-max min-w-[3.5rem] max-w-none items-center justify-center rounded-md bg-accent px-1.5 text-center text-[12px] font-semibold leading-none text-black"
+    : "inline-flex h-[30px] w-max min-w-[1.5rem] max-w-full items-center justify-center truncate rounded-md px-1 text-center text-[13px] leading-none text-muted";
 }
 
 function serverRest(session: { restExerciseName: string; restEndsAt: Date | null }, now = Date.now()): RestTimerState | null {
@@ -1847,20 +1847,21 @@ export function WorkoutLogForm({
           // Previous column shrinks to the dash when this exercise has no Previous,
           // so the inputs sit right next to it instead of after an empty gap.
           const hasPrevious = Boolean(previousForExercise);
+          // Equal columns across the full row: Set at the left edge, the Done
+          // checkbox at the right edge, and the boxes centered in the columns
+          // between, so the gaps are even. Boxes keep a fixed width inside.
+          const spread =
+            "justify-items-center [&>*:first-child]:justify-self-start [&>*:last-child]:justify-self-end";
           const columns =
             layout === "bag"
-              ? "grid-cols-[minmax(0,5.5rem)_minmax(0,4.5rem)_1.5rem]"
+              ? `grid-cols-3 ${spread}`
               : layout === "weighted_shadow"
-                ? "grid-cols-[minmax(0,4.5rem)_minmax(0,3.75rem)_1.5rem]"
+                ? `grid-cols-3 ${spread}`
                 : bike
                   ? "grid-cols-[1.5rem_minmax(0,1fr)_1.5rem]"
                   : hidesLoad(mode)
-                    ? hasPrevious
-                      ? "grid-cols-[1.25rem_5.5rem_4rem_1.5rem]"
-                      : "grid-cols-[1.25rem_1.5rem_4rem_1.5rem]"
-                    : hasPrevious
-                      ? "grid-cols-[1.25rem_6.25rem_3.75rem_3.75rem_1.5rem]"
-                      : "grid-cols-[1.25rem_1.5rem_3.75rem_3.75rem_1.5rem]";
+                    ? `grid-cols-4 ${spread}`
+                    : `grid-cols-5 ${spread}`;
           const hint = modeHint(mode, name);
           const current = name === cursor.exerciseName && !cursor.done;
           const pounds = prescribedLbLabel(planned?.loadText);
@@ -2276,7 +2277,7 @@ export function WorkoutLogForm({
                           }
                         />
                       ) : timed && distance ? (
-                        <label className="block">
+                        <label className="block w-[60px] max-w-full">
                           <span className="sr-only">Distance in meters</span>
                           <input type="hidden" name={`sets.${index}.durationSeconds`} value="" />
                           <input
