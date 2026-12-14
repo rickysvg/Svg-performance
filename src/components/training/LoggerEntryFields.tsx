@@ -73,7 +73,7 @@ export function LoggerDraftInput({
           setDraft(next.display);
           onCommit(next.commit, next.error);
         }}
-        className="h-11 w-full min-w-0 scroll-mt-52 rounded-lg border border-line bg-background px-1 text-center text-base"
+        className="h-9 w-full min-w-0 scroll-mt-52 rounded-md border border-line bg-background px-1 text-center text-base"
       />
     </label>
   );

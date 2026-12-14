@@ -42,7 +42,7 @@ import { hasRirCue } from "@/lib/rir";
 import { bikeIntervalCompletionEffects } from "@/lib/bike-interval-timer";
 import { releaseSetWakeLock, requestSetWakeLock } from "@/lib/bike-interval-signals";
 import { lookupFormVideo, showFormVideoPending } from "@/lib/form-videos";
-import { plannedSetLine, prescribedRestSeconds, previousSetLabel, restBannerSeconds } from "@/lib/exercise-media";
+import { plannedSetLine, prescribedRestSeconds, restBannerSeconds } from "@/lib/exercise-media";
 import {
   countLabel,
   hidesLoad,
@@ -118,6 +118,11 @@ import {
 } from "@/lib/logger-draft";
 import { prescriptionSlotKey } from "@/lib/prescription-slot";
 import type { PreviousSetLookup } from "@/lib/workouts";
+import {
+  previousForMeasurement,
+  previousSetLabel,
+  type PreviousMeasurement,
+} from "@/lib/exercise-media";
 import type { WorkoutSession, WorkoutSet } from "@prisma/client";
 import { ExerciseNotepad } from "@/components/training/ExerciseNotepad";
 import { ExerciseCardMenu } from "@/components/training/ExerciseCardMenu";
@@ -348,10 +353,24 @@ function toDraftSet(set: WorkoutSet): DraftSetSnapshot {
   };
 }
 
+/** Drop previous sets logged in a different measurement than this exercise uses now. */
+function previousMatchingMeasurement(
+  sets: PreviousSetLookup[string] | undefined,
+  measurement: PreviousMeasurement,
+) {
+  if (!sets) return undefined;
+  const kept: PreviousSetLookup[string] = {};
+  for (const [setNumber, previous] of Object.entries(sets)) {
+    const match = previousForMeasurement(previous, measurement);
+    if (match) kept[Number(setNumber)] = match;
+  }
+  return Object.keys(kept).length > 0 ? kept : undefined;
+}
+
 function previousChipClass(hasPrevious: boolean) {
   return hasPrevious
-    ? "flex h-11 w-full min-w-0 items-center truncate rounded-lg bg-accent px-2 text-left text-sm font-semibold leading-none text-black"
-    : "flex h-11 w-full min-w-0 items-center truncate rounded-lg px-1 text-left text-sm leading-none text-muted";
+    ? "flex h-9 w-full min-w-0 items-center truncate rounded-md bg-accent px-2 text-left text-sm font-semibold leading-none text-black"
+    : "flex h-9 w-full min-w-0 items-center truncate rounded-md px-1 text-left text-sm leading-none text-muted";
 }
 
 function serverRest(session: { restExerciseName: string; restEndsAt: Date | null }, now = Date.now()): RestTimerState | null {
@@ -1812,6 +1831,12 @@ export function WorkoutLogForm({
             : planned?.notes || bikeSession?.notes || "";
           const timed = isDurationMode(mode) && !bike;
           const distance = isDistanceDose(doseReps || planned?.reps || "");
+          const measurement: PreviousMeasurement = distance
+            ? "distance"
+            : isDurationMode(mode)
+              ? "time"
+              : "reps";
+          const previousForExercise = previousMatchingMeasurement(previousLoads[name], measurement);
           const workLabel = distance ? "m" : modeColumnLabel(mode);
           const restSeconds = exerciseRestSeconds(name);
           const layout = loggerRowLayout(mode, name);
@@ -1823,8 +1848,8 @@ export function WorkoutLogForm({
                 : bike
                   ? "grid-cols-[1.5rem_minmax(0,1fr)_1.5rem]"
                   : hidesLoad(mode)
-                    ? "grid-cols-[1.25rem_minmax(0,1fr)_minmax(5.25rem,6.5rem)_1.5rem]"
-                    : "grid-cols-[1.25rem_minmax(0,1fr)_minmax(4.75rem,5.75rem)_minmax(4.75rem,5.75rem)_1.5rem]";
+                    ? "grid-cols-[1.25rem_minmax(0,7rem)_minmax(0,5rem)_1.5rem]"
+                    : "grid-cols-[1.25rem_minmax(0,7rem)_minmax(0,4.5rem)_minmax(0,4.5rem)_1.5rem]";
           const hint = modeHint(mode, name);
           const current = name === cursor.exerciseName && !cursor.done;
           const pounds = prescribedLbLabel(planned?.loadText);
@@ -2050,12 +2075,17 @@ export function WorkoutLogForm({
                         }}
                       />
                     ) : null}
-                    {previousLoads[name] ? (
+                    {previousForExercise ? (
                       <button
                         type="button"
                         data-same-as-last={name}
                         onClick={() =>
-                          setSets((current) => copyPreviousOntoExercise(current, name, previousLoads))
+                          setSets((current) =>
+                            copyPreviousOntoExercise(current, name, {
+                              ...previousLoads,
+                              [name]: previousForExercise,
+                            }),
+                          )
                         }
                         className="inline-flex min-h-8 items-center rounded-full border border-line px-2.5 text-xs font-semibold"
                       >
@@ -2147,10 +2177,10 @@ export function WorkoutLogForm({
                 <span className="sr-only">Done</span>
               </div>
 
-              <div className="mt-1 space-y-2">
+              <div className="mt-1 space-y-1.5">
                 {group.map((set, indexInGroup) => {
                   const index = sets.findIndex((item) => item.id === set.id);
-                  const previous = previousLoads[name]?.[set.setNumber] ?? null;
+                  const previous = previousForExercise?.[set.setNumber] ?? null;
                   const primaryField = layout !== "bike";
                   const previousLabel = previousSetLabel(previous);
                   return (
@@ -2248,7 +2278,7 @@ export function WorkoutLogForm({
                                 logMode: mode,
                               })
                             }
-                            className="h-11 w-full min-w-0 scroll-mt-52 rounded-lg border border-line bg-background px-1 text-center text-base"
+                            className="h-9 w-full min-w-0 scroll-mt-52 rounded-md border border-line bg-background px-1 text-center text-base"
                           />
                         </label>
                       ) : timed ? (
