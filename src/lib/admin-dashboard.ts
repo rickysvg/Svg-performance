@@ -1,5 +1,5 @@
-import { combatWatchUrl, libraryReviewQueue, memberSwappable } from "@/lib/combat-library";
-import { listClipReviewDecisions, openReviewRows, reviewQueueCount } from "@/lib/clip-review";
+import { combatWatchUrl, libraryReviewQueue, memberSwappableWithDecision } from "@/lib/combat-library";
+import { listClipReviewDecisions, openReviewRows, openTrimRows, reviewQueueCount } from "@/lib/clip-review";
 import { prisma } from "@/lib/prisma";
 import { PLAN_CATALOG, type CatalogPlanId } from "@/lib/plans";
 import { billingPlanFromStored, catalogPlanFromStored } from "@/lib/pro-annual-record";
@@ -392,6 +392,7 @@ export async function getContentDesk() {
   const queue = libraryReviewQueue();
   const decisions = await listClipReviewDecisions();
   const review = openReviewRows(decisions);
+  const openTrim = openTrimRows(decisions);
   return {
     formVideos,
     lessons,
@@ -408,10 +409,15 @@ export async function getContentDesk() {
         videoStart: row.videoStart,
         channel: row.channel,
       })),
-      needsTrim: queue.needsTrim.map((row) => ({
+      needsTrim: openTrim.map((row) => ({
+        id: row.id,
         name: row.name,
         durationSec: row.durationSec,
-        swappable: memberSwappable(row),
+        watchUrl: combatWatchUrl(row),
+        videoStart: row.videoStart,
+        channel: row.channel,
+        swappable: memberSwappableWithDecision(row, null),
+        canClear: memberSwappableWithDecision(row, "cleared"),
       })),
     },
   };

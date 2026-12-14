@@ -13,6 +13,11 @@ export type ClipReviewRow = {
   watchUrl: string;
   videoStart: number;
   channel: string;
+  /** "trim" rows are long clips with no end time. Default is a low-confidence review. */
+  kind?: "review" | "trim";
+  durationSec?: number;
+  /** Trim rows only. False when clearing would not release the clip to members. */
+  canClear?: boolean;
 };
 
 function clock(totalSeconds: number) {
@@ -22,7 +27,15 @@ function clock(totalSeconds: number) {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
-function ReviewActions({ exerciseId }: { exerciseId: string }) {
+function ReviewActions({
+  exerciseId,
+  showClear = true,
+  holdLabel = "Hold",
+}: {
+  exerciseId: string;
+  showClear?: boolean;
+  holdLabel?: string;
+}) {
   const router = useRouter();
   const [state, action, pending] = useActionState(decideClipReviewAction, {});
 
@@ -33,16 +46,18 @@ function ReviewActions({ exerciseId }: { exerciseId: string }) {
   return (
     <form action={action} className="mt-4 space-y-2">
       <input type="hidden" name="exerciseId" value={exerciseId} />
-      <button
-        type="submit"
-        name="decision"
-        value="cleared"
-        disabled={pending}
-        data-clip-clear
-        className="touch-target w-full rounded-full bg-accent text-sm font-semibold text-black disabled:opacity-60"
-      >
-        Clear
-      </button>
+      {showClear ? (
+        <button
+          type="submit"
+          name="decision"
+          value="cleared"
+          disabled={pending}
+          data-clip-clear
+          className="touch-target w-full rounded-full bg-accent text-sm font-semibold text-black disabled:opacity-60"
+        >
+          Clear
+        </button>
+      ) : null}
       <button
         type="submit"
         name="decision"
@@ -51,7 +66,7 @@ function ReviewActions({ exerciseId }: { exerciseId: string }) {
         data-clip-hold
         className="touch-target w-full rounded-full border border-line text-sm font-semibold disabled:opacity-60"
       >
-        Hold
+        {holdLabel}
       </button>
       {state.error ? (
         <p role="alert" className="text-sm text-danger">
@@ -62,13 +77,21 @@ function ReviewActions({ exerciseId }: { exerciseId: string }) {
   );
 }
 
-export function ClipReviewList({ rows }: { rows: ClipReviewRow[] }) {
+export function ClipReviewList({
+  rows,
+  emptyText = "No clips waiting on a confidence check.",
+}: {
+  rows: ClipReviewRow[];
+  emptyText?: string;
+}) {
   if (rows.length === 0) {
-    return <p className="text-sm text-muted">No clips waiting on a confidence check.</p>;
+    return <p className="text-sm text-muted">{emptyText}</p>;
   }
   return (
     <ul className="space-y-2">
-      {rows.map((row) => (
+      {rows.map((row) => {
+        const trim = row.kind === "trim";
+        return (
         <li key={row.id}>
           <FormClipPlayer
             name={row.name}
@@ -85,15 +108,31 @@ export function ClipReviewList({ rows }: { rows: ClipReviewRow[] }) {
                 ) : (
                   <p className="mt-3 text-sm text-muted">{row.channel}</p>
                 )}
-                <ReviewActions exerciseId={row.id} />
+                {trim ? (
+                  <p className="mt-2 text-sm text-muted" data-clip-trim-note>
+                    This clip runs {row.durationSec ?? 0}s with no end time, so it stays out of member
+                    swaps until it is trimmed. Hold takes it off this list.
+                  </p>
+                ) : null}
+                <ReviewActions
+                  exerciseId={row.id}
+                  showClear={!trim || row.canClear !== false}
+                  holdLabel={trim ? "Hold (keep hidden until trimmed)" : "Hold"}
+                />
               </>
             }
           >
-            <span>{row.name}</span>
-            <DeskBadge tone="attention" label="Needs review" />
+            <span>
+              {row.name}
+              {trim ? (
+                <span className="mt-1 block text-sm text-muted">{row.durationSec ?? 0}s</span>
+              ) : null}
+            </span>
+            <DeskBadge tone="attention" label={trim ? "Needs trim" : "Needs review"} />
           </FormClipPlayer>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }

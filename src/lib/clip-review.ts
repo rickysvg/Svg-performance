@@ -5,7 +5,7 @@ import {
   combatWatchUrl,
   memberSwappableWithDecision,
   needsReviewWithDecision,
-  needsTrim,
+  needsTrimWithDecision,
   type ClipReviewDecisionKind,
   type CombatExercise,
 } from "@/lib/combat-library";
@@ -19,12 +19,17 @@ export function isClipReviewDecision(value: string): value is ClipReviewDecision
 export function reviewQueueCount(decisions: ReadonlyMap<string, ClipReviewDecisionKind>) {
   return COMBAT_LIBRARY.filter((row) => {
     const decision = decisions.get(row.id) ?? null;
-    return needsReviewWithDecision(row, decision) || needsTrim(row);
+    return needsReviewWithDecision(row, decision) || needsTrimWithDecision(row, decision);
   }).length;
 }
 
 export function openReviewRows(decisions: ReadonlyMap<string, ClipReviewDecisionKind>) {
   return COMBAT_LIBRARY.filter((row) => needsReviewWithDecision(row, decisions.get(row.id) ?? null));
+}
+
+/** Long clips with no end time that a coach has not looked at yet. */
+export function openTrimRows(decisions: ReadonlyMap<string, ClipReviewDecisionKind>) {
+  return COMBAT_LIBRARY.filter((row) => needsTrimWithDecision(row, decisions.get(row.id) ?? null));
 }
 
 export function releasedClipNames(decisions: ReadonlyMap<string, ClipReviewDecisionKind>) {
