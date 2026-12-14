@@ -1884,10 +1884,10 @@ export function WorkoutLogForm({
               data-exercise-block={name}
               data-log-row={layout}
               data-current-exercise={current ? "true" : undefined}
-              className={`min-w-0 max-w-full scroll-mt-52 rounded-2xl border px-3 py-2.5 ${
+              className={`carbon-fiber min-w-0 max-w-full scroll-mt-52 rounded-2xl border px-3 py-2.5 ${
                 current
-                  ? "border-[#CBF805] bg-card shadow-[0_0_0_2px_#CBF805]"
-                  : "border-line bg-card"
+                  ? "border-[#CBF805] shadow-[0_0_0_2px_#CBF805]"
+                  : "border-line"
               }`}
             >
               <ExerciseNotepadScope

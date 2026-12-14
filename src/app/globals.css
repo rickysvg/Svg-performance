@@ -1167,6 +1167,28 @@ body:has(.app-splash.is-visible) {
   }
 }
 
+
+/* Carbon fiber twill for logger workout cards. Reuses the 2x2 twill tile; static sheen, no blur or animation. */
+.carbon-fiber {
+  position: relative;
+  isolation: isolate;
+  background-color: #0b0c0e;
+  background-image: var(--carbon-weave);
+  background-size: 48px 48px;
+}
+
+.carbon-fiber::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0.02) 30%, transparent 55%),
+    radial-gradient(120% 80% at 100% 110%, rgba(0, 0, 0, 0.35), transparent 60%);
+}
+
 /* Beat Tailwind font-semibold/bold on Anton — the face has no 600/700 cut. */
 h1,
 h2,
