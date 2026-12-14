@@ -260,6 +260,39 @@ function previousLoadText(loadValue: number, loadUnit: string) {
   return `${amount} lbs`;
 }
 
+export type PreviousMeasurement = "reps" | "time" | "distance";
+
+/**
+ * Previous must match how the exercise is logged today. An old 90/90 hip
+ * switch row saved as 240 seconds is not a previous rep count, so it is
+ * dropped instead of showing "4:00" next to a Reps box.
+ * Fields from the other measurement are cleared so the label and a
+ * "use previous" tap only carry what fits the current row.
+ */
+export function previousForMeasurement<
+  T extends {
+    reps: number | null;
+    loadValue: number | null;
+    durationSeconds?: number | null;
+    logMode?: string | null;
+  },
+>(previous: T | null | undefined, measurement: PreviousMeasurement): T | null {
+  if (!previous) return null;
+  const hasDuration = previous.durationSeconds != null && previous.durationSeconds > 0;
+  const hasReps = previous.reps != null;
+  if (measurement === "time") {
+    if (!hasDuration) return null;
+    return { ...previous, reps: null };
+  }
+  // Reps and distance (meters are stored in reps).
+  if (!hasReps) {
+    // A load with no count still reads as a load. A bare duration does not.
+    if (previous.loadValue != null && !hasDuration) return previous;
+    return null;
+  }
+  return hasDuration ? { ...previous, durationSeconds: null } : previous;
+}
+
 export function previousSetLabel(input: {
   reps: number | null;
   loadValue: number | null;

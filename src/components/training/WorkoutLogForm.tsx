@@ -42,7 +42,7 @@ import { hasRirCue } from "@/lib/rir";
 import { bikeIntervalCompletionEffects } from "@/lib/bike-interval-timer";
 import { releaseSetWakeLock, requestSetWakeLock } from "@/lib/bike-interval-signals";
 import { lookupFormVideo, showFormVideoPending } from "@/lib/form-videos";
-import { plannedSetLine, prescribedRestSeconds, previousSetLabel, restBannerSeconds } from "@/lib/exercise-media";
+import { plannedSetLine, prescribedRestSeconds, restBannerSeconds } from "@/lib/exercise-media";
 import {
   countLabel,
   hidesLoad,
@@ -118,8 +118,17 @@ import {
 } from "@/lib/logger-draft";
 import { prescriptionSlotKey } from "@/lib/prescription-slot";
 import type { PreviousSetLookup } from "@/lib/workouts";
+import {
+  previousForMeasurement,
+  previousSetLabel,
+  type PreviousMeasurement,
+} from "@/lib/exercise-media";
 import type { WorkoutSession, WorkoutSet } from "@prisma/client";
-import { ExerciseNotepad } from "@/components/training/ExerciseNotepad";
+import {
+  ExerciseNotepadButton,
+  ExerciseNotepadPanel,
+  ExerciseNotepadScope,
+} from "@/components/training/ExerciseNotepad";
 import { ExerciseCardMenu } from "@/components/training/ExerciseCardMenu";
 import { ExerciseLibrarySheet } from "@/components/training/ExerciseLibrarySheet";
 import { SaveWorkoutButton } from "@/components/training/SaveWorkoutButton";
@@ -348,10 +357,24 @@ function toDraftSet(set: WorkoutSet): DraftSetSnapshot {
   };
 }
 
+/** Drop previous sets logged in a different measurement than this exercise uses now. */
+function previousMatchingMeasurement(
+  sets: PreviousSetLookup[string] | undefined,
+  measurement: PreviousMeasurement,
+) {
+  if (!sets) return undefined;
+  const kept: PreviousSetLookup[string] = {};
+  for (const [setNumber, previous] of Object.entries(sets)) {
+    const match = previousForMeasurement(previous, measurement);
+    if (match) kept[Number(setNumber)] = match;
+  }
+  return Object.keys(kept).length > 0 ? kept : undefined;
+}
+
 function previousChipClass(hasPrevious: boolean) {
   return hasPrevious
-    ? "flex h-11 w-full min-w-0 items-center truncate rounded-lg bg-accent px-2 text-left text-sm font-semibold leading-none text-black"
-    : "flex h-11 w-full min-w-0 items-center truncate rounded-lg px-1 text-left text-sm leading-none text-muted";
+    ? "inline-flex h-[30px] w-max max-w-none items-center justify-center rounded-md bg-accent px-1.5 text-center text-[12px] font-semibold leading-none text-black"
+    : "inline-flex h-[30px] w-max items-center justify-center truncate rounded-md px-0 text-center text-[13px] leading-none text-muted";
 }
 
 function serverRest(session: { restExerciseName: string; restEndsAt: Date | null }, now = Date.now()): RestTimerState | null {
@@ -1812,19 +1835,31 @@ export function WorkoutLogForm({
             : planned?.notes || bikeSession?.notes || "";
           const timed = isDurationMode(mode) && !bike;
           const distance = isDistanceDose(doseReps || planned?.reps || "");
+          const measurement: PreviousMeasurement = distance
+            ? "distance"
+            : isDurationMode(mode)
+              ? "time"
+              : "reps";
+          const previousForExercise = previousMatchingMeasurement(previousLoads[name], measurement);
           const workLabel = distance ? "m" : modeColumnLabel(mode);
           const restSeconds = exerciseRestSeconds(name);
           const layout = loggerRowLayout(mode, name);
+          // Previous column shrinks to the dash when this exercise has no Previous,
+          // so the inputs sit right next to it instead of after an empty gap.
+          const hasPrevious = Boolean(previousForExercise);
+          // Content-sized columns with justify-between: Set at the left edge,
+          // the Done checkbox at the right edge, and the same gap between every
+          // pair of neighbours. Header and rows share one grid (subgrid), so the
+          // Previous column is as wide as the widest pill and rows line up.
           const columns =
-            layout === "bag"
-              ? "grid-cols-[minmax(0,5.5rem)_minmax(0,1fr)_1.5rem]"
-              : layout === "weighted_shadow"
-                ? "grid-cols-[minmax(0,1fr)_minmax(0,4.75rem)_1.5rem]"
-                : bike
-                  ? "grid-cols-[1.5rem_minmax(0,1fr)_1.5rem]"
-                  : hidesLoad(mode)
-                    ? "grid-cols-[1.25rem_minmax(0,1fr)_minmax(5.25rem,6.5rem)_1.5rem]"
-                    : "grid-cols-[1.25rem_minmax(0,1fr)_minmax(4.75rem,5.75rem)_minmax(4.75rem,5.75rem)_1.5rem]";
+            layout === "bag" || layout === "weighted_shadow"
+              ? "grid-cols-[auto_auto_auto]"
+              : bike
+                ? "grid-cols-[1.5rem_minmax(0,1fr)_1.5rem]"
+                : hidesLoad(mode)
+                  ? "grid-cols-[auto_auto_auto_auto]"
+                  : "grid-cols-[auto_auto_auto_auto_auto]";
+          const spread = bike ? "" : "justify-between gap-x-2";
           const hint = modeHint(mode, name);
           const current = name === cursor.exerciseName && !cursor.done;
           const pounds = prescribedLbLabel(planned?.loadText);
@@ -1849,12 +1884,31 @@ export function WorkoutLogForm({
               data-exercise-block={name}
               data-log-row={layout}
               data-current-exercise={current ? "true" : undefined}
-              className={`min-w-0 max-w-full scroll-mt-52 rounded-2xl border p-4 ${
+              className={`carbon-fiber min-w-0 max-w-full scroll-mt-52 rounded-2xl border px-3 py-2.5 ${
                 current
-                  ? "border-[#CBF805] bg-card shadow-[0_0_0_2px_#CBF805]"
-                  : "border-line bg-card"
+                  ? "border-[#CBF805] shadow-[0_0_0_2px_#CBF805]"
+                  : "border-line"
               }`}
             >
+              <ExerciseNotepadScope
+                exerciseName={name}
+                programDayId={session.programDayId ?? ""}
+                workoutId={session.id}
+                logMode={mode}
+                plannedLine={
+                  planned || doseReps
+                    ? plannedSetLine({
+                        sets: bikeChoice ? Math.max(1, group.length) : planned?.sets ?? group.length,
+                        reps: doseReps || planned?.reps || "",
+                        restSeconds: bikeChoice ? 0 : planned?.restSeconds ?? 0,
+                        logMode: mode,
+                        name,
+                        loadText: planned?.loadText,
+                      })
+                    : ""
+                }
+                note={notes[name]}
+              >
               <div className="flex items-start gap-3">
                 <ExerciseThumb
                   name={name}
@@ -1880,7 +1934,7 @@ export function WorkoutLogForm({
                   </p>
                   {name === firstRirName ? <RirHint /> : null}
                   {hint || (coachingNotes && !bagFocusLines(coachingNotes)) || creditForExercise(title) ? (
-                    <details className="mt-2">
+                    <details className="mt-1">
                       <summary className="cursor-pointer text-sm font-semibold">Coaching</summary>
                       <div className="mt-2 space-y-1">
                         <CoachCredit name={title} />
@@ -1958,7 +2012,12 @@ export function WorkoutLogForm({
                       }}
                     />
                   ) : null}
-                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                </div>
+              </div>
+              <div
+                className="mt-1.5 flex flex-nowrap items-center gap-1.5 overflow-x-auto [scrollbar-width:none]"
+                data-logger-chips={name}
+              >
                     {loggerOpen ? (
                       <>
                         <button
@@ -1967,7 +2026,7 @@ export function WorkoutLogForm({
                           aria-label={`Move ${title} up`}
                           disabled={exerciseIndex === 0}
                           onClick={() => moveLoggedExercise(name, "up")}
-                          className="inline-flex min-h-8 items-center rounded-full border border-line px-2.5 text-xs font-semibold disabled:text-muted"
+                          className="inline-flex h-[30px] shrink-0 items-center rounded-full border border-line px-2.5 text-xs font-semibold disabled:text-muted"
                         >
                           Up
                         </button>
@@ -1977,7 +2036,7 @@ export function WorkoutLogForm({
                           aria-label={`Move ${title} down`}
                           disabled={exerciseIndex === grouped.length - 1}
                           onClick={() => moveLoggedExercise(name, "down")}
-                          className="inline-flex min-h-8 items-center rounded-full border border-line px-2.5 text-xs font-semibold disabled:text-muted"
+                          className="inline-flex h-[30px] shrink-0 items-center rounded-full border border-line px-2.5 text-xs font-semibold disabled:text-muted"
                         >
                           Down
                         </button>
@@ -1986,7 +2045,7 @@ export function WorkoutLogForm({
                             type="button"
                             data-remove-added={name}
                             onClick={() => removeAddedExercise(name)}
-                            className="inline-flex min-h-8 items-center text-xs font-semibold text-danger"
+                            className="inline-flex h-[30px] shrink-0 items-center text-xs font-semibold text-danger"
                           >
                             Remove
                           </button>
@@ -2050,14 +2109,19 @@ export function WorkoutLogForm({
                         }}
                       />
                     ) : null}
-                    {previousLoads[name] ? (
+                    {previousForExercise ? (
                       <button
                         type="button"
                         data-same-as-last={name}
                         onClick={() =>
-                          setSets((current) => copyPreviousOntoExercise(current, name, previousLoads))
+                          setSets((current) =>
+                            copyPreviousOntoExercise(current, name, {
+                              ...previousLoads,
+                              [name]: previousForExercise,
+                            }),
+                          )
                         }
-                        className="inline-flex min-h-8 items-center rounded-full border border-line px-2.5 text-xs font-semibold"
+                        className="inline-flex h-[30px] shrink-0 items-center rounded-full border border-line px-2.5 text-xs font-semibold"
                       >
                         Same as last
                       </button>
@@ -2065,32 +2129,14 @@ export function WorkoutLogForm({
                     {showFormVideoPending(form) ? (
                       <p className="text-xs text-muted">Video pending coach review</p>
                     ) : null}
-                  </div>
-                  <ExerciseNotepad
-                    exerciseName={name}
-                    programDayId={session.programDayId ?? ""}
-                    workoutId={session.id}
-                    logMode={mode}
-                    plannedLine={
-                      planned || doseReps
-                        ? plannedSetLine({
-                            sets: bikeChoice ? Math.max(1, group.length) : planned?.sets ?? group.length,
-                            reps: doseReps || planned?.reps || "",
-                            restSeconds: bikeChoice ? 0 : planned?.restSeconds ?? 0,
-                            logMode: mode,
-                            name,
-                            loadText: planned?.loadText,
-                          })
-                        : ""
-                    }
-                    note={notes[name]}
-                  />
-                </div>
+                <ExerciseNotepadButton compact />
               </div>
+              <ExerciseNotepadPanel />
+              </ExerciseNotepadScope>
 
               {added ? (
                 <label
-                  className="mt-3 flex items-center justify-between gap-3 text-sm"
+                  className="mt-2 flex items-center justify-between gap-3 text-sm"
                   data-added-rest={name}
                 >
                   <span>Rest between each set</span>
@@ -2113,7 +2159,7 @@ export function WorkoutLogForm({
                 </label>
               ) : restSeconds > 0 ? (
                 <p
-                  className="mt-3 flex items-center justify-between gap-3 text-sm text-muted"
+                  className="mt-2 flex items-center justify-between gap-3 text-sm text-muted"
                   data-prescribed-rest={restSeconds}
                 >
                   <span>
@@ -2125,7 +2171,8 @@ export function WorkoutLogForm({
                 </p>
               ) : null}
 
-              <div className={`mt-3 grid min-w-0 ${columns} items-center gap-1.5 text-xs text-muted [&>*]:min-w-0`}>
+              <div className={`mt-2 grid min-w-0 ${columns} ${spread} items-center gap-y-1 text-xs text-muted [&>*]:min-w-0 [&>*]:justify-self-center [&>*:first-child]:justify-self-start [&>*:last-child]:justify-self-end`}>
+              <div className="contents [&>span]:flex [&>span]:w-0 [&>span]:justify-center [&>span]:justify-self-center [&>span]:overflow-visible [&>span:first-child]:justify-start [&>span]:text-nowrap [&>span]:text-center [&>span:first-child]:justify-self-start [&>span:first-child]:text-left">
                 {layout === "bag" ? (
                   <>
                     <span>Round</span>
@@ -2139,24 +2186,22 @@ export function WorkoutLogForm({
                 ) : (
                   <>
                     <span>{bike || mode !== "timed_round" ? "Set" : "Rd"}</span>
-                    <span>Previous</span>
+                    <span>{bike || hasPrevious ? "Previous" : ""}</span>
                     {bike ? null : <span>{workLabel}</span>}
                     {bike || hidesLoad(mode) ? null : <span>{loadHeader}</span>}
                   </>
                 )}
                 <span className="sr-only">Done</span>
               </div>
-
-              <div className="mt-1 space-y-2">
                 {group.map((set, indexInGroup) => {
                   const index = sets.findIndex((item) => item.id === set.id);
-                  const previous = previousLoads[name]?.[set.setNumber] ?? null;
+                  const previous = previousForExercise?.[set.setNumber] ?? null;
                   const primaryField = layout !== "bike";
                   const previousLabel = previousSetLabel(previous);
                   return (
-                    <div key={set.id} data-set-row={set.id} className="space-y-1">
+                    <div key={set.id} data-set-row={set.id} className="col-span-full grid grid-cols-subgrid gap-y-1">
                       {layout === "weighted_shadow" && group.length > 1 ? (
-                        <p className="text-xs text-muted">Set {indexInGroup + 1}</p>
+                        <p className="col-span-full text-xs text-muted">Set {indexInGroup + 1}</p>
                       ) : null}
                       {layout === "bag" || layout === "weighted_shadow" ? (
                         <button
@@ -2166,7 +2211,7 @@ export function WorkoutLogForm({
                           onClick={() =>
                             setSets((current) => applyPreviousToSet(current, set.id, previous))
                           }
-                          className={previousChipClass(Boolean(previous))}
+                          className={`col-span-full ${previousChipClass(Boolean(previous))} justify-self-start`}
                           aria-label={previous ? `Use previous ${previousLabel}` : "No previous set"}
                         >
                           {previousLabel}
@@ -2193,12 +2238,12 @@ export function WorkoutLogForm({
                         value={set.prescriptionKey}
                       />
                       <input type="hidden" name={`sets.${index}.rir`} value={set.rir} />
-                      <div className={`grid min-w-0 ${columns} items-center gap-1.5 [&>*]:min-w-0`}>
+                      <div className={`col-span-full grid grid-cols-subgrid items-center ${spread} [&>*]:min-w-0 [&>*]:justify-self-center [&>*:first-child]:justify-self-start [&>*:last-child]:justify-self-end`}>
                       {layout === "bag" ? (
-                        <p className="text-sm font-medium">Round {indexInGroup + 1}</p>
+                        <p className="text-sm font-medium tabular-nums">Round {indexInGroup + 1}</p>
                       ) : layout === "weighted_shadow" ? null : (
                         <>
-                          <p className="text-sm font-medium">{indexInGroup + 1}</p>
+                          <p className="text-sm font-medium tabular-nums">{indexInGroup + 1}</p>
                           <button
                             type="button"
                             data-use-previous={set.id}
@@ -2229,7 +2274,7 @@ export function WorkoutLogForm({
                           }
                         />
                       ) : timed && distance ? (
-                        <label className="block">
+                        <label className="block w-[60px] max-w-full">
                           <span className="sr-only">Distance in meters</span>
                           <input type="hidden" name={`sets.${index}.durationSeconds`} value="" />
                           <input
@@ -2248,7 +2293,7 @@ export function WorkoutLogForm({
                                 logMode: mode,
                               })
                             }
-                            className="h-11 w-full min-w-0 scroll-mt-52 rounded-lg border border-line bg-background px-1 text-center text-base"
+                            className="h-[30px] w-full min-w-0 scroll-mt-52 rounded-md border border-line bg-background px-1 py-0 text-center text-base leading-none"
                           />
                         </label>
                       ) : timed ? (
@@ -2301,7 +2346,7 @@ export function WorkoutLogForm({
                           }}
                         />
                       )}
-                      <label className="flex items-center justify-center">
+                      <label className="relative flex items-center justify-center py-1 before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']">
                         <span className="sr-only">Done</span>
                         <input type="hidden" name={`sets.${index}.skipped`} value={set.skipped ? "1" : ""} />
                         <input
@@ -2328,7 +2373,7 @@ export function WorkoutLogForm({
                           onChange={(event) =>
                             markDone(set.id, name, restSeconds, event.target.checked)
                           }
-                          className="h-5 w-5 accent-accent"
+                          className="h-[18px] w-[18px] accent-accent"
                         />
                       </label>
                       </div>
@@ -2352,7 +2397,7 @@ export function WorkoutLogForm({
                 type="button"
                 data-add-set
                 onClick={() => addSet(name)}
-                className="touch-target mt-2 text-sm font-medium underline-offset-4 hover:underline"
+                className="mt-1 inline-flex min-h-[32px] items-center text-sm font-medium underline-offset-4 hover:underline"
               >
                 {bike || mode !== "timed_round" ? "+ Add new set" : "+ Add round"}
               </button>

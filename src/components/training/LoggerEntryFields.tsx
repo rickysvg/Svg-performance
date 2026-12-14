@@ -45,7 +45,7 @@ export function LoggerDraftInput({
   const text = focused && draft != null ? draft : value;
 
   return (
-    <label className="block">
+    <label className="block w-[60px] max-w-full">
       <span className="sr-only">{label}</span>
       <input
         name={name}
@@ -73,7 +73,7 @@ export function LoggerDraftInput({
           setDraft(next.display);
           onCommit(next.commit, next.error);
         }}
-        className="h-11 w-full min-w-0 scroll-mt-52 rounded-lg border border-line bg-background px-1 text-center text-base"
+        className="h-[30px] w-full min-w-0 scroll-mt-52 rounded-md border border-line bg-background px-1 py-0 text-center text-base leading-none"
       />
     </label>
   );
