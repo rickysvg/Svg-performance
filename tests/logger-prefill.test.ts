@@ -33,7 +33,7 @@ describe("logger prefill and Done → rest", () => {
     expect(form).toContain("copyPreviousOntoExercise");
     expect(form).toContain("Same as last");
     expect(form).toContain("previousSetLabel");
-    expect(form).toContain(">Previous<");
+    expect(form).toContain(`? "Previous" : ""}</span>`);
     expect(form).not.toContain("targetInputPlaceholder");
     expect(form).not.toContain("placeholder:text-muted");
     expect(form).not.toMatch(/name=\{`sets\.\$\{index\}\.reps`\}[\s\S]{0,400}placeholder=/);

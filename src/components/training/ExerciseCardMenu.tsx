@@ -283,7 +283,7 @@ export function ExerciseCardMenu({
             setMenuPos(null);
             setMenuOpen((value) => !value);
           }}
-          className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-full border border-line px-2.5 text-xs font-semibold disabled:opacity-60"
+          className="inline-flex h-[30px] min-w-8 shrink-0 items-center justify-center rounded-full border border-line px-2.5 text-xs font-semibold disabled:opacity-60"
         >
           ···
         </button>

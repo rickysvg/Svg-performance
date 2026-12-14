@@ -1,7 +1,15 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useActionState,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { saveExerciseNoteAction, type ExerciseNoteState } from "@/app/actions/exercise-notes";
 import { StatusBanner } from "@/components/StatusBanner";
 import { AiPaywallPrompt } from "@/components/upgrade/AiPaywallPrompt";
@@ -25,7 +33,7 @@ function NoteIcon() {
   );
 }
 
-export function ExerciseNotepad({
+function useExerciseNotepadState({
   exerciseName,
   programDayId = "",
   workoutId = "",
@@ -76,19 +84,119 @@ export function ExerciseNotepad({
     return data;
   }
 
+  return {
+    exerciseName,
+    programDayId,
+    logMode,
+    plannedLine,
+    open,
+    setOpen,
+    body,
+    setBody,
+    saveAction,
+    saving,
+    pending,
+    streaming,
+    partial,
+    error,
+    paywall,
+    paywallMessage,
+    setPaywall,
+    start,
+    stop,
+    setLiveReply,
+    replyRef,
+    saveState,
+    label,
+    dismissTestId,
+    aiReply,
+    payload,
+  };
+}
+
+type NotepadState = ReturnType<typeof useExerciseNotepadState>;
+const NotepadContext = createContext<NotepadState | null>(null);
+
+type NotepadProps = Parameters<typeof useExerciseNotepadState>[0];
+
+export function ExerciseNotepad(props: NotepadProps) {
+  const state = useExerciseNotepadState(props);
   return (
-    <div className="mt-2" data-exercise-notepad={exerciseName}>
+    <NotepadContext.Provider value={state}>
+      <div className="mt-2" data-exercise-notepad={props.exerciseName}>
+        <ExerciseNotepadButton />
+        <ExerciseNotepadPanel />
+      </div>
+    </NotepadContext.Provider>
+  );
+}
+
+/**
+ * Logger card: the Notes chip sits in the one-row chip strip, and the note
+ * panel opens below the strip. Wrap both in ExerciseNotepadScope.
+ */
+export function ExerciseNotepadScope({
+  children,
+  ...props
+}: NotepadProps & { children: ReactNode }) {
+  const state = useExerciseNotepadState(props);
+  return <NotepadContext.Provider value={state}>{children}</NotepadContext.Provider>;
+}
+
+function useNotepad() {
+  const state = useContext(NotepadContext);
+  if (!state) throw new Error("ExerciseNotepad parts need ExerciseNotepadScope");
+  return state;
+}
+
+export function ExerciseNotepadButton({ compact = false }: { compact?: boolean }) {
+  const { exerciseName, open, setOpen, label } = useNotepad();
+  return (
       <button
         type="button"
         data-notepad-toggle={exerciseName}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line px-2.5 text-xs font-semibold text-accent hover:border-accent"
+        className={
+          compact
+            ? "inline-flex h-[30px] shrink-0 items-center gap-1 rounded-full border border-line px-2.5 text-xs font-semibold text-accent hover:border-accent"
+            : "inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line px-2.5 text-xs font-semibold text-accent hover:border-accent"
+        }
       >
         <NoteIcon />
         {label}
       </button>
-      {open ? (
+  );
+}
+
+export function ExerciseNotepadPanel() {
+  const {
+    exerciseName,
+    open,
+    body,
+    setBody,
+    saveAction,
+    saving,
+    pending,
+    streaming,
+    partial,
+    error,
+    paywall,
+    paywallMessage,
+    setPaywall,
+    start,
+    stop,
+    setLiveReply,
+    replyRef,
+    saveState,
+    dismissTestId,
+    aiReply,
+    payload,
+    logMode,
+    programDayId,
+    plannedLine,
+  } = useNotepad();
+  return open ? (
         <div
           data-notepad-panel={exerciseName}
           className="mt-2 space-y-2 rounded-xl border border-line bg-background p-3"
@@ -180,7 +288,5 @@ export function ExerciseNotepad({
             </div>
           ) : null}
         </div>
-      ) : null}
-    </div>
-  );
+  ) : null;
 }

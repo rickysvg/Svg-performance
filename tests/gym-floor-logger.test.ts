@@ -393,7 +393,7 @@ describe("start today", () => {
     expect(form).toContain("<RirHint />");
     expect(form).toContain("data-use-previous");
     expect(form).toContain(
-      "grid-cols-[1.25rem_minmax(0,7rem)_minmax(0,4.5rem)_minmax(0,4.5rem)_1.5rem]",
+      "grid-cols-[1.25rem_6.25rem_3.75rem_3.75rem_1.5rem]",
     );
     expect(form).toContain("min-w-0");
     expect(form).toContain("truncate");
