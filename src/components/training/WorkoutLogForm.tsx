@@ -373,8 +373,8 @@ function previousMatchingMeasurement(
 
 function previousChipClass(hasPrevious: boolean) {
   return hasPrevious
-    ? "inline-flex h-[30px] w-max min-w-[3.5rem] max-w-none items-center justify-center rounded-md bg-accent px-1.5 text-center text-[12px] font-semibold leading-none text-black"
-    : "inline-flex h-[30px] w-max min-w-[1.5rem] max-w-full items-center justify-center truncate rounded-md px-1 text-center text-[13px] leading-none text-muted";
+    ? "inline-flex h-[30px] w-max max-w-none items-center justify-center rounded-md bg-accent px-1.5 text-center text-[12px] font-semibold leading-none text-black"
+    : "inline-flex h-[30px] w-max items-center justify-center truncate rounded-md px-0 text-center text-[13px] leading-none text-muted";
 }
 
 function serverRest(session: { restExerciseName: string; restEndsAt: Date | null }, now = Date.now()): RestTimerState | null {
@@ -1847,21 +1847,19 @@ export function WorkoutLogForm({
           // Previous column shrinks to the dash when this exercise has no Previous,
           // so the inputs sit right next to it instead of after an empty gap.
           const hasPrevious = Boolean(previousForExercise);
-          // Equal columns across the full row: Set at the left edge, the Done
-          // checkbox at the right edge, and the boxes centered in the columns
-          // between, so the gaps are even. Boxes keep a fixed width inside.
-          const spread =
-            "justify-items-center [&>*:first-child]:justify-self-start [&>*:last-child]:justify-self-end";
+          // Content-sized columns with justify-between: Set at the left edge,
+          // the Done checkbox at the right edge, and the same gap between every
+          // pair of neighbours. Header and rows share one grid (subgrid), so the
+          // Previous column is as wide as the widest pill and rows line up.
           const columns =
-            layout === "bag"
-              ? `grid-cols-3 ${spread}`
-              : layout === "weighted_shadow"
-                ? `grid-cols-3 ${spread}`
-                : bike
-                  ? "grid-cols-[1.5rem_minmax(0,1fr)_1.5rem]"
-                  : hidesLoad(mode)
-                    ? `grid-cols-4 ${spread}`
-                    : `grid-cols-5 ${spread}`;
+            layout === "bag" || layout === "weighted_shadow"
+              ? "grid-cols-[auto_auto_auto]"
+              : bike
+                ? "grid-cols-[1.5rem_minmax(0,1fr)_1.5rem]"
+                : hidesLoad(mode)
+                  ? "grid-cols-[auto_auto_auto_auto]"
+                  : "grid-cols-[auto_auto_auto_auto_auto]";
+          const spread = bike ? "" : "justify-between gap-x-2";
           const hint = modeHint(mode, name);
           const current = name === cursor.exerciseName && !cursor.done;
           const pounds = prescribedLbLabel(planned?.loadText);
@@ -2173,7 +2171,8 @@ export function WorkoutLogForm({
                 </p>
               ) : null}
 
-              <div className={`mt-2 grid min-w-0 ${columns} items-center gap-1.5 text-xs text-muted [&>*]:min-w-0`}>
+              <div className={`mt-2 grid min-w-0 ${columns} ${spread} items-center gap-y-1 text-xs text-muted [&>*]:min-w-0 [&>*]:justify-self-center [&>*:first-child]:justify-self-start [&>*:last-child]:justify-self-end`}>
+              <div className="contents [&>span]:flex [&>span]:w-0 [&>span]:justify-center [&>span]:justify-self-center [&>span]:overflow-visible [&>span:first-child]:justify-start [&>span]:text-nowrap [&>span]:text-center [&>span:first-child]:justify-self-start [&>span:first-child]:text-left">
                 {layout === "bag" ? (
                   <>
                     <span>Round</span>
@@ -2194,17 +2193,15 @@ export function WorkoutLogForm({
                 )}
                 <span className="sr-only">Done</span>
               </div>
-
-              <div className="mt-1 space-y-1">
                 {group.map((set, indexInGroup) => {
                   const index = sets.findIndex((item) => item.id === set.id);
                   const previous = previousForExercise?.[set.setNumber] ?? null;
                   const primaryField = layout !== "bike";
                   const previousLabel = previousSetLabel(previous);
                   return (
-                    <div key={set.id} data-set-row={set.id} className="space-y-1">
+                    <div key={set.id} data-set-row={set.id} className="col-span-full grid grid-cols-subgrid gap-y-1">
                       {layout === "weighted_shadow" && group.length > 1 ? (
-                        <p className="text-xs text-muted">Set {indexInGroup + 1}</p>
+                        <p className="col-span-full text-xs text-muted">Set {indexInGroup + 1}</p>
                       ) : null}
                       {layout === "bag" || layout === "weighted_shadow" ? (
                         <button
@@ -2214,7 +2211,7 @@ export function WorkoutLogForm({
                           onClick={() =>
                             setSets((current) => applyPreviousToSet(current, set.id, previous))
                           }
-                          className={`${previousChipClass(Boolean(previous))} ${previous ? "max-w-[7rem]" : "max-w-[1.5rem]"}`}
+                          className={`col-span-full ${previousChipClass(Boolean(previous))} justify-self-start`}
                           aria-label={previous ? `Use previous ${previousLabel}` : "No previous set"}
                         >
                           {previousLabel}
@@ -2241,12 +2238,12 @@ export function WorkoutLogForm({
                         value={set.prescriptionKey}
                       />
                       <input type="hidden" name={`sets.${index}.rir`} value={set.rir} />
-                      <div className={`grid min-w-0 ${columns} items-center gap-1.5 [&>*]:min-w-0`}>
+                      <div className={`col-span-full grid grid-cols-subgrid items-center ${spread} [&>*]:min-w-0 [&>*]:justify-self-center [&>*:first-child]:justify-self-start [&>*:last-child]:justify-self-end`}>
                       {layout === "bag" ? (
-                        <p className="text-sm font-medium">Round {indexInGroup + 1}</p>
+                        <p className="text-sm font-medium tabular-nums">Round {indexInGroup + 1}</p>
                       ) : layout === "weighted_shadow" ? null : (
                         <>
-                          <p className="text-sm font-medium">{indexInGroup + 1}</p>
+                          <p className="text-sm font-medium tabular-nums">{indexInGroup + 1}</p>
                           <button
                             type="button"
                             data-use-previous={set.id}

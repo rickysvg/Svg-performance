@@ -55,18 +55,20 @@ describe("logger set rows are compact", () => {
   const fields = fs.readFileSync(path.join(process.cwd(), "src/components/training/LoggerEntryFields.tsx"), "utf8");
 
   it("uses 36px Previous pills and inputs, with 16px input text", () => {
-    expect(form).toContain("inline-flex h-[30px] w-max min-w-[3.5rem] max-w-none items-center justify-center rounded-md bg-accent");
+    expect(form).toContain("inline-flex h-[30px] w-max max-w-none items-center justify-center rounded-md bg-accent");
     expect(fields).toContain("h-[30px] w-full min-w-0 scroll-mt-52 rounded-md");
     expect(fields).toContain("text-center text-base");
     expect(fields).not.toContain("h-11 w-full");
     expect(form).toContain('className="h-[30px] w-full min-w-0 scroll-mt-52 rounded-md');
   });
 
-  it("spreads the columns evenly across the row with fixed-width boxes", () => {
-    expect(form).toContain("`grid-cols-4 ${spread}`");
-    expect(form).toContain("`grid-cols-5 ${spread}`");
-    expect(form).toContain("`grid-cols-3 ${spread}`");
+  it("spreads equal gaps between content-sized columns with fixed-width boxes", () => {
+    expect(form).toContain("grid-cols-[auto_auto_auto_auto]");
+    expect(form).toContain("grid-cols-[auto_auto_auto_auto_auto]");
+    expect(form).toContain("grid-cols-[auto_auto_auto]");
     expect(form).toContain("[&>*:first-child]:justify-self-start [&>*:last-child]:justify-self-end");
+    expect(form).toContain('const spread = bike ? "" : "justify-between gap-x-2";');
+    expect(form).toContain("grid-cols-subgrid");
     expect(fields).toContain('className="block w-[60px] max-w-full"');
   });
 
