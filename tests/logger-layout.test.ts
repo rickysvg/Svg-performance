@@ -11,7 +11,7 @@ describe("Logger layout", () => {
     expect(source.indexOf("sticky")).toBeGreaterThan(-1);
     expect(source.indexOf("sticky")).toBeLessThan(source.indexOf('name="title"'));
     expect(source).toContain("overflow-hidden");
-    expect(source).toContain("flex flex-wrap items-center gap-x-3");
+    expect(source).toContain("flex flex-nowrap items-center gap-1.5 overflow-x-auto");
     expect(source).toContain("Same as last");
     expect(source).not.toContain("WatchFormInline");
     expect(source).toContain("ExerciseThumb");
