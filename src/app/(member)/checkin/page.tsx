@@ -8,11 +8,12 @@ import { PageBackLink } from "@/components/fight-camp/PageBackLink";
 import { CheckInForm } from "@/components/checkin/CheckInForm";
 import { CheckInPrefsForm } from "@/components/checkin/CheckInPrefsForm";
 import { CheckInReminderPrompt } from "@/components/checkin/CheckInReminderPrompt";
-import { parseRegionIds, regionLabel } from "@/lib/weekly-checkin-shared";
+import { CheckInReplySeenMarker } from "@/components/checkin/CheckInReplySeenMarker";
+import { coachNotesToShow, parseRegionIds, regionLabel } from "@/lib/weekly-checkin-shared";
 import {
   getCheckInPrefs,
   getCurrentCheckIn,
-  markCoachRepliesSeen,
+  memberCoachReply,
   previousCheckInScores,
   unseenCoachReply,
   weekTrainingSnapshot,
@@ -23,7 +24,13 @@ import { canUseFeature } from "@/lib/entitlements";
 import { UpgradePreview } from "@/components/upgrade/UpgradePreview";
 import { resolveAiCoach } from "@/lib/coaches";
 
-export default async function CheckInPage() {
+export default async function CheckInPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ note?: string }>;
+}) {
+  const query = await searchParams;
+  const noteId = typeof query.note === "string" ? query.note.trim() : "";
   const user = await requireUser();
   const allowed = await weeklyCheckInAllowed(user.id);
   const profile = await getProfileForUser(user.id);
@@ -68,23 +75,21 @@ export default async function CheckInPage() {
     canUseFeature(user.id, "ai_feedback", now),
   ]);
   const trialState = await getTrialState(user.id);
-  const [current, unseenReply, snapshot, prefs, priorScores] = await Promise.all([
+  const [current, unseenReply, linkedReply, snapshot, prefs, priorScores] = await Promise.all([
     getCurrentCheckIn(user.id, now, timeZone),
     unseenCoachReply(user.id),
+    memberCoachReply(user.id, noteId),
     weekTrainingSnapshot(user.id, now, timeZone),
     getCheckInPrefs(user.id),
     previousCheckInScores(user.id, now, timeZone),
   ]);
-  await markCoachRepliesSeen(user.id, now);
-  const replyRows = [unseenReply, current?.coachStatus === "sent" ? current : null].flatMap((row) =>
-    row?.coachReply ? [row] : [],
-  );
-  const shownReplies = replyRows.filter(
-    (row, index) => replyRows.findIndex((item) => item.id === row.id) === index,
-  );
+  const shownReplies = coachNotesToShow([linkedReply, unseenReply, current]);
+  const openedNote = shownReplies.find((row) => row.id === noteId) ?? null;
+  const unseenOnPage = Boolean(unseenReply && shownReplies.some((row) => row.id === unseenReply.id));
 
   return (
     <main className="min-w-0 max-w-full space-y-5 break-words">
+      <CheckInReplySeenMarker unseen={unseenOnPage ? 1 : 0} />
       <section className="-mx-4 -mt-6 min-w-0 bg-black px-4 pb-6 pt-5 text-white">
         <div className="flex items-center gap-3">
           <PageBackLink href="/home" />
@@ -99,18 +104,37 @@ export default async function CheckInPage() {
           />
           <p className="font-display text-xs uppercase tracking-[0.14em] text-highlighter">Coach Ricky</p>
         </div>
-        <h1 className="mt-3 max-w-full text-3xl text-white sm:text-4xl">Weekly check-in</h1>
-        <p className="mt-2 text-sm text-white/80">
-          One form. About two minutes. {timeZone}.
-        </p>
+        <h1 className="mt-3 max-w-full text-3xl text-white sm:text-4xl">
+          {openedNote ? "Note from Ricky" : "Weekly check-in"}
+        </h1>
+        {openedNote ? (
+          <div id="coach-note" data-testid="coach-note" data-coach-note={openedNote.id} className="mt-4">
+            <p className="text-xs uppercase tracking-wide text-accent">Coach Ricky replied</p>
+            <p data-coach-note-body className="mt-2 whitespace-pre-line text-sm leading-relaxed">
+              {openedNote.coachReply}
+            </p>
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-white/80">
+            One form. About two minutes. {timeZone}.
+          </p>
+        )}
       </section>
 
-      {shownReplies.map((row) => (
-        <section key={row.id} className="rounded-2xl border border-black bg-black px-4 py-4 text-white">
-          <p className="text-xs uppercase tracking-wide text-accent">Coach Ricky replied</p>
-          <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{row.coachReply}</p>
-        </section>
-      ))}
+      {shownReplies
+        .filter((row) => row.id !== openedNote?.id)
+        .map((row, index) => (
+          <section
+            key={row.id}
+            id={index === 0 && !openedNote ? "coach-note" : undefined}
+            data-testid={index === 0 && !openedNote ? "coach-note" : undefined}
+            data-coach-note={row.id}
+            className="rounded-2xl border border-black bg-black px-4 py-4 text-white"
+          >
+            <p className="text-xs uppercase tracking-wide text-accent">Coach Ricky replied</p>
+            <p className="mt-2 whitespace-pre-line text-sm leading-relaxed">{row.coachReply}</p>
+          </section>
+        ))}
 
       {current ? (
         <SubmittedCheckIn

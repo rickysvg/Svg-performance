@@ -9,6 +9,7 @@ import { publicErrorMessage } from "@/lib/errors";
 import {
   isWeeklyCheckInCoach,
   markCheckInReviewed,
+  markCoachRepliesSeen,
   saveCheckInPrefs,
   saveCheckInReply,
   setWeeklyCheckInOverride,
@@ -66,6 +67,12 @@ export async function submitWeeklyCheckInAction(
     return { error: publicErrorMessage(error) };
   }
   redirect("/checkin");
+}
+
+export async function markCoachRepliesSeenAction() {
+  const user = await requireUserOrThrow();
+  await markCoachRepliesSeen(user.id);
+  revalidatePath("/home");
 }
 
 export async function saveCheckInPrefsAction(

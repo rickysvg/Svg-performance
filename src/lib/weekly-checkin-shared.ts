@@ -438,6 +438,24 @@ export function summaryLineCount(summary: string) {
     .filter(Boolean).length;
 }
 
+/** Home tap for a sent coach note. Distinct from the due-check-in link at /checkin. */
+export function checkInNoteHref(checkInId: string) {
+  return `/checkin?note=${encodeURIComponent(checkInId)}#coach-note`;
+}
+
+/**
+ * Replies the member can read. A pending check-in stores the AI draft in
+ * coachReply; that draft is not a note until the coach sends it.
+ */
+export function coachNotesToShow<T extends { id: string; coachReply: string; coachStatus: string }>(
+  rows: Array<T | null | undefined>,
+) {
+  const list = rows.flatMap((row) =>
+    row && row.coachStatus === "sent" && row.coachReply.trim() ? [row] : [],
+  );
+  return list.filter((row, index) => list.findIndex((item) => item.id === row.id) === index);
+}
+
 export function parseFlagsJson(raw: string): CheckInFlag[] {
   try {
     const parsed = JSON.parse(raw) as unknown;
