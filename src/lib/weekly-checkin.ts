@@ -21,6 +21,7 @@ import { checkInAiEnabled, generateCheckInDraft } from "@/lib/weekly-checkin-ai"
 import { hasAiCoachConsent } from "@/lib/coach/consent";
 import { sendPushToUser } from "@/lib/weekly-checkin-push";
 import {
+  checkInNoteHref,
   checkInWeekKey,
   clampScore,
   detectCheckInFlags,
@@ -389,6 +390,20 @@ export async function unseenCoachReply(userId: string) {
   });
 }
 
+/** A sent note this member is allowed to read, including one they already opened. */
+export async function memberCoachReply(userId: string, checkInId: string | null | undefined) {
+  const id = checkInId?.trim() ?? "";
+  if (!id) return null;
+  return prisma.weeklyCheckIn.findFirst({
+    where: {
+      id,
+      userId,
+      coachStatus: "sent",
+      coachReply: { not: "" },
+    },
+  });
+}
+
 export async function markCoachRepliesSeen(userId: string, now = new Date()) {
   await prisma.weeklyCheckIn.updateMany({
     where: { userId, coachStatus: "sent", replySeenAt: null },
@@ -402,6 +417,8 @@ export type CheckInHomeState = {
   weekKey: string;
   submitted: boolean;
   unseenReply: boolean;
+  /** Sent reply the home notice should open. Null when there is nothing unread. */
+  unseenReplyId: string | null;
 };
 
 export async function getCheckInHomeState(
@@ -413,7 +430,7 @@ export async function getCheckInHomeState(
   const prefsForKey = await getCheckInPrefs(userId);
   const weekKey = checkInWeekKey(now, timeZone, prefsForKey.weekday, prefsForKey.minuteOfDay);
   if (!allowed) {
-    return { allowed: false, due: false, weekKey, submitted: false, unseenReply: false };
+    return { allowed: false, due: false, weekKey, submitted: false, unseenReply: false, unseenReplyId: null };
   }
   const [current, reply] = await Promise.all([
     prisma.weeklyCheckIn.findUnique({
@@ -434,6 +451,7 @@ export async function getCheckInHomeState(
     weekKey,
     submitted: Boolean(current),
     unseenReply: Boolean(reply),
+    unseenReplyId: reply?.id ?? null,
   };
 }
 
@@ -592,7 +610,7 @@ export async function saveCheckInReply(input: {
     await sendPushToUser(row.userId, {
       title: "Coach Ricky replied",
       body: "Your weekly check-in has a reply.",
-      url: "/checkin",
+      url: checkInNoteHref(updated.id),
     }).catch(() => undefined);
     return updated;
   }

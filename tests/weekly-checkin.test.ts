@@ -4,7 +4,9 @@ import { makeUser, resetDatabase } from "./helpers";
 import { setMailSenderForTests, type MailInput } from "@/lib/mail";
 import { AppError, ForbiddenError } from "@/lib/errors";
 import {
+  checkInNoteHref,
   checkInWeekKey,
+  coachNotesToShow,
   decideCheckInReminder,
   detectCheckInFlags,
   fallbackCheckInDraft,
@@ -17,9 +19,12 @@ import {
 } from "@/lib/weekly-checkin-shared";
 import { checkInAiEnabled, generateCheckInDraft } from "@/lib/weekly-checkin-ai";
 import {
+  getCheckInHomeState,
   isWeeklyCheckInCoach,
   listCheckInsForCoach,
   markCheckInReviewed,
+  markCoachRepliesSeen,
+  memberCoachReply,
   saveCheckInReply,
   setWeeklyCheckInOverride,
   submitWeeklyCheckIn,
@@ -166,6 +171,20 @@ describe("weekly check-in rules", () => {
         (flag) => flag.code === "low_energy_trend",
       ),
     ).toBe(false);
+  });
+
+  it("keeps a sent coach note off the blank check-in link", () => {
+    const note = "Head is a flag. Get checked if it is still there. No extra sparring. No fluff.";
+    expect(checkInNoteHref("ck_flagged")).toBe("/checkin?note=ck_flagged#coach-note");
+    expect(checkInNoteHref("ck_flagged")).not.toBe("/checkin");
+    const shown = coachNotesToShow([
+      { id: "draft", coachStatus: "pending", coachReply: "AI draft. No fluff." },
+      { id: "ck_flagged", coachStatus: "sent", coachReply: note },
+      { id: "ck_flagged", coachStatus: "sent", coachReply: note },
+      { id: "empty", coachStatus: "sent", coachReply: "   " },
+    ]);
+    expect(shown.map((row) => row.id)).toEqual(["ck_flagged"]);
+    expect(shown[0]?.coachReply).toBe(note);
   });
 
   it("sorts flagged check-ins ahead of clean ones", () => {
@@ -532,6 +551,20 @@ describe("weekly check-in access, submit, and reminders", () => {
     });
     expect(reviewed.coachStatus).toBe("reviewed");
     expect(reviewed.sentAt).toBeNull();
+
+    const homeNotice = await getCheckInHomeState(hurt.id, NOW, "America/Denver");
+    expect(homeNotice.unseenReplyId).toBe(flagged.id);
+    expect(checkInNoteHref(homeNotice.unseenReplyId!)).toBe(`/checkin?note=${flagged.id}#coach-note`);
+    const readable = await memberCoachReply(hurt.id, flagged.id);
+    expect(readable?.coachReply).toBe(
+      "Head is a flag. Get checked if it is still there. No extra sparring. No fluff.",
+    );
+    expect(await memberCoachReply(calm.id, flagged.id)).toBeNull();
+
+    await markCoachRepliesSeen(hurt.id, NOW);
+    const afterRead = await getCheckInHomeState(hurt.id, NOW, "America/Denver");
+    expect(afterRead.unseenReplyId).toBeNull();
+    expect((await memberCoachReply(hurt.id, flagged.id))?.coachReply).toContain("Head is a flag");
   });
 
   it("emails a deep link when push is off, follows up after a day, and skips a finished week", async () => {
