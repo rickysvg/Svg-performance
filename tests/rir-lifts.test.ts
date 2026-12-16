@@ -4,7 +4,7 @@ import { fallbackLogMode, plannedSetLine } from "@/lib/exercise-log-mode";
 import { DEMO_FORM_VIDEOS } from "@/lib/form-videos";
 import { isGppStrengthDay, STRENGTH_DAY_BY_BLOCK, weekInBlock } from "@/lib/mesocycle";
 import { catalogSlot } from "@/lib/v2-lifts";
-import { mergeLoadText, percentFromLoadText, rirFromLoadText } from "@/lib/rir";
+import { firstRirCardName, mergeLoadText, percentFromLoadText, rirFromLoadText } from "@/lib/rir";
 import { scaleExercise } from "@/lib/training-scale";
 
 describe("RIR prescription line", () => {
@@ -55,6 +55,27 @@ describe("RIR prescription line", () => {
     expect(rirFromLoadText(scaled.loadText)).toBe("0-2 RIR");
     expect(percentFromLoadText(scaled.loadText)).toMatch(/5-rep max/);
     expect(mergeLoadText("0-2 RIR · note", "Heavy hinge")).toMatch(/^0-2 RIR/);
+  });
+
+  it("keeps How heavy on the card that still shows RIR", () => {
+    const kept = "3-5 RIR · Easy range. Stop if a joint pinches.";
+    expect(
+      firstRirCardName([
+        { name: "90/90 hip switches", loadText: kept },
+        { name: "Lateral bound", loadText: "3-5 RIR · Cover more ground" },
+      ]),
+    ).toBe("90/90 hip switches");
+    expect(
+      firstRirCardName([
+        { name: "90/90 hip switches", loadText: "Easy range. Stop if a joint pinches." },
+        { name: "Lateral bound", loadText: "3-5 RIR · Cover more ground" },
+      ]),
+    ).toBe("Lateral bound");
+    expect(
+      firstRirCardName([
+        { name: "Ankle circles", loadText: "3-5 RIR · Easy. This is not the workout." },
+      ]),
+    ).toBe("Ankle circles");
   });
 });
 

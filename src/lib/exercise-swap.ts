@@ -1,6 +1,7 @@
 /**
  * Swap an exercise and keep a prescription that fits the replacement.
- * Same pattern (lower for lower, press for press) keeps the day's sets, RIR, and rest.
+ * Same pattern (lower for lower, mobility for mobility) keeps the day's sets, reps, RIR, and rest.
+ * The day's RIR stays even when the library line for the replacement has none.
  * A different pattern uses the library's own sets, reps, RIR, and rest.
  */
 import { bikeWeekIndex, memberWeekIndex } from "@/lib/bike-sessions";
@@ -133,7 +134,9 @@ function sourceCategory(name: string): ExerciseCategory | null {
 
 /**
  * Keep the day's sets, RIR, and rest when the replacement is the same kind of work.
- * Otherwise use the replacement's own prescription.
+ * Reps stay when both sides are per-side, or neither is.
+ * A library line with no RIR still keeps the day's RIR.
+ * A different pattern uses the replacement's own prescription.
  */
 export function sensiblePrescription(
   source: {
@@ -168,10 +171,10 @@ export function sensiblePrescription(
   const targetRir = rirFromLoadText(target.loadText);
   if (sourceRir && targetRir) {
     loadText = target.loadText.replace(RIR_TOKEN, sourceRir);
-  } else if (!targetRir) {
-    loadText = target.loadText;
-  } else {
+  } else if (sourceRir) {
     loadText = mergeLoadText(source.loadText, target.loadText);
+  } else {
+    loadText = target.loadText;
   }
   return {
     ...target,

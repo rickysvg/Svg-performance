@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUserOrThrow } from "@/lib/session";
 import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import { publicErrorMessage } from "@/lib/errors";
-import { applyExerciseSwap, undoExerciseSwap } from "@/lib/exercise-swap-store";
+import { applyExerciseSwap, undoExerciseSwap, type SwapDose } from "@/lib/exercise-swap-store";
 import { trainingBlockKey, type SwapScope } from "@/lib/exercise-swap";
 import { isLogMode, type LogMode } from "@/lib/exercise-log-mode";
 import type { WorkoutSet } from "@prisma/client";
@@ -114,6 +114,7 @@ export async function undoExerciseSwapAction(input: {
   workoutSessionId?: string;
   currentSets?: WorkoutSetInput[];
   setDelta?: number;
+  prescription?: SwapDose;
 }): Promise<{ ok: true; sets: WorkoutSet[] | null } | { ok: false; error: string }> {
   try {
     const user = await requireUserOrThrow();
@@ -132,6 +133,7 @@ export async function undoExerciseSwapAction(input: {
       blockKey: trainingBlockKey(new Date(), timeZone, profile?.onboardingCompletedAt ?? null),
       currentSets: input.currentSets,
       setDelta: input.setDelta,
+      prescription: input.prescription,
     });
     if (!undone.reverted) {
       return { ok: false, error: "That swap was already changed." };
