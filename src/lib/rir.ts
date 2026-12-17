@@ -28,6 +28,13 @@ export function hasRirCue(loadText?: string | null) {
   return rirFromLoadText(loadText) != null;
 }
 
+/** The first card whose displayed dose still has an RIR cue. That card owns "How heavy?". */
+export function firstRirCardName(
+  cards: readonly { name: string; loadText?: string | null }[],
+): string | undefined {
+  return cards.find((card) => hasRirCue(card.loadText))?.name;
+}
+
 /** Keep a stored RIR / percent cue when a scaler rewrites the coaching note. */
 export function mergeLoadText(original: string, next?: string) {
   if (!next) return original;

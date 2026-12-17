@@ -2,7 +2,8 @@ import { activePlanWeekIndex } from "@/lib/fight-camp";
 import { prisma } from "@/lib/prisma";
 import { AppError, ForbiddenError } from "@/lib/errors";
 import { isLogMode, resolveLogMode, type LogMode } from "@/lib/exercise-log-mode";
-import { libraryExercise } from "@/lib/exercise-library";
+import { canonicalExerciseName, libraryExercise } from "@/lib/exercise-library";
+import { getProfileForUser, timeZoneForUser } from "@/lib/profile";
 import {
   applySwapsToExercises,
   cleanSwapName,
@@ -11,6 +12,7 @@ import {
   sensiblePrescription,
   swapAlreadyInWorkoutMessage,
   trainingBlockKey,
+  type SwapPrescription,
   type SwapRecord,
   type SwapScope,
 } from "@/lib/exercise-swap";
@@ -24,6 +26,102 @@ import type { WorkoutSet } from "@prisma/client";
 import type { WorkoutSetInput } from "@/lib/workouts";
 
 export type { SwapRecord, SwapScope };
+
+/** The dose a card was showing before a swap. Undo writes this back onto the slot. */
+export type SwapDose = {
+  sets: number;
+  reps: string;
+  loadText: string;
+  restSeconds: number;
+  logMode?: string | null;
+  notes?: string | null;
+};
+
+function sameSwapName(a: string, b: string) {
+  if (cleanSwapName(a).toLowerCase() === cleanSwapName(b).toLowerCase()) return true;
+  return canonicalExerciseName(a).toLowerCase() === canonicalExerciseName(b).toLowerCase();
+}
+
+function clampSwapSets(sets: number) {
+  if (!Number.isFinite(sets)) return 1;
+  return Math.min(12, Math.max(1, Math.round(sets)));
+}
+
+/**
+ * The programmed dose for this slot, scaled the same way the logger page scales it.
+ * Swapping back to the original exercise restores this, not the library default.
+ */
+async function programmedSlotPrescription(input: {
+  userId: string;
+  programSlug: string;
+  dayNumber: number;
+  name: string;
+}): Promise<SwapPrescription | null> {
+  if (!input.programSlug || !input.name) return null;
+  const [program, profile] = await Promise.all([
+    prisma.program.findUnique({
+      where: { slug: input.programSlug },
+      select: { id: true },
+    }),
+    getProfileForUser(input.userId),
+  ]);
+  if (!program) return null;
+  const [day, timeZone] = await Promise.all([
+    prisma.programDay.findUnique({
+      where: { programId_dayNumber: { programId: program.id, dayNumber: input.dayNumber } },
+      include: { exercises: { orderBy: { sortOrder: "asc" } } },
+    }),
+    timeZoneForUser(input.userId, profile?.timeZone ?? null),
+  ]);
+  if (!day) return null;
+  const plan = await activePlanWeekIndex(
+    input.userId,
+    new Date(),
+    timeZone,
+    profile?.onboardingCompletedAt ?? null,
+  );
+  const scaled = scaleProgramDay(day, {
+    band: scaleBandFromPrefs({
+      experienceLevel: profile?.experienceLevel,
+      competitionStatus: profile?.competitionStatus,
+      weightAccess: profile?.weightAccess,
+    }),
+    programSlug: input.programSlug,
+    weightAccess: profile?.weightAccess,
+    weekIndex: plan.weekIndex,
+    campPhase: plan.camp?.phase ?? null,
+  });
+  const exercise = scaled.exercises.find((row) => sameSwapName(row.name, input.name));
+  if (!exercise) return null;
+  const listed =
+    libraryExercise(exercise.name) ?? libraryExercise(canonicalExerciseName(exercise.name));
+  return {
+    name: exercise.name,
+    sets: clampSwapSets(exercise.sets),
+    reps: exercise.reps,
+    loadText: exercise.loadText ?? "",
+    restSeconds: clampSetRestSeconds(exercise.restSeconds),
+    logMode: resolveLogMode({
+      logMode: exercise.logMode,
+      name: exercise.name,
+      reps: exercise.reps,
+    }),
+    notes: exercise.notes ?? "",
+    category: listed?.category ?? "conditioning",
+  };
+}
+
+function restoredDose(input?: SwapDose | null) {
+  if (!input || !Number.isFinite(input.sets) || typeof input.reps !== "string") return null;
+  return {
+    sets: clampSwapSets(input.sets),
+    reps: input.reps,
+    loadText: input.loadText ?? "",
+    restSeconds: clampSetRestSeconds(input.restSeconds),
+    logMode: input.logMode && isLogMode(input.logMode) ? input.logMode : null,
+    notes: typeof input.notes === "string" ? input.notes : null,
+  };
+}
 
 function parseRetired(raw: string): string[] {
   try {
@@ -388,23 +486,33 @@ export async function applyExerciseSwap(input: {
   if (input.replacementName === input.currentName) {
     throw new AppError("WORKOUT", "Pick a different exercise.");
   }
-  const prescription = sensiblePrescription(
-    {
-      name: input.currentName,
-      sets: input.source.sets,
-      reps: input.source.reps,
-      loadText: input.source.loadText,
-      restSeconds: input.source.restSeconds,
-      logMode: input.source.logMode,
-    },
-    input.replacementName,
-  );
-  if (!prescription) {
-    throw new AppError("WORKOUT", "That exercise is not in the library.");
-  }
   const originalName = input.originalName.trim() || input.currentName.trim();
   if (!originalName || originalName.length > 80 || input.replacementName.length > 80) {
     throw new AppError("WORKOUT", "Exercise name is too long.");
+  }
+  const programmed = sameSwapName(input.replacementName, originalName)
+    ? await programmedSlotPrescription({
+        userId: input.userId,
+        programSlug: input.programSlug,
+        dayNumber: input.dayNumber,
+        name: originalName,
+      })
+    : null;
+  const prescription =
+    programmed ??
+    sensiblePrescription(
+      {
+        name: input.currentName,
+        sets: input.source.sets,
+        reps: input.source.reps,
+        loadText: input.source.loadText,
+        restSeconds: input.source.restSeconds,
+        logMode: input.source.logMode,
+      },
+      input.replacementName,
+    );
+  if (!prescription) {
+    throw new AppError("WORKOUT", "That exercise is not in the library.");
   }
 
   const existing = input.programSlug
@@ -516,6 +624,8 @@ export async function undoExerciseSwap(input: {
   blockKey: string;
   currentSets?: WorkoutSetInput[];
   setDelta?: number;
+  /** Dose the card showed before this swap. Written back when the row stays. */
+  prescription?: SwapDose | null;
 }) {
   const originalName = input.originalName.trim();
   const restoredName = input.restoredName.trim();
@@ -541,11 +651,22 @@ export async function undoExerciseSwap(input: {
       } else {
         const retired = parseRetired(row.retiredNamesJson).filter((name) => name !== restoredName);
         if (undoneName && undoneName !== originalName && !retired.includes(undoneName)) retired.push(undoneName);
+        const dose = restoredDose(input.prescription);
         await prisma.exerciseSwap.update({
           where: { id: row.id },
           data: {
             replacementName: restoredName,
             retiredNamesJson: JSON.stringify(retired),
+            ...(dose
+              ? {
+                  sets: dose.sets,
+                  reps: dose.reps,
+                  loadText: dose.loadText,
+                  restSeconds: dose.restSeconds,
+                  ...(dose.logMode ? { logMode: dose.logMode } : {}),
+                  ...(dose.notes != null ? { notes: dose.notes } : {}),
+                }
+              : {}),
           },
         });
       }

@@ -38,7 +38,7 @@ import { creditForExercise } from "@/lib/coach-credits";
 import { BagFocusList } from "@/components/training/BagFocusList";
 import { bagFocusLines } from "@/lib/bag-themes";
 import { RirHint } from "@/components/training/RirHint";
-import { hasRirCue } from "@/lib/rir";
+import { firstRirCardName } from "@/lib/rir";
 import { bikeIntervalCompletionEffects } from "@/lib/bike-interval-timer";
 import { releaseSetWakeLock, requestSetWakeLock } from "@/lib/bike-interval-signals";
 import { lookupFormVideo, showFormVideoPending } from "@/lib/form-videos";
@@ -835,7 +835,15 @@ export function WorkoutLogForm({
 
   const currentRestSeconds = cursor.done ? 0 : exerciseRestSeconds(cursor.exerciseName);
   const checkedCount = currentGroup?.filter((set) => set.completed).length ?? 0;
-  const firstRirName = session.programDay?.exercises.find((row) => hasRirCue(row.loadText))?.name;
+  const firstRirName = firstRirCardName(
+    grouped.map(([groupName]) => {
+      const overlay = swapOverlay[groupName];
+      const match = session.programDay?.exercises.find(
+        (row) => gymExerciseKey(row.name) === gymExerciseKey(groupName),
+      );
+      return { name: groupName, loadText: match?.loadText ?? overlay?.loadText };
+    }),
+  );
 
   const defaultUnit = "lb";
   const loadHeader = "Lbs";

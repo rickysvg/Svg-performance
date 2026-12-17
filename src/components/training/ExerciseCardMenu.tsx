@@ -195,11 +195,20 @@ export function ExerciseCardMenu({
       onSwapped?.(result.replacementName, result.prescription);
       applySets(result.sets, result.replacementName, result.updatedAt);
       const setDelta = result.prescription.sets - source.sets;
+      const previousPrescription = {
+        sets: source.sets,
+        reps: source.reps,
+        loadText: source.loadText,
+        restSeconds: source.restSeconds,
+        logMode: source.logMode ?? "",
+        notes: source.notes ?? "",
+      };
       showRemoveToast({
         message: already
           ? swapAlreadyInWorkoutMessage(result.replacementName)
           : `Swapped to ${result.replacementName}.`,
         undo: async () => {
+          onSwapped?.(previousName, previousPrescription);
           if (before) applySets(before);
           const restored = await undoExerciseSwapAction({
             programSlug,
@@ -212,8 +221,10 @@ export function ExerciseCardMenu({
             workoutSessionId,
             currentSets: before ? before.map(removalSetInput) : undefined,
             setDelta,
+            prescription: previousPrescription,
           });
           if (!restored.ok) {
+            onSwapped?.(result.replacementName, result.prescription);
             applySets(result.sets);
             showRemoveToast({ message: restored.error });
             return;

@@ -12,7 +12,7 @@ import {
   sensiblePrescription,
   trainingBlockKey,
 } from "@/lib/exercise-swap";
-import { applyExerciseSwap } from "@/lib/exercise-swap-store";
+import { applyExerciseSwap, undoExerciseSwap } from "@/lib/exercise-swap-store";
 import { skipsFormVideo, formVideoFieldsFor } from "@/lib/form-videos";
 import { figureForBlock } from "@/lib/mobility-poses";
 import { scaleExercise, scaleProgramDay } from "@/lib/training-scale";
@@ -22,7 +22,10 @@ import {
   updateWorkoutSessionForUser,
 } from "@/lib/workouts";
 import { buildProgressSummary } from "@/lib/progress";
-import { isLogMode } from "@/lib/exercise-log-mode";
+import { isLogMode, loggerCardLine } from "@/lib/exercise-log-mode";
+import { rirFromLoadText } from "@/lib/rir";
+import { activePlanWeekIndex } from "@/lib/fight-camp";
+import { bikeIntervalReps, bikeSessionForName } from "@/lib/bike-sessions";
 import { APP_TIMEZONE } from "@/lib/timezone";
 
 const lunge = {
@@ -90,6 +93,35 @@ describe("exercise swap prescriptions", () => {
       logMode: "load_reps",
     });
     expect(scheme?.loadText).toMatch(/2-4 RIR/);
+  });
+
+  it("keeps the day's RIR when the replacement library line has none", () => {
+    const ankle = {
+      name: "Ankle circles",
+      sets: 2,
+      reps: "6 / side",
+      loadText: "3-5 RIR · Easy. This is not the workout.",
+      restSeconds: 20,
+      logMode: "reps_only" as const,
+    };
+    const swapped = sensiblePrescription(ankle, "90/90 hip switches");
+    expect(swapped).toMatchObject({
+      name: "90/90 hip switches",
+      sets: 2,
+      reps: "6 / side",
+      restSeconds: 20,
+      logMode: "reps_only",
+    });
+    expect(swapped?.loadText).toBe("3-5 RIR · Easy range. Stop if a joint pinches.");
+    expect(
+      loggerCardLine({
+        sets: swapped!.sets,
+        reps: swapped!.reps,
+        loadText: swapped!.loadText,
+        name: swapped!.name,
+        logMode: swapped!.logMode,
+      }),
+    ).toBe("2 sets × 6 / side @ 3-5 RIR");
   });
 
   it("uses the replacement's own prescription when the pattern changes", () => {
@@ -377,4 +409,278 @@ describe("swapped logging and progress", () => {
     ], { blockKey, includePending: false });
     expect(other.find((exercise) => exercise.name === "One-arm row")).toBeTruthy();
   });
+
+  it("keeps a warmup slot's dose through a swap, a swap back, and undo", async () => {
+    const user = await makeUser("swap-dose@example.com");
+    await prisma.profile.update({
+      where: { userId: user.id },
+      data: { experienceLevel: "intermediate", weightAccess: "gym" },
+    });
+    const program = await getDemoProgram();
+    const day = program.days.find((row) => /Light full body/i.test(row.title));
+    expect(day).toBeTruthy();
+    const profile = await prisma.profile.findUnique({ where: { userId: user.id } });
+    const plan = await activePlanWeekIndex(
+      user.id,
+      new Date(),
+      APP_TIMEZONE,
+      profile?.onboardingCompletedAt ?? null,
+    );
+    const scaled = scaleProgramDay(day!, {
+      band: "intermediate",
+      programSlug: DEMO_PROGRAM_SLUG,
+      weightAccess: "gym",
+      weekIndex: plan.weekIndex,
+      campPhase: plan.camp?.phase ?? null,
+    });
+    const ankle = scaled.exercises.find((exercise) => exercise.name === "Ankle circles");
+    expect(ankle?.reps).toBe("6 / side");
+    expect(ankle?.loadText).toMatch(/3-5 RIR/);
+    const session = await startWorkoutFromDay({
+      userId: user.id,
+      programDayId: day!.id,
+      preferredUnits: "lb",
+      timeZone: APP_TIMEZONE,
+      scale: { experienceLevel: "intermediate", weightAccess: "gym" },
+    });
+    const blockKey = trainingBlockKey(new Date(), APP_TIMEZONE);
+    const source = {
+      sets: ankle!.sets,
+      reps: ankle!.reps,
+      loadText: ankle!.loadText,
+      restSeconds: ankle!.restSeconds,
+      logMode: ankle!.logMode,
+      notes: ankle!.notes,
+    };
+    const currentSets = session.sets.map(setInput);
+    const swapped = await applyExerciseSwap({
+      userId: user.id,
+      programSlug: DEMO_PROGRAM_SLUG,
+      dayNumber: day!.dayNumber,
+      originalName: "Ankle circles",
+      currentName: "Ankle circles",
+      replacementName: "90/90 hip switches",
+      scope: "session",
+      workoutSessionId: session.id,
+      blockKey,
+      source,
+      currentSets,
+    });
+    expect(swapped.prescription).toMatchObject({
+      name: "90/90 hip switches",
+      sets: ankle!.sets,
+      reps: ankle!.reps,
+      restSeconds: ankle!.restSeconds,
+    });
+    expect(swapped.prescription.loadText).toMatch(/3-5 RIR/);
+    expect(
+      loggerCardLine({
+        sets: swapped.prescription.sets,
+        reps: swapped.prescription.reps,
+        loadText: swapped.prescription.loadText,
+        name: swapped.prescription.name,
+        logMode: swapped.prescription.logMode,
+      }),
+    ).toBe(`2 sets × ${ankle!.reps} @ 3-5 RIR`);
+
+    const back = await applyExerciseSwap({
+      userId: user.id,
+      programSlug: DEMO_PROGRAM_SLUG,
+      dayNumber: day!.dayNumber,
+      originalName: "Ankle circles",
+      currentName: "90/90 hip switches",
+      replacementName: "Ankle circles",
+      scope: "session",
+      workoutSessionId: session.id,
+      blockKey,
+      source: {
+        sets: swapped.prescription.sets,
+        reps: swapped.prescription.reps,
+        loadText: swapped.prescription.loadText,
+        restSeconds: swapped.prescription.restSeconds,
+        logMode: swapped.prescription.logMode,
+        notes: swapped.prescription.notes,
+      },
+      currentSets: (swapped.sets ?? []).map(setInput),
+    });
+    expect(back.prescription).toMatchObject({
+      name: ankle!.name,
+      sets: ankle!.sets,
+      reps: ankle!.reps,
+      loadText: ankle!.loadText,
+      restSeconds: ankle!.restSeconds,
+      notes: ankle!.notes ?? "",
+    });
+    expect(rirFromLoadText(back.prescription.loadText)).toBe("3-5 RIR");
+
+    const undone = await undoExerciseSwap({
+      userId: user.id,
+      programSlug: DEMO_PROGRAM_SLUG,
+      dayNumber: day!.dayNumber,
+      originalName: "Ankle circles",
+      restoredName: "90/90 hip switches",
+      undoneName: back.prescription.name,
+      scope: "session",
+      workoutSessionId: session.id,
+      blockKey,
+      currentSets: (swapped.sets ?? []).map(setInput),
+      setDelta: back.prescription.sets - swapped.prescription.sets,
+      prescription: {
+        sets: swapped.prescription.sets,
+        reps: swapped.prescription.reps,
+        loadText: swapped.prescription.loadText,
+        restSeconds: swapped.prescription.restSeconds,
+        logMode: swapped.prescription.logMode,
+        notes: swapped.prescription.notes,
+      },
+    });
+    expect(undone.reverted).toBe(true);
+    expect(undone.sets?.some((set) => set.exerciseName === "90/90 hip switches")).toBe(true);
+    const row = await prisma.exerciseSwap.findFirst({
+      where: { userId: user.id, workoutSessionId: session.id, originalName: "Ankle circles" },
+    });
+    expect(row?.replacementName).toBe("90/90 hip switches");
+    expect(row?.sets).toBe(ankle!.sets);
+    expect(row?.reps).toBe(ankle!.reps);
+    expect(row?.restSeconds).toBe(ankle!.restSeconds);
+    expect(row?.loadText).toMatch(/3-5 RIR/);
+    const shown = applySwapsToExercises(
+      scaled.exercises,
+      [
+        {
+          originalName: "Ankle circles",
+          replacementName: row!.replacementName,
+          scope: "session",
+          workoutSessionId: session.id,
+          blockKey: "",
+          sets: row!.sets,
+          reps: row!.reps,
+          loadText: row!.loadText,
+          restSeconds: row!.restSeconds,
+          logMode: row!.logMode,
+          notes: row!.notes,
+          retiredNames: [],
+        },
+      ],
+      { sessionId: session.id, blockKey },
+    );
+    const card = shown.find((exercise) => exercise.name === "90/90 hip switches");
+    expect(
+      loggerCardLine({
+        sets: card!.sets,
+        reps: card!.reps,
+        loadText: card!.loadText,
+        name: card!.name,
+        logMode: card!.logMode,
+      }),
+    ).toBe(`2 sets × ${ankle!.reps} @ 3-5 RIR`);
+    expect(card?.restSeconds).toBe(ankle!.restSeconds);
+  });
+
+  it("undo of a bike swap restores the week's dose, not the stock × 3 and 1 min rest", async () => {
+    const user = await makeUser("swap-bike-dose@example.com");
+    await prisma.profile.update({
+      where: { userId: user.id },
+      data: { experienceLevel: "intermediate", weightAccess: "gym" },
+    });
+    const program = await getDemoProgram();
+    const day = program.days.find((row) =>
+      row.exercises.some((exercise) => exercise.name === "Daru alactic power bike"),
+    );
+    expect(day).toBeTruthy();
+    const scaled = scaleProgramDay(day!, {
+      band: "intermediate",
+      programSlug: DEMO_PROGRAM_SLUG,
+      weightAccess: "gym",
+      weekIndex: 0,
+    });
+    const bike = scaled.exercises.find((exercise) => exercise.name === "Daru alactic power bike");
+    expect(bike?.reps).toMatch(/× 6/);
+    expect(bike?.restSeconds).toBe(0);
+    const stock = bikeSessionForName("Daru alactic power bike");
+    expect(bikeIntervalReps(stock!)).toMatch(/× 3/);
+    const session = await startWorkoutFromDay({
+      userId: user.id,
+      programDayId: day!.id,
+      preferredUnits: "lb",
+      timeZone: APP_TIMEZONE,
+      scale: { experienceLevel: "intermediate", weightAccess: "gym" },
+    });
+    const blockKey = trainingBlockKey(new Date(), APP_TIMEZONE);
+    const source = {
+      sets: bike!.sets,
+      reps: bike!.reps,
+      loadText: bike!.loadText,
+      restSeconds: bike!.restSeconds,
+      logMode: bike!.logMode,
+      notes: bike!.notes,
+    };
+    const swapped = await applyExerciseSwap({
+      userId: user.id,
+      programSlug: DEMO_PROGRAM_SLUG,
+      dayNumber: day!.dayNumber,
+      originalName: bike!.name,
+      currentName: bike!.name,
+      replacementName: "Front plank",
+      scope: "session",
+      workoutSessionId: session.id,
+      blockKey,
+      source,
+      currentSets: session.sets.map(setInput),
+    });
+    expect(swapped.prescription.name).toBe("Front plank");
+    expect(swapped.prescription.sets).toBe(libraryExercise("Front plank")?.sets);
+    const undone = await undoExerciseSwap({
+      userId: user.id,
+      programSlug: DEMO_PROGRAM_SLUG,
+      dayNumber: day!.dayNumber,
+      originalName: bike!.name,
+      restoredName: bike!.name,
+      undoneName: "Front plank",
+      scope: "session",
+      workoutSessionId: session.id,
+      blockKey,
+      currentSets: session.sets.map(setInput),
+      setDelta: swapped.prescription.sets - bike!.sets,
+      prescription: source,
+    });
+    expect(undone.reverted).toBe(true);
+    expect(undone.sets?.some((set) => set.exerciseName === bike!.name)).toBe(true);
+    expect(undone.sets?.some((set) => set.exerciseName === "Front plank")).toBe(false);
+    const row = await prisma.exerciseSwap.findFirst({
+      where: { userId: user.id, workoutSessionId: session.id, originalName: bike!.name },
+    });
+    expect(row).toBeNull();
+    const shown = applySwapsToExercises(scaled.exercises, [], { sessionId: session.id, blockKey });
+    const card = shown.find((exercise) => exercise.name === bike!.name);
+    expect(card?.reps).toMatch(/× 6/);
+    expect(card?.restSeconds).toBe(0);
+  });
 });
+
+function setInput(set: {
+  exerciseName: string;
+  setNumber: number;
+  reps: number | null;
+  loadValue: number | null;
+  logMode: string;
+  durationSeconds: number | null;
+  completed: boolean;
+  notes: string;
+  prescriptionKey: string;
+  rir: string;
+}) {
+  return {
+    exerciseName: set.exerciseName,
+    setNumber: set.setNumber,
+    reps: set.reps,
+    loadValue: set.loadValue,
+    loadUnit: "lb" as const,
+    logMode: isLogMode(set.logMode) ? set.logMode : undefined,
+    durationSeconds: set.durationSeconds,
+    completed: set.completed,
+    notes: set.notes,
+    prescriptionKey: set.prescriptionKey,
+    rir: set.rir,
+  };
+}
