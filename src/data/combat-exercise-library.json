@@ -3495,15 +3495,15 @@
    "Rotate the rear foot",
    "Snap and return"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=8ANCxTSd6EY",
-  "videoStart": 0,
-  "videoEnd": null,
-  "durationSec": 11,
-  "channel": "Core Fitness",
+  "videoUrl": "https://www.youtube.com/watch?v=LE804AV8pV0&t=2&end=13",
+  "videoStart": 2,
+  "videoEnd": 13,
+  "durationSec": 13,
+  "channel": "SteelworksStrength",
   "embeddable": true,
-  "verifyMethod": "auto-transcript names the move; manually chosen from search results by title/channel; channel Core Fitness (130); oEmbed 200; playable_in_embed=True; age_limit=0. Fast band punches, 11s, 130-sub channel",
-  "confidence": "low",
-  "videoTitle": "Fast Band Punches"
+  "verifyMethod": "Frame-checked window 2-13. oEmbed title and channel checked.",
+  "confidence": "medium",
+  "videoTitle": "Banded Rotational Punches"
  },
  {
   "id": "russian-twist",
@@ -5528,15 +5528,15 @@
    "Wrists neutral",
    "Controlled reps"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=ctd_UWc0I1w",
-  "videoStart": 0,
-  "videoEnd": null,
-  "durationSec": 72,
-  "channel": "Martin Rooney",
+  "videoUrl": "https://www.youtube.com/watch?v=aETZyO6XWuY&t=8&end=47",
+  "videoStart": 8,
+  "videoEnd": 47,
+  "durationSec": 47,
+  "channel": "Edgar Torres",
   "embeddable": true,
-  "verifyMethod": "no matching transcript; title/desc match 1/1; channel Martin Rooney (14900); oEmbed 200; playable_in_embed=True; age_limit=0",
+  "verifyMethod": "Frame-checked window 8-47. oEmbed title and channel checked.",
   "confidence": "medium",
-  "videoTitle": "TFW Partner Pull Up Using the Gi"
+  "videoTitle": "Pull-Ups With GI"
  },
  {
   "id": "towel-dead-hang",

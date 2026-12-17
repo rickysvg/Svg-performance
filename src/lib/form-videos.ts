@@ -99,7 +99,7 @@ const lunge = ready({
   title: "How To Do A Reverse Lunge",
 });
 const walkingLunge = ready({
-  url: "https://www.youtube.com/watch?v=mAgbXQdd4LM",
+  url: "https://www.youtube.com/watch?v=mAgbXQdd4LM&t=0&end=15",
   seconds: 15,
   channel: "PureGym",
   title: "How To Do Walking Lunges",
@@ -934,6 +934,7 @@ const RESEARCH_FORM_CLIPS: Record<string, FormVideoSeed> = {
     "Champion Physical Therapy and Performance",
     "Alternating Split Squat Jump",
   ),
+  "Tempo walking lunge": windowClip("mAgbXQdd4LM", 1, 13, "PureGym", "How To Do Walking Lunges"),
   "Tempo reverse lunge": windowClip("Eo79bEsY6o8", 0, 47, "Cuirim Sports Recovery", "Tempo Reverse Lunge"),
   "Tempo box step-up": windowClip("eltcRhv6uGQ", 0, 15, "SPEER Performance", "Tempo step up"),
   "Single-leg hip hinge": windowClip(
@@ -1079,12 +1080,11 @@ for (const [name, seed] of Object.entries(fighterFormVideoSeeds())) {
 }
 
 /**
- * No demo on purpose. Tempo hip hinge, woodchop to sprawl, and tempo walking
- * lunge stay empty. Fat-grip dumbbell hold and front neck bridge stay empty
- * on the combat rows. Gi pull-up and band rotational punch keep their previous
- * library clips. Shadowboxing stays empty through skipsFormVideo.
+ * No demo on purpose. Tempo hip hinge and woodchop to sprawl stay empty.
+ * Fat-grip dumbbell hold and front neck bridge stay empty on the combat rows.
+ * Shadowboxing stays empty through skipsFormVideo.
  */
-const FLOOR_MOVES_WITHOUT_CLIP = ["Tempo hip hinge", "Woodchop to sprawl", "Tempo walking lunge"];
+const FLOOR_MOVES_WITHOUT_CLIP = ["Tempo hip hinge", "Woodchop to sprawl"];
 for (const name of FLOOR_MOVES_WITHOUT_CLIP) {
   if (DEMO_FORM_VIDEOS[name]) continue;
   DEMO_FORM_VIDEOS[name] = NO_FORM_VIDEO;

@@ -97,8 +97,8 @@ const MEDIUM_TRIM_IDS = new Set([
   "kettlebell-complex",
 ]);
 
-/** Trimmed, but low confidence, so it stays in admin Content review. */
-const REVIEW_TRIM_IDS = new Set(["gi-pull-up"]);
+/** Trimmed clips that stay in review. Gi pull-up left this set once it had a checked window. */
+const REVIEW_TRIM_IDS = new Set<string>([]);
 
 const UNTRIMMED_IDS = new Set<string>(UNTRIMMED_CLIP_IDS);
 

@@ -122,7 +122,11 @@ describe("DEMO form videos", () => {
     expect(formClipWindow(DEMO_FORM_VIDEOS["Jump split lunge"]?.url ?? "")).toEqual({ start: 7, end: 18 });
     expect(formClipWindow(DEMO_FORM_VIDEOS["Prone W raise"]?.url ?? "")).toEqual({ start: 0, end: 35 });
 
-    for (const name of ["Tempo hip hinge", "Woodchop to sprawl", "Tempo walking lunge"]) {
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Tempo walking lunge"]?.url ?? "")).toEqual({ start: 1, end: 13 });
+    expect(DEMO_FORM_VIDEOS["Walking lunge"]?.url).toContain("mAgbXQdd4LM");
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Walking lunge"]?.url ?? "")).toEqual({ start: 0, end: 15 });
+
+    for (const name of ["Tempo hip hinge", "Woodchop to sprawl"]) {
       expect(DEMO_FORM_VIDEOS[name]?.omit, name).toBe(true);
       expect(lookupFormVideo(name).omit, name).toBe(true);
       expect(lookupFormVideo(name).url, name).toBe("");
