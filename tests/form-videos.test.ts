@@ -96,7 +96,8 @@ describe("DEMO form videos", () => {
       },
     ]);
     expect(replaced.url).toContain("2cdIRe5tcqI");
-    expect(replaced.url).toContain("end=15");
+    expect(replaced.url).toContain("t=2");
+    expect(replaced.url).toContain("end=7");
     expect(DEMO_FORM_VIDEOS["Push-up"]?.url).toContain("WDIpL0pjun0");
     expect(DEMO_FORM_VIDEOS["Pause push-up"]?.url).toContain("WDIpL0pjun0");
     expect(DEMO_FORM_VIDEOS["Chin-up, band-assist, or lat pulldown"]?.url).toContain("9yVGh3XbJ34");
@@ -113,13 +114,15 @@ describe("DEMO form videos", () => {
 
     expect(DEMO_FORM_VIDEOS["90/90 hip switches"]?.url).toContain("m51AZSXMvEA");
     expect(DEMO_FORM_VIDEOS["Hip openers"]?.url).toContain("MISZbbiqZiE");
-    expect(formClipWindow(DEMO_FORM_VIDEOS["Hip openers"]?.url ?? "")).toEqual({ start: 0, end: 14 });
-    expect(formClipWindow(DEMO_FORM_VIDEOS["Tempo box step-up"]?.url ?? "")).toEqual({ start: 27, end: 44 });
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Hip openers"]?.url ?? "")).toEqual({ start: 0, end: 10 });
+    expect(DEMO_FORM_VIDEOS["Tempo box step-up"]?.url).toContain("eltcRhv6uGQ");
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Tempo box step-up"]?.url ?? "")).toEqual({ start: 0, end: 15 });
     expect(formClipWindow(DEMO_FORM_VIDEOS["Superman"]?.url ?? "")).toEqual({ start: 0, end: 17 });
-    expect(formClipWindow(DEMO_FORM_VIDEOS["Superman hold"]?.url ?? "")).toEqual({ start: 0, end: 13 });
-    expect(formClipWindow(DEMO_FORM_VIDEOS["Jump split lunge"]?.url ?? "")).toEqual({ start: 0, end: 18 });
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Superman hold"]?.url ?? "")).toEqual({ start: 0, end: 8 });
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Jump split lunge"]?.url ?? "")).toEqual({ start: 7, end: 18 });
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Prone W raise"]?.url ?? "")).toEqual({ start: 0, end: 35 });
 
-    for (const name of ["Tempo hip hinge", "Woodchop to sprawl"]) {
+    for (const name of ["Tempo hip hinge", "Woodchop to sprawl", "Tempo walking lunge"]) {
       expect(DEMO_FORM_VIDEOS[name]?.omit, name).toBe(true);
       expect(lookupFormVideo(name).omit, name).toBe(true);
       expect(lookupFormVideo(name).url, name).toBe("");

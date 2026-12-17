@@ -30,15 +30,16 @@ describe("combat swap library", () => {
       expect(queue.queueCount).toBe(55);
       return;
     }
-    expect(trimmed).toHaveLength(52);
+    expect(trimmed).toHaveLength(51);
     for (const row of trimmed) {
       expect(row.videoEnd! - row.videoStart).toBeLessThanOrEqual(60);
       expect(row.videoEnd).toBeGreaterThan(row.videoStart);
     }
-    expect(queue.live).toBe(199);
-    expect(queue.held).toBe(4);
+    expect(queue.live).toBe(198);
+    expect(queue.held).toBe(5);
     expect(queue.needsTrim).toHaveLength(0);
     expect(queue.needsReview.map((row) => row.id).sort()).toEqual([
+      "band-rotational-punch",
       "fat-grip-dumbbell-hold",
       "front-neck-bridge",
       "gi-pull-up",
@@ -67,12 +68,12 @@ describe("combat swap library", () => {
     const high = trimmed.filter((row) => row.confidence === "high" && memberSwappable(row));
     const medium = trimmed.filter((row) => row.confidence === "medium" && memberSwappable(row));
     const gi = COMBAT_LIBRARY.find((row) => row.id === "gi-pull-up")!;
-    expect(trimmed).toHaveLength(40);
+    expect(trimmed).toHaveLength(41);
     expect(high).toHaveLength(33);
     expect(medium.map((row) => row.id).sort()).toEqual([...mediumIds].sort());
     expect(gi.confidence).toBe("low");
-    expect(gi.videoStart).toBe(0);
-    expect(gi.videoEnd).toBe(41);
+    expect(gi.videoStart).toBe(40);
+    expect(gi.videoEnd).toBe(72);
     expect(memberSwappable(gi)).toBe(false);
     expect(needsReview(gi)).toBe(true);
     expect(needsTrim(gi)).toBe(false);
@@ -83,8 +84,8 @@ describe("combat swap library", () => {
     expect(needsTrim(rope)).toBe(false);
     expect(memberSwappable(rope)).toBe(true);
     const live = preview.filter(memberSwappable).length;
-    expect(live).toBe(199);
-    expect(preview.length - live).toBe(4);
+    expect(live).toBe(198);
+    expect(preview.length - live).toBe(5);
     const overlong = withClipTrim(rope, { videoStart: 0, videoEnd: 90 });
     expect(overlong.videoStart).toBe(rope.videoStart);
     expect(overlong.videoEnd).toBe(rope.videoEnd);
@@ -100,6 +101,7 @@ describe("combat swap library", () => {
     expect(hidden).toContain("Fat-grip dumbbell hold");
     expect(hidden).toContain("Front neck bridge");
     expect(hidden).toContain("Lying plate neck flexion");
+    expect(hidden).toContain("Band rotational punch");
     expect(hidden).not.toContain("Rope climb");
     expect(hidden).not.toContain("Banded neck flexion");
     expect(hidden).not.toContain("Sledgehammer tire strike");
@@ -115,9 +117,15 @@ describe("combat swap library", () => {
     expect(needsReview(dragon)).toBe(false);
     expect(memberSwappable(dragon)).toBe(true);
     const gi = COMBAT_LIBRARY.find((row) => row.id === "gi-pull-up")!;
-    expect(gi.videoStart).toBe(0);
-    expect(gi.videoEnd).toBe(41);
-    expect(gi.videoUrl).toContain("ylPDzV2kpGQ");
+    expect(gi.videoStart).toBe(40);
+    expect(gi.videoEnd).toBe(72);
+    expect(gi.videoUrl).toContain("ctd_UWc0I1w");
+    const step = COMBAT_LIBRARY.find((row) => row.id === "penetration-step")!;
+    expect(step.videoStart).toBe(14);
+    expect(step.videoEnd).toBe(29);
+    const granby = COMBAT_LIBRARY.find((row) => row.id === "granby-roll")!;
+    expect(granby.videoStart).toBe(9);
+    expect(granby.videoEnd).toBe(22);
     expect(needsReview(gi)).toBe(true);
     const lift = COMBAT_LIBRARY.find((row) => row.id === "half-kneeling-cable-lift")!;
     expect(lift.videoUrl).toContain("QPhnxyPhSqs");

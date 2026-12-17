@@ -3495,15 +3495,15 @@
    "Rotate the rear foot",
    "Snap and return"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=cPYVPHUrRkc&t=0&end=13",
+  "videoUrl": "https://www.youtube.com/watch?v=8ANCxTSd6EY",
   "videoStart": 0,
-  "videoEnd": 13,
-  "durationSec": 13,
-  "channel": "360 Strength & Performance",
+  "videoEnd": null,
+  "durationSec": 11,
+  "channel": "Core Fitness",
   "embeddable": true,
-  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
-  "confidence": "medium",
-  "videoTitle": "Banded Rotational Punch"
+  "verifyMethod": "auto-transcript names the move; manually chosen from search results by title/channel; channel Core Fitness (130); oEmbed 200; playable_in_embed=True; age_limit=0. Fast band punches, 11s, 130-sub channel",
+  "confidence": "low",
+  "videoTitle": "Fast Band Punches"
  },
  {
   "id": "russian-twist",
@@ -5287,8 +5287,8 @@
    "Ribs down",
    "Biceps by the ear"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=Th41Un1J6oQ&t=0&end=24",
-  "videoStart": 0,
+  "videoUrl": "https://www.youtube.com/watch?v=Th41Un1J6oQ&t=6&end=24",
+  "videoStart": 6,
   "videoEnd": 24,
   "durationSec": 24,
   "channel": "teamcrossfitusa",
@@ -5392,8 +5392,8 @@
    "Quick short steps",
    "Eyes forward"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=mjoc70p7hQU&t=0&end=47",
-  "videoStart": 0,
+  "videoUrl": "https://www.youtube.com/watch?v=mjoc70p7hQU&t=3&end=47",
+  "videoStart": 3,
   "videoEnd": 47,
   "durationSec": 47,
   "channel": "TrainFTW",
@@ -5528,15 +5528,15 @@
    "Wrists neutral",
    "Controlled reps"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=ylPDzV2kpGQ&t=0&end=41",
+  "videoUrl": "https://www.youtube.com/watch?v=ctd_UWc0I1w",
   "videoStart": 0,
-  "videoEnd": 41,
-  "durationSec": 41,
-  "channel": "Testosterone Nation",
+  "videoEnd": null,
+  "durationSec": 72,
+  "channel": "Martin Rooney",
   "embeddable": true,
-  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
-  "confidence": "low",
-  "videoTitle": "The Towel Pull-Up"
+  "verifyMethod": "no matching transcript; title/desc match 1/1; channel Martin Rooney (14900); oEmbed 200; playable_in_embed=True; age_limit=0",
+  "confidence": "medium",
+  "videoTitle": "TFW Partner Pull Up Using the Gi"
  },
  {
   "id": "towel-dead-hang",
@@ -6736,9 +6736,9 @@
    "Drive the lead knee",
    "Head up"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=W4jTOaaBxHQ&t=0&end=41",
-  "videoStart": 0,
-  "videoEnd": 41,
+  "videoUrl": "https://www.youtube.com/watch?v=W4jTOaaBxHQ&t=14&end=29",
+  "videoStart": 14,
+  "videoEnd": 29,
   "durationSec": 41,
   "channel": "DICK'S",
   "embeddable": true,
@@ -6804,9 +6804,9 @@
    "Hips over",
    "Look away"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=_BVloS2mqRY&t=0&end=41",
-  "videoStart": 0,
-  "videoEnd": 41,
+  "videoUrl": "https://www.youtube.com/watch?v=_BVloS2mqRY&t=9&end=22",
+  "videoStart": 9,
+  "videoEnd": 22,
   "durationSec": 41,
   "channel": "DICK'S",
   "embeddable": true,

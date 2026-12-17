@@ -628,7 +628,8 @@ export const DEMO_FORM_VIDEOS: Record<string, FormVideoSeed> = {
   "Barbell bench press": barBench,
   "Explosive dumbbell press": explosiveDbPress,
   "Pause push-up": pushUp,
-  "Close-grip push-up": windowClip("2cdIRe5tcqI", 0, 15, "Atomic Athlete", "Close Grip Pushup"),
+  // 1.5–7 rounded inward. The player only accepts whole seconds.
+  "Close-grip push-up": windowClip("2cdIRe5tcqI", 2, 7, "Atomic Athlete", "Close Grip Pushup"),
   "Feet-elevated push-up": windowClip(
     "jz94c6D_Xpc",
     0,
@@ -645,8 +646,8 @@ export const DEMO_FORM_VIDEOS: Record<string, FormVideoSeed> = {
   ),
   "Push-up to side plank": windowClip(
     "pJUY83BsReY",
-    0,
-    23,
+    2,
+    19,
     "Joanna Soh",
     "How to do Push-Up To Side Plank | Joanna Soh",
   ),
@@ -811,7 +812,7 @@ function windowClip(id: string, start: number, end: number, channel: string, tit
 /** Mobility moves. Flagged clips still use the report URL. */
 const MOBILITY_FORM_VIDEOS: Record<string, FormVideoSeed> = {
   "90/90 hip switches": clip("https://youtu.be/m51AZSXMvEA", 31, "The Active Life", "90/90 hip switches"),
-  "Hip openers": windowClip("MISZbbiqZiE", 0, 14, "Relentless Exercise Demonstrations", "Standing Open the Gate"),
+  "Hip openers": windowClip("MISZbbiqZiE", 0, 10, "Relentless Exercise Demonstrations", "Standing Open the Gate"),
   "Ankle circles": clip("https://youtu.be/om1IAdzpKsg", 21, "The Barefoot Sprinter", "Ankle circles"),
   Butterfly: clip("https://youtu.be/cfJcO7gi3zw", 13, "Atomic Athlete", "Butterfly"),
   "Child's pose with a lat reach": clip("https://youtu.be/5uQ2Xuc3LiE", 18, "Revo Physiotherapy", "Child's pose"),
@@ -888,13 +889,7 @@ const RESEARCH_FORM_CLIPS: Record<string, FormVideoSeed> = {
     "How to do a Decline Push-Up  | Proper Form & Technique | NASM",
   ),
   "Tempo push-up": windowClip("udmNnfY8Woc", 0, 18, "ken whittier", "Tempo Push Up"),
-  "Tempo pike push-up": windowClip(
-    "p6WOFriT0uc",
-    0,
-    24,
-    "SOS Athletic Excellence",
-    "Pike Push Up - 3030 Tempo - Demonstration",
-  ),
+  "Tempo pike push-up": windowClip("BRwf_RrkPWk", 0, 30, "Coach Logan Ryan", "Tempo Pike Push-up"),
   "Doorframe row": windowClip(
     "AGJeg5qY_6k",
     0,
@@ -905,7 +900,7 @@ const RESEARCH_FORM_CLIPS: Record<string, FormVideoSeed> = {
   "Towel doorframe row": windowClip(
     "orSy9wcO2RY",
     0,
-    52,
+    45,
     "Live Lean TV Daily Exercises",
     "How To Do An INCLINE TOWEL ROW | Exercise Demonstration Video and Guide",
   ),
@@ -926,61 +921,57 @@ const RESEARCH_FORM_CLIPS: Record<string, FormVideoSeed> = {
     "Couch Rear Foot Elevated Split Squat",
   ),
   "Skater lunge": windowClip(
-    "Lj1i_QGRTAA",
+    "JDLCxCDW0S8",
     0,
-    22,
-    "PRO+ Sports Medicine Education",
-    "How to Perform a Lateral Skater Lunge for Single-Leg Strength",
+    14,
+    "Hockey Training Exercise Demonstrations",
+    "Skater Lunge",
   ),
   "Jump split lunge": windowClip(
     "ZiupDCper-M",
-    0,
+    7,
     18,
     "Champion Physical Therapy and Performance",
     "Alternating Split Squat Jump",
   ),
-  // QA first: low-confidence match. Backup https://www.youtube.com/watch?v=Cilqkb3EM3M
-  "Tempo walking lunge": windowClip("XU0GnCZNLXU", 0, 17, "AthletesWarehouse", "1.2 Tempo Lunge"),
   "Tempo reverse lunge": windowClip("Eo79bEsY6o8", 0, 47, "Cuirim Sports Recovery", "Tempo Reverse Lunge"),
-  // QA first: low-confidence match. Backup https://www.youtube.com/watch?v=eltcRhv6uGQ
-  "Tempo box step-up": windowClip("elhu-WC1qk4", 27, 44, "[P]rehab", "Proper Step Ups/Downs"),
+  "Tempo box step-up": windowClip("eltcRhv6uGQ", 0, 15, "SPEER Performance", "Tempo step up"),
   "Single-leg hip hinge": windowClip(
     "DPFnfAUCvTA",
-    0,
+    13,
     31,
     "Horton Barbell",
     "Bodyweight Single Leg RDL (Exercise Library)",
   ),
-  "Tempo inverted row": windowClip("PfFDNXjRPCc", 0, 37, "ken whittier", "Tempo Inverted Row"),
-  "Reverse snow angel": windowClip("gt0SjX7ke3A", 0, 24, "The Active Life", "Prone Snow Angel"),
+  "Tempo inverted row": windowClip("PfFDNXjRPCc", 5, 30, "ken whittier", "Tempo Inverted Row"),
+  "Reverse snow angel": windowClip("gt0SjX7ke3A", 13, 37, "The Active Life", "Prone Snow Angel"),
   Superman: windowClip("J9zXkxUAfUA", 0, 17, "Children's Hospital Colorado", "Core Exercise: Superman"),
   "Sit-up": windowClip("T3XsCC2Td1g", 0, 23, "PureGym", "How To Do Sit Ups"),
-  "Lying leg raise": windowClip(
-    "Zr-PtqcpeWM",
-    0,
-    43,
-    "Nuffield Health",
-    "How To Lying Straight Leg Raise | Nuffield Health",
-  ),
+  "Lying leg raise": windowClip("Wp4BlxcFTkE", 4, 35, "LivestrongWoman", "Lying Leg Raises"),
+  // 0–7.5 rounded inward. The player only accepts whole seconds.
   "Bodyweight Russian twist": windowClip(
     "NmzEBlYTR0s",
     0,
-    13,
+    7,
     "Functional Bodybuilding",
     "Bodyweight Russian Twist",
   ),
-  // QA first: low-confidence match. Backup https://www.youtube.com/watch?v=jdYw85tvskA
-  "Shadow sprawl": windowClip(
-    "QMVavyxjlNU",
-    0,
-    67,
-    "Cary Kolat",
-    "Best Sprawl Position To Stop Leg Attack - Cary Kolat Wrestling Moves",
-  ),
+  "Shadow sprawl": windowClip("jdYw85tvskA", 0, 10, "Functional Bodybuilding", "Sprawls"),
   "Sprawl burpee": windowClip("9mOtwbjQmro", 0, 21, "CrossFit 310", "Burpee Sprawl"),
-  "Empty-hand woodchop": windowClip("WvH_Zyl7fBU", 0, 20, "The GFG Exercise Library", "Bodyweight Woodchop"),
-  // QA first: low-confidence match. Same window as Empty-hand woodchop. Backup https://www.youtube.com/watch?v=zuYmYoQxcDQ
-  "Tempo woodchop": windowClip("WvH_Zyl7fBU", 0, 20, "The GFG Exercise Library", "Bodyweight Woodchop"),
+  "Empty-hand woodchop": windowClip(
+    "zuYmYoQxcDQ",
+    3,
+    17,
+    "AbsExperiment",
+    "Bodyweight Wood Chop - Standing Ab Exercise",
+  ),
+  "Tempo woodchop": windowClip(
+    "zuYmYoQxcDQ",
+    3,
+    17,
+    "AbsExperiment",
+    "Bodyweight Wood Chop - Standing Ab Exercise",
+  ),
   "Single-arm farmer march": windowClip(
     "gJ-i-twvgQI",
     0,
@@ -990,7 +981,7 @@ const RESEARCH_FORM_CLIPS: Record<string, FormVideoSeed> = {
   ),
   "Farmer march": windowClip(
     "dIyOFIWIOC4",
-    0,
+    4,
     19,
     "Kyle Sela, Physical Therapist & Strength Coach",
     "Farmer's Carry March",
@@ -1000,7 +991,7 @@ const RESEARCH_FORM_CLIPS: Record<string, FormVideoSeed> = {
   "Single-arm cable crossover (high to low)": windowClip(
     "iSwmOJ09-0A",
     0,
-    13,
+    9,
     "OPEX Fitness",
     "Single Arm Cable Fly High to Low",
   ),
@@ -1012,10 +1003,11 @@ const RESEARCH_FORM_CLIPS: Record<string, FormVideoSeed> = {
     "Bret Contreras Glute Guy",
     "Single Arm Cable Chest Fly",
   ),
+  // 0–9.5 rounded inward. The player only accepts whole seconds.
   "Single-arm cable crossover (low to high)": windowClip(
     "FJfDGl1Z_mk",
     0,
-    14,
+    9,
     "OPEX Fitness",
     "Low to High Single Arm Cable Fly",
   ),
@@ -1043,24 +1035,28 @@ const RESEARCH_FORM_CLIPS: Record<string, FormVideoSeed> = {
   "Seated single-arm cable row": windowClip(
     "_HuCbiiHGk0",
     0,
-    14,
+    10,
     "Functional Bodybuilding",
     "Single Arm Seated Cable Row",
   ),
-  "Single-arm cable curl": windowClip("0Fofg1WBvFY", 0, 14, "OPEX Fitness", "Single Arm Cable Curl"),
+  "Single-arm cable curl": windowClip("0Fofg1WBvFY", 0, 10, "OPEX Fitness", "Single Arm Cable Curl"),
   "Cable glute kickback": windowClip("SqO-VUEak2M", 0, 5, "PureGym", "How To Do Cable Kickbacks"),
-  "Cable rotational punch": windowClip("A6JkKKCEq7o", 0, 28, "Kai Simon", "Cable Rotational Punch"),
-  // QA first: low-confidence match. Hidden from the member picker. Backup https://www.youtube.com/watch?v=9BO_VKHxy-4
-  "Gi pull-up": windowClip("ylPDzV2kpGQ", 0, 41, "Testosterone Nation", "The Towel Pull-Up"),
+  "Cable rotational punch": windowClip("A6JkKKCEq7o", 6, 19, "Kai Simon", "Cable Rotational Punch"),
   // QA first: low-confidence match. Hidden from the member picker. Backup https://www.youtube.com/watch?v=srm8vjctRrQ
   "Lying plate neck flexion": windowClip("ajcwzDCvQS0", 0, 15, "Coach Wayland", "Plate Loaded Neck Flexion"),
   "Prone Y raise": windowClip("w1AWGKubE5U", 0, 10, "Performance Course", "Prone Y Raise"),
   "Prone T raise": windowClip("3GJoiYUYwr0", 0, 9, "Performance Course", "Prone T Raise"),
-  "Superman hold": windowClip("tYMHYWVvFjs", 0, 13, "Functional Bodybuilding", "Superman Hold"),
-  // QA first: low-confidence match. Backup https://www.youtube.com/watch?v=9oMLSxzL2kg
-  "Prone W raise": windowClip("EJpwME9qcEI", 0, 13, "Bowtai Fitness", "Prone W Raise"),
+  // 0–8.5 rounded inward. The player only accepts whole seconds.
+  "Superman hold": windowClip("tYMHYWVvFjs", 0, 8, "Functional Bodybuilding", "Superman Hold"),
+  "Prone W raise": windowClip("9oMLSxzL2kg", 0, 35, "Get Strong with Emily", "How to Perform Prone W Raises"),
   "Prone scap squeeze": windowClip("b4xoESYT3XQ", 0, 29, "Stronger Runner", "Prone Scapular Squeeze Demo"),
-  "Standing woodchop": windowClip("WvH_Zyl7fBU", 0, 20, "The GFG Exercise Library", "Bodyweight Woodchop"),
+  "Standing woodchop": windowClip(
+    "zuYmYoQxcDQ",
+    3,
+    17,
+    "AbsExperiment",
+    "Bodyweight Wood Chop - Standing Ab Exercise",
+  ),
   "Rotational throw": windowClip("mOHAp5kOyRM", 0, 27, "Brian DeBaets", "Med ball rotational wall slam"),
 };
 
@@ -1083,11 +1079,12 @@ for (const [name, seed] of Object.entries(fighterFormVideoSeeds())) {
 }
 
 /**
- * No demo on purpose. Tempo hip hinge and woodchop to sprawl stay empty.
- * Fat-grip dumbbell hold and front neck bridge stay empty on the combat rows.
- * Shadowboxing stays empty through skipsFormVideo.
+ * No demo on purpose. Tempo hip hinge, woodchop to sprawl, and tempo walking
+ * lunge stay empty. Fat-grip dumbbell hold and front neck bridge stay empty
+ * on the combat rows. Gi pull-up and band rotational punch keep their previous
+ * library clips. Shadowboxing stays empty through skipsFormVideo.
  */
-const FLOOR_MOVES_WITHOUT_CLIP = ["Tempo hip hinge", "Woodchop to sprawl"];
+const FLOOR_MOVES_WITHOUT_CLIP = ["Tempo hip hinge", "Woodchop to sprawl", "Tempo walking lunge"];
 for (const name of FLOOR_MOVES_WITHOUT_CLIP) {
   if (DEMO_FORM_VIDEOS[name]) continue;
   DEMO_FORM_VIDEOS[name] = NO_FORM_VIDEO;
