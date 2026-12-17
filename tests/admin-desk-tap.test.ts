@@ -10,14 +10,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined }),
 }));
 import { ClipReviewList } from "@/components/admin/ClipReviewList";
-import { COMBAT_LIBRARY, combatWatchUrl, needsTrim, memberSwappableWithDecision } from "@/lib/combat-library";
+import { COMBAT_LIBRARY, combatWatchUrl, memberSwappableWithDecision, needsReview } from "@/lib/combat-library";
 import { getAdminDeskCounts, getContentDesk } from "@/lib/admin-dashboard";
 import { openReviewRows, openTrimRows, reviewQueueCount, saveClipReviewDecision } from "@/lib/clip-review";
 import { listCheckInsForCoach, markCheckInReviewed } from "@/lib/weekly-checkin";
 import { makeUser, resetDatabase } from "./helpers";
 import { prisma } from "@/lib/prisma";
 
-const trimSample = COMBAT_LIBRARY.find((row) => needsTrim(row));
+const reviewSample = COMBAT_LIBRARY.find((row) => needsReview(row));
 
 describe("admin desk: every red count has something to tap", () => {
   let root: Root | null = null;
@@ -69,17 +69,18 @@ describe("admin desk: every red count has something to tap", () => {
     expect((await getAdminDeskCounts()).checkIns).toBe(0);
   });
 
-  it("opens a long clip from the Needs a trim list and drops the count once it is held", async () => {
-    expect(trimSample, "a clip still needs a trim").toBeTruthy();
-    const row = trimSample!;
+  it("opens a low-confidence clip from the review list and drops the count once it is held", async () => {
+    expect(reviewSample, "a clip still needs review").toBeTruthy();
+    const row = reviewSample!;
     const coach = await makeUser("tap-trim-coach@example.com", false, "admin");
     const before = await getContentDesk();
-    expect(before.clipReview.needsTrim.some((item) => item.id === row.id)).toBe(true);
+    expect(before.clipReview.needsTrim).toHaveLength(0);
+    expect(before.clipReview.needsReview.some((item) => item.id === row.id)).toBe(true);
     const countBefore = before.clipReview.queueCount;
 
     await saveClipReviewDecision({ exerciseId: row.id, decision: "held", decidedById: coach.id });
     const after = await getContentDesk();
-    expect(after.clipReview.needsTrim.some((item) => item.id === row.id)).toBe(false);
+    expect(after.clipReview.needsReview.some((item) => item.id === row.id)).toBe(false);
     expect(after.clipReview.queueCount).toBe(countBefore - 1);
     expect((await getAdminDeskCounts()).clipReview).toBe(countBefore - 1);
   });
@@ -91,8 +92,8 @@ describe("admin desk: every red count has something to tap", () => {
   });
 
   it("renders a trim row as a tappable button with a hold action", () => {
-    expect(trimSample).toBeTruthy();
-    const row = trimSample!;
+    expect(reviewSample).toBeTruthy();
+    const row = reviewSample!;
     document.body.appendChild(mount);
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     root = createRoot(mount);

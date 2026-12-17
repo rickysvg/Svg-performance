@@ -3040,13 +3040,13 @@
    "Pull with the arms",
    "Control the descent"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=Pa4QUC9AvuA",
+  "videoUrl": "https://www.youtube.com/watch?v=Pa4QUC9AvuA&t=0&end=60",
   "videoStart": 0,
-  "videoEnd": null,
+  "videoEnd": 60,
   "durationSec": 62,
   "channel": "CrossFit",
   "embeddable": true,
-  "verifyMethod": "no matching transcript; title/desc match 2/2; channel CrossFit (1790000); oEmbed 200; playable_in_embed=True; age_limit=0",
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
   "confidence": "medium",
   "videoTitle": "The Rope Climb (Basket)"
  },
@@ -3425,15 +3425,15 @@
    "Pull and press up across",
    "No hip shift"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=fYVKVAbbFTM",
+  "videoUrl": "https://www.youtube.com/watch?v=QPhnxyPhSqs&t=0&end=20",
   "videoStart": 0,
-  "videoEnd": null,
-  "durationSec": 35,
-  "channel": "Eric Cressey",
+  "videoEnd": 20,
+  "durationSec": 20,
+  "channel": "Made Possible Personal Training",
   "embeddable": true,
-  "verifyMethod": "auto-transcript names the move; title/desc match 3/4; channel Eric Cressey (57800); oEmbed 200; playable_in_embed=True; age_limit=0",
-  "confidence": "high",
-  "videoTitle": "HighPerformanceHandbook.com: Half-Kneeling Cable Chop"
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
+  "confidence": "medium",
+  "videoTitle": "Half Kneel Cable Lift (Single Rope)"
  },
  {
   "id": "kettlebell-windmill",
@@ -3495,15 +3495,15 @@
    "Rotate the rear foot",
    "Snap and return"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=8ANCxTSd6EY",
+  "videoUrl": "https://www.youtube.com/watch?v=cPYVPHUrRkc&t=0&end=13",
   "videoStart": 0,
-  "videoEnd": null,
-  "durationSec": 11,
-  "channel": "Core Fitness",
+  "videoEnd": 13,
+  "durationSec": 13,
+  "channel": "360 Strength & Performance",
   "embeddable": true,
-  "verifyMethod": "auto-transcript names the move; manually chosen from search results by title/channel; channel Core Fitness (130); oEmbed 200; playable_in_embed=True; age_limit=0. Fast band punches, 11s, 130-sub channel",
-  "confidence": "low",
-  "videoTitle": "Fast Band Punches"
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
+  "confidence": "medium",
+  "videoTitle": "Banded Rotational Punch"
  },
  {
   "id": "russian-twist",
@@ -4104,15 +4104,15 @@
    "Arm vertical",
    "Slow transitions"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=saYKvqSscuY",
+  "videoUrl": "https://www.youtube.com/watch?v=-QEE1Q4iW-w&t=0&end=23",
   "videoStart": 0,
-  "videoEnd": null,
-  "durationSec": 84,
-  "channel": "CrossFit",
+  "videoEnd": 23,
+  "durationSec": 23,
+  "channel": "Testosterone Nation",
   "embeddable": true,
-  "verifyMethod": "no matching transcript; title/desc match 2/2; channel CrossFit (1790000); oEmbed 200; playable_in_embed=True; age_limit=0",
-  "confidence": "medium",
-  "videoTitle": "The Dumbbell Turkish Get-Up"
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
+  "confidence": "high",
+  "videoTitle": "Turkish Get-Up"
  },
  {
   "id": "ghd-sit-up",
@@ -4176,14 +4176,14 @@
    "Drag the bell across",
    "Hips square"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=uWn2uvYl-lY",
+  "videoUrl": "https://www.youtube.com/watch?v=uWn2uvYl-lY&t=0&end=17",
   "videoStart": 0,
-  "videoEnd": null,
+  "videoEnd": 17,
   "durationSec": 17,
   "channel": "Third Space London",
   "embeddable": true,
-  "verifyMethod": "no matching transcript; title/desc match 2/2; channel Third Space London (5070); oEmbed 200; playable_in_embed=True; age_limit=0",
-  "confidence": "low",
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
+  "confidence": "medium",
   "videoTitle": "How To Kettlebell Plank Drag Through"
  },
  {
@@ -4536,15 +4536,15 @@
    "Switch legs in the air",
    "Land soft"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=FyxFYIV8wKU",
+  "videoUrl": "https://www.youtube.com/watch?v=iJMsF7fzrOM&t=0&end=17",
   "videoStart": 0,
-  "videoEnd": null,
-  "durationSec": 56,
-  "channel": "Children's Hospital Colorado",
+  "videoEnd": 17,
+  "durationSec": 17,
+  "channel": "Atomic Athlete",
   "embeddable": true,
-  "verifyMethod": "auto-transcript names the move; title/desc match 1/2; channel Children's Hospital Colorado (156000); oEmbed 200; playable_in_embed=True; age_limit=0",
-  "confidence": "low",
-  "videoTitle": "Exercises with an Athletic Trainer: Alternating Jump Lunges"
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
+  "confidence": "medium",
+  "videoTitle": "JUMP LUNGE"
  },
  {
   "id": "trap-bar-jump",
@@ -5287,14 +5287,14 @@
    "Ribs down",
    "Biceps by the ear"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=Th41Un1J6oQ",
+  "videoUrl": "https://www.youtube.com/watch?v=Th41Un1J6oQ&t=0&end=24",
   "videoStart": 0,
-  "videoEnd": null,
+  "videoEnd": 24,
   "durationSec": 24,
   "channel": "teamcrossfitusa",
   "embeddable": true,
-  "verifyMethod": "no matching transcript; title/desc match 0/2; channel teamcrossfitusa (2860); oEmbed 200; playable_in_embed=True; age_limit=0",
-  "confidence": "low",
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
+  "confidence": "medium",
   "videoTitle": "Team CrossFIt - Waiter walk"
  },
  {
@@ -5392,14 +5392,14 @@
    "Quick short steps",
    "Eyes forward"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=mjoc70p7hQU",
+  "videoUrl": "https://www.youtube.com/watch?v=mjoc70p7hQU&t=0&end=47",
   "videoStart": 0,
-  "videoEnd": null,
+  "videoEnd": 47,
   "durationSec": 47,
   "channel": "TrainFTW",
   "embeddable": true,
-  "verifyMethod": "no matching transcript; title/desc match 2/2; channel TrainFTW (23400); oEmbed 200; playable_in_embed=True; age_limit=0. Title or length suggests a demo/overview rather than a ≤60s technique clip.",
-  "confidence": "low",
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
+  "confidence": "medium",
   "videoTitle": "Yoke Carry"
  },
  {
@@ -5528,15 +5528,15 @@
    "Wrists neutral",
    "Controlled reps"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=ctd_UWc0I1w",
+  "videoUrl": "https://www.youtube.com/watch?v=ylPDzV2kpGQ&t=0&end=41",
   "videoStart": 0,
-  "videoEnd": null,
-  "durationSec": 72,
-  "channel": "Martin Rooney",
+  "videoEnd": 41,
+  "durationSec": 41,
+  "channel": "Testosterone Nation",
   "embeddable": true,
-  "verifyMethod": "no matching transcript; title/desc match 1/1; channel Martin Rooney (14900); oEmbed 200; playable_in_embed=True; age_limit=0",
-  "confidence": "medium",
-  "videoTitle": "TFW Partner Pull Up Using the Gi"
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
+  "confidence": "low",
+  "videoTitle": "The Towel Pull-Up"
  },
  {
   "id": "towel-dead-hang",
@@ -5998,15 +5998,15 @@
    "Nod forward",
    "Control"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=9P4cf3OOzsI",
+  "videoUrl": "https://www.youtube.com/watch?v=KU1cosbveIA&t=0&end=14",
   "videoStart": 0,
-  "videoEnd": null,
-  "durationSec": 21,
-  "channel": "Josh Bryant",
+  "videoEnd": 14,
+  "durationSec": 14,
+  "channel": "E3 Rehab Exercise Library",
   "embeddable": true,
-  "verifyMethod": "no matching transcript; title/desc match 1/3; channel Josh Bryant (98500); oEmbed 200; playable_in_embed=True; age_limit=0",
-  "confidence": "low",
-  "videoTitle": "Band Resisted Neck Rotation Exercise"
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
+  "confidence": "high",
+  "videoTitle": "Band Resisted Cervical Flexion"
  },
  {
   "id": "lying-plate-neck-flexion",
@@ -6032,15 +6032,15 @@
    "Plate on the forehead with a towel",
    "Chin to the chest"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=OBCPkdzpw7s",
+  "videoUrl": "https://www.youtube.com/watch?v=ajcwzDCvQS0&t=0&end=15",
   "videoStart": 0,
-  "videoEnd": null,
+  "videoEnd": 15,
   "durationSec": 15,
-  "channel": "Ağırsağlam Egzersiz Arşivi",
+  "channel": "Coach Wayland",
   "embeddable": true,
-  "verifyMethod": "no matching transcript; title/desc match 3/4; channel Ağırsağlam Egzersiz Arşivi (5010); oEmbed 200; playable_in_embed=True; age_limit=0",
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
   "confidence": "low",
-  "videoTitle": "Plate Neck Flexion over Bench"
+  "videoTitle": "Plate Loaded Neck Flexion"
  },
  {
   "id": "lying-lateral-neck-raise",
@@ -6736,15 +6736,15 @@
    "Drive the lead knee",
    "Head up"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=voslHFyocNk",
+  "videoUrl": "https://www.youtube.com/watch?v=W4jTOaaBxHQ&t=0&end=41",
   "videoStart": 0,
-  "videoEnd": null,
-  "durationSec": 62,
-  "channel": "Cary Kolat",
+  "videoEnd": 41,
+  "durationSec": 41,
+  "channel": "DICK'S",
   "embeddable": true,
-  "verifyMethod": "no matching transcript; manually chosen from search results by title/channel; channel Cary Kolat (362000); oEmbed 200; playable_in_embed=True; age_limit=0. Cary Kolat (wrestling coach, 362k subs), 62s",
-  "confidence": "high",
-  "videoTitle": "Penetration Step Power Leg - Cary Kolat Wrestling Moves"
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
+  "confidence": "medium",
+  "videoTitle": "Wrestling Offense: Penetration Step"
  },
  {
   "id": "sit-out",
@@ -6804,15 +6804,15 @@
    "Hips over",
    "Look away"
   ],
-  "videoUrl": "https://www.youtube.com/watch?v=mDsEtl1uNUY",
+  "videoUrl": "https://www.youtube.com/watch?v=_BVloS2mqRY&t=0&end=41",
   "videoStart": 0,
-  "videoEnd": null,
-  "durationSec": 76,
-  "channel": "Cary Kolat",
+  "videoEnd": 41,
+  "durationSec": 41,
+  "channel": "DICK'S",
   "embeddable": true,
-  "verifyMethod": "no matching transcript; title/desc match 2/2; channel Cary Kolat (362000); oEmbed 200; playable_in_embed=True; age_limit=0",
+  "verifyMethod": "Research window start-end. oEmbed title and channel checked.",
   "confidence": "medium",
-  "videoTitle": "Granby Roll To Peterson Finish - Cary Kolat Wrestling Move"
+  "videoTitle": "Wrestling 101: Granby Roll"
  },
  {
   "id": "hip-escape-shrimp",

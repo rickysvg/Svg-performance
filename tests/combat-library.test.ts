@@ -30,19 +30,24 @@ describe("combat swap library", () => {
       expect(queue.queueCount).toBe(55);
       return;
     }
-    expect(trimmed).toHaveLength(40);
+    expect(trimmed).toHaveLength(52);
     for (const row of trimmed) {
       expect(row.videoEnd! - row.videoStart).toBeLessThanOrEqual(60);
       expect(row.videoEnd).toBeGreaterThan(row.videoStart);
     }
-    expect(queue.live).toBe(189);
-    expect(queue.held).toBe(14);
-    expect(queue.needsTrim).toHaveLength(4);
-    expect(queue.needsReview.map((row) => row.id)).toContain("gi-pull-up");
+    expect(queue.live).toBe(199);
+    expect(queue.held).toBe(4);
+    expect(queue.needsTrim).toHaveLength(0);
+    expect(queue.needsReview.map((row) => row.id).sort()).toEqual([
+      "fat-grip-dumbbell-hold",
+      "front-neck-bridge",
+      "gi-pull-up",
+      "lying-plate-neck-flexion",
+    ]);
     expect(memberSwappable(COMBAT_LIBRARY.find((row) => row.id === "gi-pull-up")!)).toBe(false);
   });
 
-  it("publishes 32 high and 7 medium trims and leaves four long clips plus the gi pull-up in review", () => {
+  it("publishes the long-clip trims and keeps low-confidence clips in review", () => {
     const mediumIds = [
       "belt-squat",
       "pistol-squat",
@@ -61,24 +66,28 @@ describe("combat swap library", () => {
     const trimmed = long.filter((row) => row.videoEnd != null);
     const high = trimmed.filter((row) => row.confidence === "high" && memberSwappable(row));
     const medium = trimmed.filter((row) => row.confidence === "medium" && memberSwappable(row));
-    const gi = trimmed.find((row) => row.id === "gi-pull-up");
+    const gi = COMBAT_LIBRARY.find((row) => row.id === "gi-pull-up")!;
     expect(trimmed).toHaveLength(40);
-    expect(high).toHaveLength(32);
+    expect(high).toHaveLength(33);
     expect(medium.map((row) => row.id).sort()).toEqual([...mediumIds].sort());
-    expect(gi?.confidence).toBe("low");
-    expect(memberSwappable(gi!)).toBe(false);
-    expect(needsReview(gi!)).toBe(true);
-    expect(needsTrim(gi!)).toBe(false);
-    for (const id of UNTRIMMED_CLIP_IDS) {
-      const row = preview.find((item) => item.id === id)!;
-      expect(row.videoEnd).toBeNull();
-      expect(needsTrim(row)).toBe(true);
-      expect(memberSwappable(row)).toBe(false);
-    }
+    expect(gi.confidence).toBe("low");
+    expect(gi.videoStart).toBe(0);
+    expect(gi.videoEnd).toBe(41);
+    expect(memberSwappable(gi)).toBe(false);
+    expect(needsReview(gi)).toBe(true);
+    expect(needsTrim(gi)).toBe(false);
+    expect(UNTRIMMED_CLIP_IDS).toHaveLength(0);
+    const rope = COMBAT_LIBRARY.find((row) => row.id === "rope-climb")!;
+    expect(rope.videoStart).toBe(0);
+    expect(rope.videoEnd).toBe(60);
+    expect(needsTrim(rope)).toBe(false);
+    expect(memberSwappable(rope)).toBe(true);
     const live = preview.filter(memberSwappable).length;
-    expect(live).toBe(189);
-    expect(preview.length - live).toBe(14);
-    expect(withClipTrim(COMBAT_LIBRARY.find((row) => row.id === "rope-climb")!, { videoStart: 0, videoEnd: 30 }).videoEnd).toBeNull();
+    expect(live).toBe(199);
+    expect(preview.length - live).toBe(4);
+    const overlong = withClipTrim(rope, { videoStart: 0, videoEnd: 90 });
+    expect(overlong.videoStart).toBe(rope.videoStart);
+    expect(overlong.videoEnd).toBe(rope.videoEnd);
     const zercher = COMBAT_LIBRARY.find((row) => row.id === "zercher-squat")!;
     const rejected = withClipTrim(zercher, { videoStart: 0, videoEnd: 90 });
     expect(rejected.videoStart).toBe(zercher.videoStart);
@@ -88,8 +97,11 @@ describe("combat swap library", () => {
   it("hides low-confidence clips and the four untrimmed long clips", () => {
     const hidden = COMBAT_LIBRARY.filter((row) => !memberSwappable(row)).map((row) => row.name);
     expect(hidden).toContain("Gi pull-up");
-    expect(hidden).toContain("Rope climb");
-    expect(hidden).toContain("Banded neck flexion");
+    expect(hidden).toContain("Fat-grip dumbbell hold");
+    expect(hidden).toContain("Front neck bridge");
+    expect(hidden).toContain("Lying plate neck flexion");
+    expect(hidden).not.toContain("Rope climb");
+    expect(hidden).not.toContain("Banded neck flexion");
     expect(hidden).not.toContain("Sledgehammer tire strike");
     expect(hidden).not.toContain("Band-resisted penetration shot");
     expect(hidden).not.toContain("Zercher squat");
@@ -103,12 +115,15 @@ describe("combat swap library", () => {
     expect(needsReview(dragon)).toBe(false);
     expect(memberSwappable(dragon)).toBe(true);
     const gi = COMBAT_LIBRARY.find((row) => row.id === "gi-pull-up")!;
-    expect(gi.videoStart).toBe(40);
-    expect(gi.videoEnd).toBe(72);
+    expect(gi.videoStart).toBe(0);
+    expect(gi.videoEnd).toBe(41);
+    expect(gi.videoUrl).toContain("ylPDzV2kpGQ");
     expect(needsReview(gi)).toBe(true);
-    for (const id of UNTRIMMED_CLIP_IDS) {
-      expect(COMBAT_LIBRARY.find((row) => row.id === id)?.videoEnd).toBeNull();
-    }
+    const lift = COMBAT_LIBRARY.find((row) => row.id === "half-kneeling-cable-lift")!;
+    expect(lift.videoUrl).toContain("QPhnxyPhSqs");
+    expect(lift.videoUrl).not.toContain("fYVKVAbbFTM");
+    expect(lift.videoStart).toBe(0);
+    expect(lift.videoEnd).toBe(20);
 
     const picker = filterExerciseLibrary({ category: "lower", equipment: "gym" }).map((row) => row.name);
     expect(picker).toContain("Zercher squat");

@@ -87,6 +87,46 @@ describe("DEMO form videos", () => {
     }
   });
 
+  it("plays the audited windows and leaves the intentional gaps empty", () => {
+    const replaced = lookupFormVideo("Close-grip push-up", [
+      {
+        name: "Close-grip push-up",
+        formVideoUrl: "https://www.youtube.com/watch?v=WDIpL0pjun0",
+        formVideoPending: false,
+      },
+    ]);
+    expect(replaced.url).toContain("2cdIRe5tcqI");
+    expect(replaced.url).toContain("end=15");
+    expect(DEMO_FORM_VIDEOS["Push-up"]?.url).toContain("WDIpL0pjun0");
+    expect(DEMO_FORM_VIDEOS["Pause push-up"]?.url).toContain("WDIpL0pjun0");
+    expect(DEMO_FORM_VIDEOS["Chin-up, band-assist, or lat pulldown"]?.url).toContain("9yVGh3XbJ34");
+
+    const chin = lookupFormVideo("Chin-up", [
+      {
+        name: "Chin-up",
+        formVideoUrl: "https://www.youtube.com/watch?v=9yVGh3XbJ34",
+        formVideoPending: false,
+      },
+    ]);
+    expect(chin.url).toContain("9oLqZ3CQfLI");
+    expect(chin.url).toContain("end=17");
+
+    expect(DEMO_FORM_VIDEOS["90/90 hip switches"]?.url).toContain("m51AZSXMvEA");
+    expect(DEMO_FORM_VIDEOS["Hip openers"]?.url).toContain("MISZbbiqZiE");
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Hip openers"]?.url ?? "")).toEqual({ start: 0, end: 14 });
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Tempo box step-up"]?.url ?? "")).toEqual({ start: 27, end: 44 });
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Superman"]?.url ?? "")).toEqual({ start: 0, end: 17 });
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Superman hold"]?.url ?? "")).toEqual({ start: 0, end: 13 });
+    expect(formClipWindow(DEMO_FORM_VIDEOS["Jump split lunge"]?.url ?? "")).toEqual({ start: 0, end: 18 });
+
+    for (const name of ["Tempo hip hinge", "Woodchop to sprawl"]) {
+      expect(DEMO_FORM_VIDEOS[name]?.omit, name).toBe(true);
+      expect(lookupFormVideo(name).omit, name).toBe(true);
+      expect(lookupFormVideo(name).url, name).toBe("");
+    }
+    expect(lookupFormVideo("Shadowbox warm-up").omit).toBe(true);
+  });
+
   it("trims the two long mobility clips to a 90 second window", () => {
     for (const name of ["Chair-supported slow roundhouse", "Head-to-toe joint circles"]) {
       const entry = DEMO_FORM_VIDEOS[name];
