@@ -1,6 +1,6 @@
 "use client";
 
-import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   FORM_PLAYER_READY_MS,
@@ -153,7 +153,11 @@ function FormSheet({
     };
   }, [clipMissing, src, url]);
 
-  function shut(event: PointerEvent) {
+  // Dismiss on click so this sheet is still the hit target for that event.
+  // Mouse and touch each fire one click on the element still under the finger.
+  // Removing the sheet on pointerdown or pointerup lets that click land on
+  // Finish or Cancel underneath. Escape closes from the key handler.
+  function dismiss(event: MouseEvent) {
     event.preventDefault();
     event.stopPropagation();
     onClose();
@@ -161,19 +165,19 @@ function FormSheet({
 
   const sheet = (
     <div
-      className="fixed inset-0 z-[100] flex items-end bg-black/70"
+      className="fixed inset-0 z-[100] flex cursor-pointer items-end bg-black/70"
       data-form-player
       role="presentation"
-      onPointerDown={(event) => {
+      onClick={(event) => {
         if (event.target !== event.currentTarget) return;
-        shut(event);
+        dismiss(event);
       }}
     >
       <div
         ref={panelRef}
         role="dialog"
         aria-label={`Watch form: ${name}`}
-        className="max-h-[85dvh] w-full overflow-y-auto rounded-t-3xl bg-card px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3"
+        className="max-h-[85dvh] w-full cursor-auto overflow-y-auto rounded-t-3xl bg-card px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3"
       >
         <div className="mb-3 flex items-center justify-between gap-3">
           <p className="min-w-0 truncate text-sm font-semibold">{name}</p>
@@ -181,11 +185,7 @@ function FormSheet({
             type="button"
             data-testid="chrome-form-clip-close"
             className="touch-target text-sm font-semibold text-accent"
-            onPointerDown={shut}
-            onClick={(event) => {
-              event.preventDefault();
-              onClose();
-            }}
+            onClick={dismiss}
           >
             Close
           </button>
