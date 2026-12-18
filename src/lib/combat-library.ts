@@ -5,7 +5,7 @@
  *
  * Trim windows live in src/data/combat-clip-trims.json, keyed by exercise id:
  * `{ "belt-squat": { "videoStart": 12, "videoEnd": 48 } }`.
- * A window has to be 60 seconds or under. The four untrimmed ids below are ignored.
+ * A window has to be 60 seconds or under. Ids in UNTRIMMED_CLIP_IDS ignore that file.
  */
 import raw from "@/data/combat-exercise-library.json";
 import trimsFile from "@/data/combat-clip-trims.json";
@@ -80,13 +80,11 @@ function asCombat(row: (typeof raw)[number]): CombatExercise {
   };
 }
 
-/** Left untrimmed on purpose. They stay in the admin Content queue. */
-export const UNTRIMMED_CLIP_IDS = [
-  "rope-climb",
-  "turkish-get-up",
-  "penetration-step",
-  "granby-roll",
-] as const;
+/**
+ * Ids that ignore combat-clip-trims.json. Empty: the old long clips now carry
+ * their own start and end on the exercise row.
+ */
+export const UNTRIMMED_CLIP_IDS = [] as const;
 
 /** Medium after a valid trim. The other trimmed clips are high, except gi-pull-up. */
 const MEDIUM_TRIM_IDS = new Set([
@@ -99,8 +97,8 @@ const MEDIUM_TRIM_IDS = new Set([
   "kettlebell-complex",
 ]);
 
-/** Trimmed, but low confidence, so it stays in admin Content review. */
-const REVIEW_TRIM_IDS = new Set(["gi-pull-up"]);
+/** Trimmed clips that stay in review. Gi pull-up left this set once it had a checked window. */
+const REVIEW_TRIM_IDS = new Set<string>([]);
 
 const UNTRIMMED_IDS = new Set<string>(UNTRIMMED_CLIP_IDS);
 
