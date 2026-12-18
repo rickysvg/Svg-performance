@@ -3,7 +3,7 @@
 import { useActionState, useMemo, useState } from "react";
 import { saveMobilityLogAction, type MobilityActionState } from "@/app/actions/mobility";
 import { StatusBanner } from "@/components/StatusBanner";
-import { MobilityFigure } from "@/components/mobility/MobilityFigure";
+import { MobilityClipThumb } from "@/components/mobility/MobilityClipThumb";
 import { FormClipPlayer } from "@/components/training/FormClipPlayer";
 
 export type ChecklistDrill = {
@@ -97,7 +97,7 @@ export function MobilityChecklist({
               }`}
             >
               <div className="flex items-start gap-3">
-                <MobilityFigure blockKey={drill.key} title={drill.name} />
+                <MobilityClipThumb blockKey={drill.key} title={drill.name} videoUrl={drill.videoUrl} />
                 <div className="min-w-0">
                   <p className="font-semibold">
                     {drill.name}
