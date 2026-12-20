@@ -73,6 +73,7 @@ export async function swapExerciseAction(input: SwapExerciseInput): Promise<Swap
         loadText: input.source.loadText,
         restSeconds: input.source.restSeconds,
         logMode: isLogMode(input.source.logMode) ? (input.source.logMode as LogMode) : undefined,
+        notes: input.source.notes,
       },
       currentSets: input.currentSets,
     });

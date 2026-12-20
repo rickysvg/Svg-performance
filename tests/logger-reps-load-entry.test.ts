@@ -84,7 +84,7 @@ describe("logger reps then lbs keyboard entry", () => {
 
     expect(reps.value).toBe("12");
     expect(lbs.value).toBe("45");
-    expect(committed.textContent).toBe("12|45|1");
+    expect(committed.textContent).toBe("12|45|0");
     expect(lbs.value).not.toBe("1245");
     expect(reps.value).not.toBe("");
   });
@@ -103,6 +103,16 @@ describe("logger reps then lbs keyboard entry", () => {
     expect(document.activeElement).toBe(repsInput);
     expect(repsInput?.value).toBe("5");
     expect(repsInput?.value).not.toBe("100");
+  });
+
+  it("does not check the set or start rest when Tab leaves the reps field", async () => {
+    const { reps, lbs, committed } = renderEntry();
+    await typeChars(reps, "6");
+    await tabTo(reps, lbs);
+    expect(reps.value).toBe("6");
+    expect(document.activeElement).toBe(lbs);
+    expect(committed.textContent).toBe("6||0");
+    expect(mount.querySelector<HTMLInputElement>('[data-testid="logger-done"]')?.checked).toBe(false);
   });
 
   it("does not auto-check a load when reps are empty", async () => {

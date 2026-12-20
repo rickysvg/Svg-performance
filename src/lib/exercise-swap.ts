@@ -1,8 +1,8 @@
 /**
- * Swap an exercise and keep a prescription that fits the replacement.
- * Same pattern (lower for lower, mobility for mobility) keeps the day's sets, reps, RIR, and rest.
- * The day's RIR stays even when the library line for the replacement has none.
- * A different pattern uses the library's own sets, reps, RIR, and rest.
+ * Swap an exercise and keep the slot's planned dose.
+ * Sets, RIR, and rest stay with the slot on every workout type and start path.
+ * Reps stay when the replacement logs the same kind of work.
+ * A hold, a carry, or a lift that cannot take the slot's unit uses the replacement's own reps.
  */
 import { bikeWeekIndex, memberWeekIndex } from "@/lib/bike-sessions";
 import {
@@ -101,13 +101,48 @@ export function trainingBlockKey(
   return `${dayKey(mondayOfZoned(date, timeZone), timeZone)}:${block}`;
 }
 
-function prescriptionFamily(category: ExerciseCategory) {
-  if (category === "upper_push" || category === "upper_pull") return "upper";
-  return category;
-}
-
 function isUnilateral(reps: string) {
   return /\/\s*(side|leg|arm|each)/i.test(reps);
+}
+
+const DISTANCE_DOSE = /\b(meters?|metres?|yards?)\b|\d+\s*m\b|\d+\s*yd\b/i;
+const DURATION_DOSE = /\b(sec|secs|seconds?|min|mins|minutes?)\b|\d+\s*:\s*\d|\d+\s*s(?:ec(?:ond)?s?)?\b/i;
+
+/** Reps, a hold, a walk, or an interval recipe. Incompatible units cannot keep the slot's reps string. */
+function doseKind(reps: string): "distance" | "duration" | "interval" | "reps" | "other" {
+  const raw = reps.trim();
+  if (!raw) return "other";
+  if (/\bwork\b/i.test(raw) || /\brounds?\b/i.test(raw) || /×/.test(raw)) return "interval";
+  if (DISTANCE_DOSE.test(raw)) return "distance";
+  if (DURATION_DOSE.test(raw)) return "duration";
+  if (/\d/.test(raw)) return "reps";
+  return "other";
+}
+
+function carryLike(name: string) {
+  return /\b(carry|farmer|march|yoke)\b/i.test(name);
+}
+
+/**
+ * Keep the slot reps when both sides log the same unit.
+ * A per-side carry keeps `/ side` even when the replacement library line omitted it.
+ * A bilateral lift does not inherit `/ leg` from a lunge.
+ */
+function keptSlotReps(sourceReps: string, targetReps: string, replacementName: string) {
+  if (doseKind(sourceReps) !== doseKind(targetReps)) return targetReps;
+  if (isUnilateral(sourceReps) === isUnilateral(targetReps)) return sourceReps;
+  if (isUnilateral(sourceReps) && (carryLike(replacementName) || isUnilateral(targetReps))) {
+    return sourceReps;
+  }
+  return targetReps;
+}
+
+function slotLoadText(sourceLoadText: string, targetLoadText: string) {
+  const sourceRir = rirFromLoadText(sourceLoadText);
+  const targetRir = rirFromLoadText(targetLoadText);
+  if (sourceRir && targetRir) return targetLoadText.replace(RIR_TOKEN, sourceRir);
+  if (sourceRir) return mergeLoadText(sourceLoadText, targetLoadText);
+  return targetLoadText;
 }
 
 function clampSets(sets: number) {
@@ -128,15 +163,10 @@ function libraryPrescription(exercise: LibraryExercise): SwapPrescription {
   };
 }
 
-function sourceCategory(name: string): ExerciseCategory | null {
-  return libraryExercise(canonicalExerciseName(name))?.category ?? null;
-}
-
 /**
- * Keep the day's sets, RIR, and rest when the replacement is the same kind of work.
- * Reps stay when both sides are per-side, or neither is.
- * A library line with no RIR still keeps the day's RIR.
- * A different pattern uses the replacement's own prescription.
+ * Keep the slot's sets, RIR, and rest for every swap.
+ * Log mode can change (cable to band, reps to a hold) without taking the library default dose.
+ * Reps stay when the unit matches. A plank hold cannot keep "8 / side".
  */
 export function sensiblePrescription(
   source: {
@@ -152,35 +182,11 @@ export function sensiblePrescription(
   const replacement = libraryExercise(replacementName);
   if (!replacement) return null;
   const target = libraryPrescription(replacement);
-  const sourceMode = resolveLogMode({
-    logMode: source.logMode,
-    name: source.name,
-    reps: source.reps,
-  });
-  const sourceFamily = sourceCategory(source.name);
-  const samePattern =
-    sourceFamily != null &&
-    prescriptionFamily(sourceFamily) === prescriptionFamily(target.category) &&
-    sourceMode === target.logMode;
-  if (!samePattern) return target;
-
-  const reps =
-    isUnilateral(source.reps) === isUnilateral(target.reps) ? source.reps : target.reps;
-  let loadText = target.loadText;
-  const sourceRir = rirFromLoadText(source.loadText);
-  const targetRir = rirFromLoadText(target.loadText);
-  if (sourceRir && targetRir) {
-    loadText = target.loadText.replace(RIR_TOKEN, sourceRir);
-  } else if (sourceRir) {
-    loadText = mergeLoadText(source.loadText, target.loadText);
-  } else {
-    loadText = target.loadText;
-  }
   return {
     ...target,
     sets: clampSets(source.sets),
-    reps,
-    loadText,
+    reps: keptSlotReps(source.reps, target.reps, replacement.name),
+    loadText: slotLoadText(source.loadText, target.loadText),
     restSeconds: clampSetRestSeconds(source.restSeconds),
   };
 }

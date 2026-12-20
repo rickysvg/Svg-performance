@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { nextLoadEntry, nextRepsEntry, nextSecondsEntry, withEntryTick } from "@/lib/logged-work";
+import { nextLoadEntry, nextRepsEntry, nextSecondsEntry, withLoggedEntry } from "@/lib/logged-work";
 
 export type DraftParse = {
   display: string;
@@ -136,7 +136,7 @@ export function LoadRepsEntry({
         inputMode="numeric"
         value={row.reps == null ? "" : String(row.reps)}
         parse={parseRepsDraft}
-        onCommit={(reps) => setRow((current) => withEntryTick({ ...current, reps }))}
+        onCommit={(reps) => setRow((current) => withLoggedEntry({ ...current, reps }))}
       />
       <LoggerDraftInput
         label="Lbs"
@@ -150,7 +150,7 @@ export function LoadRepsEntry({
           setRow((current) => {
             const next = { ...current, loadValue };
             if (error) return { ...next, completed: false };
-            return withEntryTick(next);
+            return withLoggedEntry(next);
           });
         }}
       />

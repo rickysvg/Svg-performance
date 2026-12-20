@@ -100,8 +100,9 @@ import {
   isEmptyCheckedSet,
   setHasLoggedWork,
   setIsUntickedPrefill,
-  withEntryTick,
+  withLoggedEntry,
 } from "@/lib/logged-work";
+import { loggerPlanForCard, overlayFromRemovedPlan } from "@/lib/logger-card-plan";
 import {
   applyPreviousToSet,
   copyPreviousOntoExercise,
@@ -1151,7 +1152,7 @@ export function WorkoutLogForm({
       if (set.id !== id) return set;
       const merged = { ...set, ...patch };
       if (options?.reject) return { ...merged, completed: false };
-      return withEntryTick(merged);
+      return withLoggedEntry(merged);
     });
     const next = nextSets.find((set) => set.id === id) ?? null;
     setsRef.current = nextSets;
@@ -1803,19 +1804,23 @@ export function WorkoutLogForm({
           const plannedMatch = session.programDay?.exercises.find(
             (row) => gymExerciseKey(row.name) === nameKey,
           );
-          const planned = plannedMatch ?? (overlay
-            ? {
-                name,
-                sets: overlay.sets,
-                reps: overlay.reps,
-                loadText: overlay.loadText,
-                restSeconds: overlay.restSeconds,
-                logMode: overlay.logMode,
-                notes: overlay.notes,
-                formVideoUrl: "",
-                formVideoPending: false,
-              }
-            : addedPlan);
+          const planned = loggerPlanForCard({
+            planned: plannedMatch,
+            overlay: overlay
+              ? {
+                  name,
+                  sets: overlay.sets,
+                  reps: overlay.reps,
+                  loadText: overlay.loadText,
+                  restSeconds: overlay.restSeconds,
+                  logMode: overlay.logMode,
+                  notes: overlay.notes,
+                  formVideoUrl: "",
+                  formVideoPending: false,
+                }
+              : null,
+            added: addedPlan ?? null,
+          });
           const mode = resolveLogMode({
             logMode: group[0]?.logMode ?? planned?.logMode,
             name,
@@ -2071,7 +2076,7 @@ export function WorkoutLogForm({
                           name
                         }
                         currentName={name}
-                        source={swapSource(name, group, planned, restSeconds, mode, swap?.slots)}
+                        source={swapSource(name, group, planned ?? undefined, restSeconds, mode, swap?.slots)}
                         weightAccess={swap?.weightAccess ?? "gym"}
                         loggedNames={Object.keys(previousLoads)}
                         releasedNames={releasedNames}
@@ -2091,6 +2096,28 @@ export function WorkoutLogForm({
                             [swappedName]: prescription.restSeconds,
                           }));
                           setActiveName(swappedName);
+                        }}
+                        onRestored={(restoredName, prescription) => {
+                          const restored = overlayFromRemovedPlan({
+                            name: restoredName,
+                            ...prescription,
+                          });
+                          setSwapOverlay((current) => ({
+                            ...current,
+                            [restoredName]: {
+                              sets: restored.sets,
+                              reps: restored.reps,
+                              loadText: restored.loadText ?? "",
+                              restSeconds: restored.restSeconds,
+                              logMode: restored.logMode ?? "",
+                              notes: restored.notes ?? "",
+                            },
+                          }));
+                          setRestByName((current) => ({
+                            ...current,
+                            [restoredName]: restored.restSeconds,
+                          }));
+                          setActiveName(restoredName);
                         }}
                         onSetsReplaced={(next, focusName, updatedAt) => {
                           if (updatedAt) draftBaseRef.current = updatedAt;
