@@ -124,16 +124,16 @@ describe("exercise swap prescriptions", () => {
     ).toBe("2 sets × 6 / side @ 3-5 RIR");
   });
 
-  it("uses the replacement's own prescription when the pattern changes", () => {
+  it("keeps the slot dose when the replacement logs a different unit", () => {
     const plank = sensiblePrescription(lunge, "Front plank");
     expect(plank).toMatchObject({
       name: "Front plank",
       sets: 3,
       reps: "30 sec",
-      restSeconds: 45,
+      restSeconds: 75,
       logMode: "timed",
-      loadText: "Hold — no weight",
     });
+    expect(plank?.loadText).toMatch(/2-4 RIR/);
     const pulldown = sensiblePrescription(
       {
         name: "Chin-up",
@@ -148,13 +148,13 @@ describe("exercise swap prescriptions", () => {
     const target = libraryExercise("Lat pulldown");
     expect(pulldown).toMatchObject({
       name: "Lat pulldown",
-      sets: target?.sets,
-      reps: target?.reps,
-      loadText: target?.loadText,
-      restSeconds: target?.restSeconds,
+      sets: 4,
+      reps: "5",
+      restSeconds: 90,
       logMode: target?.logMode,
       notes: target?.notes,
     });
+    expect(pulldown?.loadText).toMatch(/1-3 RIR/);
   });
 
   it("lists one name per library exercise and gives mobility a figure", () => {
@@ -629,7 +629,9 @@ describe("swapped logging and progress", () => {
       currentSets: session.sets.map(setInput),
     });
     expect(swapped.prescription.name).toBe("Front plank");
-    expect(swapped.prescription.sets).toBe(libraryExercise("Front plank")?.sets);
+    expect(swapped.prescription.sets).toBe(bike!.sets);
+    expect(swapped.prescription.reps).toBe(libraryExercise("Front plank")?.reps);
+    expect(swapped.prescription.reps).not.toMatch(/work/);
     const undone = await undoExerciseSwap({
       userId: user.id,
       programSlug: DEMO_PROGRAM_SLUG,

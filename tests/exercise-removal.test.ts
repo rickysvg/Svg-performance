@@ -702,7 +702,7 @@ describe("persisted session removal", () => {
     expect(bikeUndone.plannedSetCount).toBe(bike.plannedSetCount);
   });
 
-  it("stores the visible set count when a swap changes the set count and the card is removed", async () => {
+  it("keeps the slot set count through a swap, then stores that count when the card is removed", async () => {
     const user = await makeUser("swap-count@example.com");
     await prisma.profile.update({
       where: { userId: user.id },
@@ -715,20 +715,7 @@ describe("persisted session removal", () => {
       programSlug: DEMO_PROGRAM_SLUG,
       weightAccess: "gym",
     });
-    const source = scaled.exercises.find((exercise) => {
-      const next = sensiblePrescription(
-        {
-          name: exercise.name,
-          sets: exercise.sets,
-          reps: exercise.reps,
-          loadText: exercise.loadText,
-          restSeconds: exercise.restSeconds,
-          logMode: exercise.logMode,
-        },
-        "Hip circles",
-      );
-      return next != null && next.sets !== exercise.sets;
-    });
+    const source = scaled.exercises.find((exercise) => exercise.sets !== 1);
     expect(source).toBeTruthy();
     if (!source) throw new Error("missing swap source");
     const started = await startWorkoutFromDay({
@@ -758,9 +745,9 @@ describe("persisted session removal", () => {
         notes: source.notes,
       },
     });
-    expect(swapped.prescription.sets).not.toBe(source.sets);
+    expect(swapped.prescription.sets).toBe(source.sets);
     const afterSwap = await prisma.workoutSession.findUniqueOrThrow({ where: { id: started.id } });
-    expect(afterSwap.plannedSetCount).toBe(before + (swapped.prescription.sets - source.sets));
+    expect(afterSwap.plannedSetCount).toBe(before);
 
     const removalName =
       swapped.sets?.find((set) => set.exerciseName.startsWith("Hip circles"))?.exerciseName ??
@@ -803,7 +790,7 @@ describe("persisted session removal", () => {
       catalogDose: before,
     });
     expect(after.plannedSetCount).toBe(visible.dose);
-    expect(after.plannedSetCount).not.toBe(before - swapped.prescription.sets);
+    expect(after.plannedSetCount).toBe(before - swapped.prescription.sets);
     await undoExerciseRemoval({ userId: user.id, removalId: removed.id });
     const undone = await prisma.workoutSession.findUniqueOrThrow({ where: { id: started.id } });
     expect(undone.plannedSetCount).toBe(afterSwap.plannedSetCount);

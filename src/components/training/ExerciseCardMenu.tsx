@@ -56,6 +56,7 @@ export function ExerciseCardMenu({
   snapshotSets,
   onSetsReplaced,
   onSwapped,
+  onRestored,
   loggedNames = [],
   releasedNames = [],
 }: {
@@ -72,6 +73,18 @@ export function ExerciseCardMenu({
   snapshotSets?: () => WorkoutSet[];
   onSetsReplaced?: (sets: WorkoutSet[], focusName?: string, updatedAt?: string | null) => void;
   onSwapped?: (
+    name: string,
+    prescription: {
+      sets: number;
+      reps: string;
+      loadText: string;
+      restSeconds: number;
+      logMode: string;
+      notes: string;
+    },
+  ) => void;
+  /** Undo after Remove puts the card's prescription back before the page reloads. */
+  onRestored?: (
     name: string,
     prescription: {
       sets: number;
@@ -257,9 +270,18 @@ export function ExerciseCardMenu({
       applySets(result.sets);
       const removalId = result.removalId;
       const removedSets = result.sets?.map(removalSetInput);
+      const removedPlan = {
+        sets: source.sets,
+        reps: source.reps,
+        loadText: source.loadText,
+        restSeconds: source.restSeconds,
+        logMode: source.logMode ?? "",
+        notes: source.notes ?? "",
+      };
       showRemoveToast({
         message: `Removed ${currentName}.`,
         undo: async () => {
+          onRestored?.(currentName, removedPlan);
           if (before) applySets(before);
           const restored = await undoExerciseRemovalAction({
             removalId,

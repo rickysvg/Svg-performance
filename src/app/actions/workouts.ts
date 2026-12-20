@@ -30,6 +30,7 @@ import { resolveLoggedPerformedAt } from "@/lib/performed-at";
 import { parseDateTimeLocal } from "@/lib/timezone";
 import { isDeloadWeekIndex } from "@/lib/training-cycle";
 import { planWeekIndex } from "@/lib/week-plan";
+import { activePlanWeekIndex } from "@/lib/fight-camp";
 import { AppError, isUniqueConstraintError, publicErrorMessage, StaleDraftError } from "@/lib/errors";
 import { getAppTier } from "@/lib/entitlements";
 import { isLoadUnit, type LoadUnit } from "@/lib/units";
@@ -185,6 +186,13 @@ export async function startProgramDayLog(userId: string, programDayId: string, h
   const units: LoadUnit = profile?.preferredUnits ?? "lb";
   const timeZone = await timeZoneForUser(userId, profile?.timeZone ?? null);
   const now = new Date();
+  // Preview → Start Now has to open the same week the day page just showed.
+  const planned = await activePlanWeekIndex(
+    userId,
+    now,
+    timeZone,
+    profile?.onboardingCompletedAt ?? null,
+  );
   return startWorkoutFromDay({
     userId,
     programDayId,
@@ -193,6 +201,8 @@ export async function startProgramDayLog(userId: string, programDayId: string, h
       experienceLevel: profile?.experienceLevel,
       competitionStatus: profile?.competitionStatus,
       weightAccess: profile?.weightAccess,
+      weekIndex: planned.weekIndex,
+      campPhase: planned.camp?.phase ?? null,
     },
     deload: isDeloadWeekIndex(planWeekIndex(now, timeZone, profile?.onboardingCompletedAt)),
     timeZone,

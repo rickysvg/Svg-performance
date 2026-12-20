@@ -143,12 +143,23 @@ export function withoutUntouchedTemplate<T extends CountedSet>(set: T): T {
 /**
  * Typing a value marks the set done. Clearing every value unticks it.
  * A deliberate untick stays off until the member ticks the box again.
+ * The live logger uses `withLoggedEntry` so Tab and typing never check the box.
  */
 export function withEntryTick<T extends CountedSet>(set: T): T {
   if (set.skipped) return { ...set, completed: false };
   if (!setQualifiesForCredit(set)) return { ...set, completed: false };
   if (set.completed) return set;
   return { ...set, completed: true };
+}
+
+/**
+ * Logger field commit. Typing or tabbing out of Reps, Lbs, or Sec keeps the
+ * numbers and leaves the checkbox alone. Clearing every value still unticks.
+ */
+export function withLoggedEntry<T extends CountedSet>(set: T): T {
+  if (set.skipped) return { ...set, completed: false };
+  if (!setQualifiesForCredit(set)) return { ...set, completed: false };
+  return set;
 }
 
 /**
