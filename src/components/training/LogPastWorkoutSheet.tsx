@@ -848,13 +848,15 @@ function LogPastWorkoutSheet({
               <div className="space-y-2" data-testid="log-past-workout-exercises">
                 <input type="hidden" name="exerciseCount" value={rows.length} />
                 {rows.map((row, index) => (
-                  <div key={`${row.name}-${index}`} className="grid grid-cols-[1fr_4.5rem_4.5rem] items-end gap-2">
+                  <div key={index} className="grid grid-cols-[1fr_4.5rem_4.5rem] items-end gap-2">
                     <Field label={index === 0 ? "Exercise" : ""}>
                       <input
                         name={`exerciseName_${index}`}
+                        data-testid={`log-past-workout-exercise-${index}`}
                         value={row.name}
                         onChange={(event) => updateRow(index, { name: event.target.value })}
                         readOnly={mode === "create" && kind !== "custom"}
+                        autoComplete="off"
                         className={textClass}
                       />
                     </Field>
