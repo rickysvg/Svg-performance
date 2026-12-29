@@ -73,8 +73,16 @@ def badge(size: int, transparent: bool, ring_scale: float, logo_scale: float) ->
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     badge(1024, False, 0.86, 0.68).convert("RGB").save(OUT / "icon-only.png")
-    # Android adaptive icon: everything inside the 66% safe zone.
-    badge(1024, True, 0.62, 0.44).save(OUT / "icon-foreground.png")
+    # Android adaptive icon: center the full-ring icon-only artwork at 65% of
+    # the 108dp canvas so the neon ring fills the 66dp safe zone after the
+    # launcher mask. Padding stays transparent over the black background.
+    icon_only = Image.open(OUT / "icon-only.png").convert("RGBA")
+    inner = round(1024 * 0.65)
+    scaled = icon_only.resize((inner, inner), Image.LANCZOS)
+    foreground = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+    offset = (1024 - inner) // 2
+    foreground.alpha_composite(scaled, (offset, offset))
+    foreground.save(OUT / "icon-foreground.png")
     Image.new("RGB", (1024, 1024), BLACK).save(OUT / "icon-background.png")
     splash = Image.new("RGBA", (2732, 2732), BLACK + (255,))
     splash.alpha_composite(badge(1100, True, 0.9, 0.64), ((2732 - 1100) // 2, (2732 - 1100) // 2))

@@ -65,7 +65,7 @@ Release signing reads a properties file **outside the repo**. Set
 The file has `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without it,
 `bundleRelease` still builds, unsigned. Never commit keystores. `.gitignore` blocks them.
 
-To regenerate icons and splash after a brand change: `npm run icons`.
+To regenerate icons and splash after a brand change: `npm run icons`. That rebuilds the source art, runs `@capacitor/assets`, then rewrites the Android adaptive-icon XML so the launcher does not apply a second 16.7% inset.
 
 iOS builds need macOS + Xcode 26. `.github/workflows/mobile.yml` compiles an unsigned
 simulator build on GitHub's free macOS runners (this repo is public) for every PR that
