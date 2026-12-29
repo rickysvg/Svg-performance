@@ -158,24 +158,60 @@ export function visibleDoseForSession(input: {
   });
 }
 
-/** Keep reps and media from the programmed card while showing the visible name and sets. */
-export function projectVisibleExercises<T extends { name?: string | null; sets: number }>(
+type PlanCard = {
+  name?: string | null;
+  sets: number;
+  reps?: string;
+  restSeconds?: number;
+  loadText?: string;
+  logMode?: string;
+  notes?: string;
+  formVideoUrl?: string;
+  formVideoPending?: boolean;
+};
+
+function namedPlanCards<T extends PlanCard>(exercises: readonly T[]) {
+  return exercises
+    .map((exercise) => ({
+      ...exercise,
+      name: (exercise.name ?? "").trim(),
+      reps: exercise.reps ?? "",
+      restSeconds: exercise.restSeconds ?? 0,
+    }))
+    .filter((exercise) => exercise.name.length > 0);
+}
+
+/**
+ * Plan cards after swaps and removals. A swapped name keeps the original
+ * slot's block, and the swap record's kept sets, reps, and rest.
+ */
+export function visiblePlanCards<T extends PlanCard>(
   exercises: readonly T[],
-  visible: readonly { name: string; sets: number }[],
-): T[] {
-  return visible.map((row) => {
-    const match = exercises.find((exercise) => (exercise.name ?? "").trim() === row.name);
-    const donor = match ?? exercises[0];
-    if (!donor) return { name: row.name, sets: row.sets } as T;
-    return { ...donor, name: row.name, sets: row.sets };
+  input: {
+    swaps: SwapRecord[];
+    removals: RemovalRecord[];
+    sessionId?: string | null;
+    blockKey: string;
+    includePending?: boolean;
+  },
+): Array<T & { name: string; reps: string; restSeconds: number }> {
+  const programmed = namedPlanCards(exercises);
+  const swapped = applySwapsToExercises(programmed, input.swaps, {
+    sessionId: input.sessionId,
+    blockKey: input.blockKey,
+    includePending: input.includePending,
   });
+  return omitRemovedSlots(programmed, swapped, input.removals, {
+    sessionId: input.sessionId,
+    includePending: false,
+  }).shown;
 }
 
 export function withVisiblePlanExercises<
   T extends {
     programSlug?: string;
     dayNumber?: number;
-    day?: { exercises: Array<{ name?: string | null; sets: number }> } | null;
+    day?: { exercises: Array<PlanCard> } | null;
   },
 >(
   session: T,
@@ -189,6 +225,11 @@ export function withVisiblePlanExercises<
 ): T {
   const exercises = session.day?.exercises;
   if (!exercises || exercises.length === 0) return session;
+  const key =
+    session.programSlug && session.dayNumber != null
+      ? exerciseEditKey(session.programSlug, session.dayNumber)
+      : "";
+  const edit = key && input.edits ? input.edits.get(key) : undefined;
   const visible = visibleDoseForSession({
     exercises,
     catalogDose: input.catalogDose,
@@ -199,16 +240,32 @@ export function withVisiblePlanExercises<
     edits: input.edits,
     includePending: input.includePending,
   });
+  const shown = visiblePlanCards(exercises, {
+    swaps: edit?.swaps ?? [],
+    removals: edit?.removals ?? [],
+    sessionId: input.sessionId,
+    blockKey: input.blockKey,
+    includePending: input.includePending,
+  }).map((exercise, index) => {
+    const row = visible.exercises[index];
+    if (!row) return exercise;
+    if (row.name === exercise.name && row.sets === exercise.sets) return exercise;
+    return { ...exercise, name: row.name, sets: row.sets };
+  });
   const same =
-    visible.exercises.length === exercises.length &&
-    visible.exercises.every(
-      (row, index) => row.name === (exercises[index]?.name ?? "").trim() && row.sets === exercises[index]?.sets,
-    );
+    shown.length === exercises.length &&
+    shown.every((row, index) => {
+      const current = exercises[index];
+      return (
+        row.name === (current?.name ?? "").trim() &&
+        row.sets === current?.sets &&
+        (row.reps ?? "") === (current?.reps ?? "") &&
+        (row.restSeconds ?? 0) === (current?.restSeconds ?? 0)
+      );
+    });
   if (same) return session;
   return {
     ...session,
-    day: session.day
-      ? { ...session.day, exercises: projectVisibleExercises(exercises, visible.exercises) }
-      : session.day,
+    day: session.day ? { ...session.day, exercises: shown } : session.day,
   };
 }
