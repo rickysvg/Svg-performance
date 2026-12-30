@@ -134,20 +134,30 @@ export default async function TrainingDayPage({
     listResumableSessionsForUser(user.id),
     calendarPlanDoses(user.id, now),
   ]);
-  const open = openLogsByProgramDay(resumable, dayKey(now, tz), tz, planByDay).get(day.id);
+  const sessionDay = onDay ?? dayKey(now, tz);
+  const open = openLogsByProgramDay(resumable, sessionDay, tz, planByDay).get(day.id);
   const openSession = open ? resumable.find((session) => session.id === open.id) : undefined;
   const matched =
     open && openSession && sessionMatchesPlannedDay(openSession, day) ? open : undefined;
   const draft = matched ? openSession : undefined;
+  // A short Save is sealed, so it is not an open draft. Session swaps still
+  // belong to that saved log and must stay on the preview after Finish.
+  const loggedForDay = resumable.find(
+    (row) =>
+      row.programDayId === day.id &&
+      sessionCompletionDay(row, tz) === sessionDay &&
+      sessionMatchesPlannedDay(row, day),
+  );
+  const planSessionId = draft?.id ?? loggedForDay?.id;
   const swaps = await listSwapsForDay({
     userId: user.id,
     programSlug: day.program.slug,
     dayNumber: day.dayNumber,
   });
   const swapped = applySwapsToExercises(day.exercises, swaps, {
-    sessionId: draft?.id,
+    sessionId: planSessionId,
     blockKey: trainingBlockKey(scaleMoment, tz, profile?.onboardingCompletedAt ?? null, weekIndex),
-    includePending: !draft,
+    includePending: !planSessionId,
   });
   const removals = await listRemovalsForDay({
     userId: user.id,
@@ -155,8 +165,8 @@ export default async function TrainingDayPage({
     dayNumber: day.dayNumber,
   });
   const omitted = omitRemovedSlots(day.exercises, swapped, removals, {
-    sessionId: draft?.id,
-    includePending: !draft,
+    sessionId: planSessionId,
+    includePending: !planSessionId,
   });
   let exercises = easedHalf
     ? omitted.shown.map((exercise) => ({ ...exercise, sets: halvedSetCount(exercise.sets) }))
